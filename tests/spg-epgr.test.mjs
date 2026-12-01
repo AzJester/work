@@ -5,17 +5,17 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInThisContext } from "node:vm";
 
-// The SPG-EPGR weekly review demo (weekly-review.html). Its model is the script block with the id "weekly-review-model": it
+// The SPG-EPGR weekly review demo (spg-epgr.html). Its model is the script block with the id "weekly-review-model": it
 // touches no page element, so these tests run it here. The browser spec drives the screens.
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const html = readFileSync(resolve(root, "weekly-review.html"), "utf8");
+const html = readFileSync(resolve(root, "spg-epgr.html"), "utf8");
 
 function loadModel() {
   const source = html.match(/<script id="weekly-review-model">([\s\S]*?)<\/script>/);
   assert.ok(source, "the model script block is in the page");
   // Run in this realm, so arrays and objects it returns compare with strict deep equality.
-  runInThisContext(source[1], { filename: "weekly-review.html#weekly-review-model" });
+  runInThisContext(source[1], { filename: "spg-epgr.html#weekly-review-model" });
   return globalThis.WeeklyReviewModel;
 }
 const M = loadModel();
