@@ -112,6 +112,41 @@ It is a React, Vite and TypeScript application. The deploy copies its committed 
 and runs no build of its own. Rules, storage, development and tests are in
 [`proposal-war-room/README.md`](proposal-war-room/README.md).
 
+## Weekly Review (demo)
+
+A demo of a weekly reporting app: each person enters their week, leadership gets a summary, figures trend over
+time, and action items carry forward until someone closes them. Every name, program and figure in it is made up.
+
+### [Open Weekly Review](https://azjester.github.io/work/weekly-review.html)
+
+- **Weekly entry:** each person's form opens with last week's running figures, program statuses and notes already
+  filled in, and the weekly figures at zero. A program at risk or blocked needs a note before the entry saves.
+  Wins, issues and asks of leadership are one item per line.
+- **Summary:** who has and has not submitted, every figure against last week, asks of leadership, program status
+  changes and the programs at risk or blocked, past due action items, wins and issues. A draft narrative is written
+  from those figures, and the summary copies as plain text for an email or prints on one page.
+- **Trends:** twelve weeks of each figure for the whole team or one person, with a hover and keyboard readout and a
+  table view, plus entries in, open and past due action items, and programs at risk or blocked.
+- **Action items:** owner, program, due date, age and status, filtered and searched, with a CSV download. An item
+  stays open week to week until it is marked done.
+
+How the figures add up: a running figure (pipeline, proposals in work, open requisitions, utilization) repeats a
+missing person's last submission and says so; a weekly figure (submitted, awarded) counts only the entries that came
+in. The narrative uses only figures the page shows.
+
+It is one self-contained file with its fonts and icons embedded, on the Astrion 2026 brand, in a light theme by
+default with a dark theme a visitor can choose. Entries are saved in the visitor's own browser and nothing is sent
+anywhere, so every visitor sees their own copy of the demo. **Reset demo data** puts it back. The demo always shows
+the twelve weeks up to the visitor's current week.
+
+To fit a real weekly report, change `CONFIG` at the top of the model script in `weekly-review.html`: the figures, the
+status words, the people and their programs. The screens read everything from it. A production version would also
+need sign-in, shared storage on a system approved for the data, and Claude drafting the narrative from a
+server-side route; none of that is in the demo.
+
+Tests: `tests/weekly-review.test.mjs` (the model) and `tests/browser/weekly-review.spec.mjs` (the screens and the
+brand rules in both themes).
+
 ## Map Builder
 
 A browser application for building a branded geographic U.S. location map and exporting it as PNG or SVG. Version **4.0.0**, created by **Dr. Shane Turner**:
@@ -1063,6 +1098,7 @@ page above. Frequencies, sample rates, and the range estimate are illustrative/e
 | `dashboard.html` | A **read-only shared dashboard** — opens a secret share link (no login) to KPIs + weekly reports for leadership. |
 | `roadmap.html` | The **Roadmap Builder** — build project roadmaps from templates, a form, or a plain-language description; edit lanes/milestones/statuses on a timeline; export JSON/PNG/PDF; optional cloud sync + read-only share links. |
 | `budget-planner.html` | The **Roadmap &amp; Budget Planner** · day-level work blocks per engine with labor hours and materials (estimate, dated log entries, worked or spent, forecast), a monthly load row, an unscheduled backlog, and Hours, Materials and Cost by year and by engine at plan or per-engine rates, pro-rated by calendar day or weekday against an as-of date, with calendar or fiscal years. Neutral design, system fonts, no brand. |
+| `weekly-review.html` | **Weekly Review (demo)**: weekly entries per person, a leadership summary with a draft narrative, twelve weeks of trends, and action items that carry forward, on made-up data saved in the visitor's browser. One self-contained file on the Astrion 2026 brand, light by default. |
 | `hours-planner.html` | Redirects to `budget-planner.html`. The separate hours edition is merged into the planner, which now tracks labor hours and materials together and carries a saved hours plan over on first open. |
 | `index.html` | The standalone LDAWIF site (the whole app). |
 | `radar-signal-chain.html` | **How a Radar Measures Distance** — a guided, 9-stage interactive explainer that follows one pulse through a real (toy-scale) radar DSP chain (chirp → up/down conversion → matched filter → range), with an animated correlation scrubber and a full Explore dashboard mode. |
