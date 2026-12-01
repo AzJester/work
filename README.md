@@ -112,12 +112,12 @@ It is a React, Vite and TypeScript application. The deploy copies its committed 
 and runs no build of its own. Rules, storage, development and tests are in
 [`proposal-war-room/README.md`](proposal-war-room/README.md).
 
-## Weekly Review (demo)
+## SPG-EPGR (demo)
 
-A demo of a weekly reporting app: each person enters their week, leadership gets a summary, figures trend over
+A demo of the SPG-EPGR weekly report as an app: each person enters their week, leadership gets a summary, figures trend over
 time, and action items carry forward until someone closes them. Every name, program and figure in it is made up.
 
-### [Open Weekly Review](https://azjester.github.io/work/weekly-review.html)
+### [Open SPG-EPGR](https://azjester.github.io/work/weekly-review.html)
 
 - **Weekly entry:** each person's form opens with last week's running figures, program statuses and notes already
   filled in, and the weekly figures at zero. A program at risk or blocked needs a note before the entry saves.
@@ -1098,7 +1098,7 @@ page above. Frequencies, sample rates, and the range estimate are illustrative/e
 | `dashboard.html` | A **read-only shared dashboard** — opens a secret share link (no login) to KPIs + weekly reports for leadership. |
 | `roadmap.html` | The **Roadmap Builder** — build project roadmaps from templates, a form, or a plain-language description; edit lanes/milestones/statuses on a timeline; export JSON/PNG/PDF; optional cloud sync + read-only share links. |
 | `budget-planner.html` | The **Roadmap &amp; Budget Planner** · day-level work blocks per engine with labor hours and materials (estimate, dated log entries, worked or spent, forecast), a monthly load row, an unscheduled backlog, and Hours, Materials and Cost by year and by engine at plan or per-engine rates, pro-rated by calendar day or weekday against an as-of date, with calendar or fiscal years. Neutral design, system fonts, no brand. |
-| `weekly-review.html` | **Weekly Review (demo)**: weekly entries per person, a leadership summary with a draft narrative, twelve weeks of trends, and action items that carry forward, on made-up data saved in the visitor's browser. One self-contained file on the Astrion 2026 brand, light by default. |
+| `weekly-review.html` | **SPG-EPGR (demo)**: weekly entries per person, a leadership summary with a draft narrative, twelve weeks of trends, and action items that carry forward, on made-up data saved in the visitor's browser. One self-contained file on the Astrion 2026 brand, light by default. |
 | `hours-planner.html` | Redirects to `budget-planner.html`. The separate hours edition is merged into the planner, which now tracks labor hours and materials together and carries a saved hours plan over on first open. |
 | `index.html` | The standalone LDAWIF site (the whole app). |
 | `radar-signal-chain.html` | **How a Radar Measures Distance** — a guided, 9-stage interactive explainer that follows one pulse through a real (toy-scale) radar DSP chain (chirp → up/down conversion → matched filter → range), with an animated correlation scrubber and a full Explore dashboard mode. |

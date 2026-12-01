@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Weekly Review · Demo</title>
-<meta name="description" content="Demo of a weekly review app: each person enters their week, leadership gets a summary, trends and a running list of action items. Every name and figure is made up.">
+<title>SPG-EPGR · Demo</title>
+<meta name="description" content="Demo of SPG-EPGR, a weekly review app: each person enters their week, leadership gets a summary, trends and a running list of action items. Every name and figure is made up.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22%230B0D10%22/%3E%3Cg%20transform%3D%22translate%2812%2019.2%29%20scale%280.2071%29%22%3E%3Cg%20fill%3D%22%23FFFFFF%22%3E%3Cpath%20d%3D%22M0%200L0%2073.7L131.1%2023.2L131.1%200ZM0%200%22/%3E%3Cpath%20d%3D%22M18.6%20111.6L131.1%20111.6L131.1%2039ZM18.6%20111.6%22/%3E%3Cpath%20d%3D%22M131.1%2023.3L131.1%2039L191.2%200.1ZM131.1%2023.3%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
 <script>
@@ -12,7 +12,7 @@
   try { if (localStorage.getItem("weekly-review:theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
 </script>
 <style>
-/* Weekly Review demo. Brand authority: the astrion-brand-2026 skill (Astrion Brand Kit v1.0).
+/* SPG-EPGR weekly review demo. Brand authority: the astrion-brand-2026 skill (Astrion Brand Kit v1.0).
    Every color is a kit value. Opacity appears on hairlines only. No status colors: every status is a word and an icon.
    One Ion element per screen region. Square corners, hairlines, no shadows. Table text is set in pt, from 8 to 10. */
 :root {
@@ -303,11 +303,11 @@ table.data .sub { display: block; color: var(--ink-muted); }
 <symbol id="ast-trend-down" viewBox="0 0 24 24"><path d="M3 7l6 6 4-4 7.5 7.5M15 17h6v-6"/></symbol>
 </svg>
 <div class="shell">
-  <nav class="nav" aria-label="Weekly Review" data-region="nav">
+  <nav class="nav" aria-label="SPG-EPGR" data-region="nav">
     <div class="nav-brand">
       <span class="wordmark wordmark-light"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -800 6159 900" role="img" aria-label="Astrion"><title>Astrion</title><g fill="#EDECE4"><path d="M25 0 241-700H389L605 0H518L464-177H166L112 0ZM187-253H442L322-649H308Z"/><path d="M1263 14Q1187 14 1127-13Q1067-40 1032-95Q998-149 998-231V-252H1081V-231Q1081-144 1132-102Q1183-59 1263-59Q1345-59 1388-96Q1431-133 1431-189Q1431-228 1412-251Q1392-274 1357-289Q1322-303 1275-314L1223-327Q1162-343 1115-366Q1068-389 1041-426Q1015-464 1015-523Q1015-582 1045-625Q1074-668 1128-691Q1181-714 1251-714Q1322-714 1378-690Q1435-665 1468-617Q1500-570 1500-498V-456H1417V-498Q1417-549 1396-580Q1374-611 1337-626Q1299-641 1251-641Q1182-641 1140-610Q1098-580 1098-524Q1098-487 1116-464Q1134-441 1167-427Q1200-412 1246-401L1298-388Q1359-375 1408-352Q1456-330 1485-291Q1514-253 1514-191Q1514-129 1483-83Q1452-37 1396-11Q1339 14 1263 14Z"/><path d="M2135 0V-624H1910V-700H2444V-624H2219V0Z"/><path d="M2871 0V-700H3154Q3219-700 3269-678Q3318-655 3346-614Q3374-572 3374-514V-503Q3374-434 3341-394Q3308-354 3263-340V-326Q3299-325 3323-303Q3346-280 3346-235V0H3263V-225Q3263-255 3246-271Q3230-287 3197-287H2955V0ZM2955-363H3146Q3215-363 3252-397Q3290-430 3290-490V-497Q3290-557 3253-591Q3216-624 3146-624H2955Z"/><path d="M3822 0V-700H3906V0Z"/><path d="M4640 14Q4515 14 4440-58Q4366-131 4366-270V-430Q4366-569 4440-642Q4515-714 4640-714Q4766-714 4841-642Q4915-569 4915-430V-270Q4915-131 4841-58Q4766 14 4640 14ZM4640-61Q4731-61 4781-116Q4831-170 4831-267V-433Q4831-530 4781-584Q4731-639 4640-639Q4550-639 4500-584Q4450-530 4450-433V-267Q4450-170 4500-116Q4550-61 4640-61Z"/><path d="M5375 0V-700H5538L5782-53H5795V-700H5878V0H5715L5472-648H5458V0Z"/></g></svg></span>
       <span class="wordmark wordmark-dark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -800 6159 900" role="img" aria-label="Astrion"><title>Astrion</title><g fill="#0B0D0F"><path d="M25 0 241-700H389L605 0H518L464-177H166L112 0ZM187-253H442L322-649H308Z"/><path d="M1263 14Q1187 14 1127-13Q1067-40 1032-95Q998-149 998-231V-252H1081V-231Q1081-144 1132-102Q1183-59 1263-59Q1345-59 1388-96Q1431-133 1431-189Q1431-228 1412-251Q1392-274 1357-289Q1322-303 1275-314L1223-327Q1162-343 1115-366Q1068-389 1041-426Q1015-464 1015-523Q1015-582 1045-625Q1074-668 1128-691Q1181-714 1251-714Q1322-714 1378-690Q1435-665 1468-617Q1500-570 1500-498V-456H1417V-498Q1417-549 1396-580Q1374-611 1337-626Q1299-641 1251-641Q1182-641 1140-610Q1098-580 1098-524Q1098-487 1116-464Q1134-441 1167-427Q1200-412 1246-401L1298-388Q1359-375 1408-352Q1456-330 1485-291Q1514-253 1514-191Q1514-129 1483-83Q1452-37 1396-11Q1339 14 1263 14Z"/><path d="M2135 0V-624H1910V-700H2444V-624H2219V0Z"/><path d="M2871 0V-700H3154Q3219-700 3269-678Q3318-655 3346-614Q3374-572 3374-514V-503Q3374-434 3341-394Q3308-354 3263-340V-326Q3299-325 3323-303Q3346-280 3346-235V0H3263V-225Q3263-255 3246-271Q3230-287 3197-287H2955V0ZM2955-363H3146Q3215-363 3252-397Q3290-430 3290-490V-497Q3290-557 3253-591Q3216-624 3146-624H2955Z"/><path d="M3822 0V-700H3906V0Z"/><path d="M4640 14Q4515 14 4440-58Q4366-131 4366-270V-430Q4366-569 4440-642Q4515-714 4640-714Q4766-714 4841-642Q4915-569 4915-430V-270Q4915-131 4841-58Q4766 14 4640 14ZM4640-61Q4731-61 4781-116Q4831-170 4831-267V-433Q4831-530 4781-584Q4731-639 4640-639Q4550-639 4500-584Q4450-530 4450-433V-267Q4450-170 4500-116Q4550-61 4640-61Z"/><path d="M5375 0V-700H5538L5782-53H5795V-700H5878V0H5715L5472-648H5458V0Z"/></g></svg></span>
-      <span class="nav-app">Weekly Review</span>
+      <span class="nav-app">SPG-EPGR</span>
     </div>
     <ul class="nav-list">
       <li><button class="nav-item" type="button" data-nav="summary"><svg class="icon icon-20" aria-hidden="true"><use href="#ast-executive-summary"/></svg>Summary</button></li>
@@ -343,6 +343,7 @@ table.data .sub { display: block; color: var(--ink-muted); }
   const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
   const CONFIG = {
+    appName: "SPG-EPGR",
     seed: 20261201,
     historyWeeks: 12,
     dueNote: "Entries are due Monday at noon",
@@ -768,7 +769,7 @@ table.data .sub { display: block; color: var(--ink-muted); }
 
   /** The summary as plain text for an email. Headings carry no closing period. */
   function emailText(summary) {
-    const lines = [`Weekly review: week of ${formatDate(summary.week)}`, "", summary.narrative, ""];
+    const lines = [`${CONFIG.appName}: week of ${formatDate(summary.week)}`, "", summary.narrative, ""];
     if (summary.asks.length) {
       lines.push("Asks of leadership", ...summary.asks.map(a => `- ${a.person.name}: ${a.text}`), "");
     }
@@ -1431,7 +1432,7 @@ table.data .sub { display: block; color: var(--ink-muted); }
     host.dataset.view = ui.view;
     host.innerHTML = VIEWS[ui.view]();
     if (ui.view === "trends") drawTrendCharts();
-    document.title = `${TITLES[ui.view]} · Weekly Review demo`;
+    document.title = `${TITLES[ui.view]} · ${C.appName} demo`;
     if (moveFocus) { const h = host.querySelector("h1"); if (h) h.focus({ preventScroll: true }); window.scrollTo(0, 0); }
   }
   function rerenderKeepingFocus(fn) {
