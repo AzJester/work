@@ -57,6 +57,7 @@ export const AREAS = {
     ],
   },
   topo: { paths: ["topo/"], specs: ["topo.spec.mjs"] },
+  "weekly-review": { paths: ["weekly-review.html"], specs: ["weekly-review.spec.mjs"] },
 };
 
 /**
