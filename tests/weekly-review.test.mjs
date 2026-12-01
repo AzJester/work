@@ -5,7 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInThisContext } from "node:vm";
 
-// The Weekly Review demo (weekly-review.html). Its model is the script block with the id "weekly-review-model": it
+// The SPG-EPGR weekly review demo (weekly-review.html). Its model is the script block with the id "weekly-review-model": it
 // touches no page element, so these tests run it here. The browser spec drives the screens.
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -150,7 +150,7 @@ test("the draft narrative uses only the figures the summary shows", () => {
 test("the email copy carries the summary with headings that have no closing period", () => {
   const s = M.summarize(M.generateDemo(TODAY), WEEK, TODAY);
   const text = M.emailText(s);
-  assert.ok(text.startsWith("Weekly review: week of Nov 30, 2026\n\n"));
+  assert.ok(text.startsWith("SPG-EPGR: week of Nov 30, 2026\n\n"));
   assert.ok(text.includes(s.narrative));
   for (const heading of ["Asks of leadership", "Program status", "Past due action items", "Missing entries"]) {
     assert.ok(text.includes(`\n${heading}\n- `), `${heading} section`);
@@ -245,6 +245,9 @@ test("the page is self-contained and says its data is made up", () => {
   assert.match(html, /<strong>Demo data\.<\/strong> Every name, program and figure on this page is made up\./);
   assert.match(html, /Enter made-up figures only, never real program, customer or company data\./);
   assert.match(html, /<html lang="en" data-theme="light">/, "light is the default theme");
+  assert.equal(C.appName, "SPG-EPGR");
+  assert.match(html, /<title>SPG-EPGR · Demo<\/title>/);
+  assert.match(html, /<span class="nav-app">SPG-EPGR<\/span>/);
   for (const name of new Set([...html.matchAll(/#ast-([a-z0-9-]+)|icon\("([a-z0-9-]+)"|icon: "([a-z0-9-]+)"|"(trend-(?:up|down))"/g)].map(m => m[1] || m[2] || m[3] || m[4]))) {
     assert.ok(html.includes(`<symbol id="ast-${name}"`), `icon ${name} is embedded`);
   }

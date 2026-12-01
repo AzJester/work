@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// The Weekly Review demo, driven through the page at a fixed date. Its model is tested in tests/weekly-review.test.mjs;
+// The SPG-EPGR weekly review demo, driven through the page at a fixed date. Its model is tested in tests/weekly-review.test.mjs;
 // these tests check what a person sees and does, and the brand rules read from computed styles.
 
 const PAGE = "../weekly-review.html";
@@ -33,6 +33,8 @@ test("light is the default theme, dark is a remembered choice", async ({ page })
 test("the summary shows who is missing, the week's figures and a narrative built from them", async ({ page }) => {
   const errors = await open(page);
   await expect(page.locator("h1")).toHaveText("Weekly summary");
+  await expect(page.locator(".nav-app")).toHaveText("SPG-EPGR");
+  await expect(page).toHaveTitle("Weekly summary · SPG-EPGR demo");
   await expect(page.locator('[data-region="alert"]')).toContainText(/2 entries missing · \d+ action items? past due/);
   await expect(page.locator('[data-tile="entries"] .tile-value')).toHaveText("6 of 8");
   await expect(page.locator('tr[data-person="p3"]')).toContainText("Missing");
