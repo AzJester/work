@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-// The SPG-EPGR weekly review demo, driven through the page at a fixed date. Its model is tested in tests/weekly-review.test.mjs;
+// The SPG-EPGR weekly review demo, driven through the page at a fixed date. Its model is tested in tests/spg-epgr.test.mjs;
 // these tests check what a person sees and does, and the brand rules read from computed styles.
 
-const PAGE = "../weekly-review.html";
+const PAGE = "../spg-epgr.html";
 const ION = "rgb(35, 206, 240)";
 
 async function open(page, { view = "", theme = null, width = 1440 } = {}) {

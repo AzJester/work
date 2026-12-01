@@ -117,7 +117,7 @@ and runs no build of its own. Rules, storage, development and tests are in
 A demo of the SPG-EPGR weekly report as an app: each person enters their week, leadership gets a summary, figures trend over
 time, and action items carry forward until someone closes them. Every name, program and figure in it is made up.
 
-### [Open SPG-EPGR](https://azjester.github.io/work/weekly-review.html)
+### [Open SPG-EPGR](https://azjester.github.io/work/spg-epgr.html)
 
 - **Weekly entry:** each person's form opens with last week's running figures, program statuses and notes already
   filled in, and the weekly figures at zero. A program at risk or blocked needs a note before the entry saves.
@@ -139,12 +139,12 @@ default with a dark theme a visitor can choose. Entries are saved in the visitor
 anywhere, so every visitor sees their own copy of the demo. **Reset demo data** puts it back. The demo always shows
 the twelve weeks up to the visitor's current week.
 
-To fit a real weekly report, change `CONFIG` at the top of the model script in `weekly-review.html`: the figures, the
+To fit a real weekly report, change `CONFIG` at the top of the model script in `spg-epgr.html`: the figures, the
 status words, the people and their programs. The screens read everything from it. A production version would also
 need sign-in, shared storage on a system approved for the data, and Claude drafting the narrative from a
 server-side route; none of that is in the demo.
 
-Tests: `tests/weekly-review.test.mjs` (the model) and `tests/browser/weekly-review.spec.mjs` (the screens and the
+Tests: `tests/spg-epgr.test.mjs` (the model) and `tests/browser/spg-epgr.spec.mjs` (the screens and the
 brand rules in both themes).
 
 ## Map Builder
@@ -1098,7 +1098,7 @@ page above. Frequencies, sample rates, and the range estimate are illustrative/e
 | `dashboard.html` | A **read-only shared dashboard** — opens a secret share link (no login) to KPIs + weekly reports for leadership. |
 | `roadmap.html` | The **Roadmap Builder** — build project roadmaps from templates, a form, or a plain-language description; edit lanes/milestones/statuses on a timeline; export JSON/PNG/PDF; optional cloud sync + read-only share links. |
 | `budget-planner.html` | The **Roadmap &amp; Budget Planner** · day-level work blocks per engine with labor hours and materials (estimate, dated log entries, worked or spent, forecast), a monthly load row, an unscheduled backlog, and Hours, Materials and Cost by year and by engine at plan or per-engine rates, pro-rated by calendar day or weekday against an as-of date, with calendar or fiscal years. Neutral design, system fonts, no brand. |
-| `weekly-review.html` | **SPG-EPGR (demo)**: weekly entries per person, a leadership summary with a draft narrative, twelve weeks of trends, and action items that carry forward, on made-up data saved in the visitor's browser. One self-contained file on the Astrion 2026 brand, light by default. |
+| `spg-epgr.html` | **SPG-EPGR (demo)**: weekly entries per person, a leadership summary with a draft narrative, twelve weeks of trends, and action items that carry forward, on made-up data saved in the visitor's browser. One self-contained file on the Astrion 2026 brand, light by default. |
 | `hours-planner.html` | Redirects to `budget-planner.html`. The separate hours edition is merged into the planner, which now tracks labor hours and materials together and carries a saved hours plan over on first open. |
 | `index.html` | The standalone LDAWIF site (the whole app). |
 | `radar-signal-chain.html` | **How a Radar Measures Distance** — a guided, 9-stage interactive explainer that follows one pulse through a real (toy-scale) radar DSP chain (chirp → up/down conversion → matched filter → range), with an animated correlation scrubber and a full Explore dashboard mode. |
