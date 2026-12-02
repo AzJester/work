@@ -258,6 +258,8 @@ a.btn { text-decoration: none; }
 .steps li { counter-increment: step; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
 .steps li::before { content: counter(step, decimal-leading-zero); font: 500 11px/1.9 var(--font-mono); color: var(--ink-muted); }
 .guide-note { font-size: 14px; max-width: 64ch; }
+.inline-add { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 20px; padding: 12px 0; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
+.inline-add .field:first-child { flex: 1 1 260px; }
 
 /* ---------- Toast ---------- */
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10; max-width: min(560px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--hairline); padding: 10px 16px; font-size: 14px; display: flex; gap: 10px; align-items: center; }
@@ -397,10 +399,11 @@ a.btn { text-decoration: none; }
       { key: "openReqs", label: "Open requisitions", unit: "count", kind: "stock", agg: "sum", decimals: 0 },
       { key: "utilization", label: "Billable utilization", unit: "%", kind: "stock", agg: "avg", decimals: 0, phrase: "Billable utilization averages {value}{change}." },
     ],
-    // A program is a pursuit (capture and proposals) or a project (development and delivery). Pursuit figures
-    // (pipeline, proposals, submitted, awarded) are asked only of people who own a pursuit; projects carry a next
-    // milestone and its date instead.
-    programKinds: ["Pursuit", "Project"],
+    // Each program is a pursuit (capture and proposals), a project (development and delivery) or an activity (other
+    // ongoing work, such as an internal initiative). A person can own any number of each. Pursuit figures (pipeline,
+    // proposals, submitted, awarded) are asked only of people who own a pursuit; projects and activities carry their
+    // next milestone or next step and its date.
+    programKinds: ["Pursuit", "Project", "Activity"],
     // Ordered from best to worst. A status at index 2 or higher needs a note and puts the program on the watch list.
     programStatuses: ["On track", "Watch", "At risk", "Blocked"],
     actionStatuses: ["Open", "In progress", "Done"],
@@ -428,6 +431,8 @@ a.btn { text-decoration: none; }
       { id: "copper-sky", name: "Copper Sky", owner: "p7", kind: "Pursuit" },
       { id: "long-reach", name: "Long Reach", owner: "p7", kind: "Pursuit" },
       { id: "north-fork", name: "North Fork", owner: "p8", kind: "Project" },
+      { id: "lab-modernization", name: "Lab Modernization", owner: "p5", kind: "Activity" },
+      { id: "range-safety", name: "Range Safety Certification", owner: "p6", kind: "Activity" },
     ],
     // The people whose entries are still missing in the demo's current week.
     demoMissing: ["p3", "p6"],
@@ -448,6 +453,9 @@ a.btn { text-decoration: none; }
     "Preliminary design review", "Critical design review", "Hardware delivery", "Integration test", "Customer demonstration",
     "Software release", "Test readiness review", "Flight test", "Final acceptance test", "Site survey",
   ];
+  const NEXT_STEPS = ["Charter approved", "Pilot complete", "Training delivered", "Policy published", "Tool rollout", "Lessons learned review"];
+  /** What the next dated item is called for each kind of program. */
+  const NEXT_LABEL = { Project: "Next milestone", Activity: "Next step" };
   const NOTES = {
     "On track": ["On schedule.", "Milestones met this week.", "Holding to plan.", "No change from last week."],
     "Watch": ["Schedule margin is down to one week.", "Watching a staffing gap on the integration team.", "Customer review moved. Watching the impact."],
@@ -652,6 +660,8 @@ a.btn { text-decoration: none; }
     const rng = mulberry32(CONFIG.seed);
     // Milestones draw from their own sequence, so adding them left every other made-up figure as it was.
     const mrng = mulberry32(CONFIG.seed + 7);
+    // Activities draw from a third sequence, for the same reason.
+    const arng = mulberry32(CONFIG.seed + 13);
     const milestone = {};
     const current = mondayOf(today);
     const weeks = weekRange(current, CONFIG.historyWeeks);
@@ -661,7 +671,7 @@ a.btn { text-decoration: none; }
     for (const p of CONFIG.people) {
       level[p.id] = { pipeline: round(30 + rng() * 90, 1), inWork: 1 + Math.floor(rng() * 4), openReqs: Math.floor(rng() * 5), utilization: Math.round(80 + rng() * 12) };
     }
-    for (const prog of CONFIG.programs) status[prog.id] = rng() < 0.85 ? "On track" : "Watch";
+    for (const prog of CONFIG.programs) status[prog.id] = (prog.kind === "Activity" ? arng : rng)() < 0.85 ? "On track" : "Watch";
     const newAction = (fields) => {
       const id = `A-${pad(state.nextActionId++, 3)}`;
       state.actions.push({ id, closed: null, ...fields });
@@ -684,14 +694,16 @@ a.btn { text-decoration: none; }
       }
       for (const prog of CONFIG.programs) {
         const scripted = story.status && story.status[prog.id];
-        status[prog.id] = scripted ? scripted.status : nextStatus(rng, status[prog.id]);
+        status[prog.id] = scripted ? scripted.status : nextStatus(prog.kind === "Activity" ? arng : rng, status[prog.id]);
       }
       for (const prog of CONFIG.programs) {
-        if (prog.kind !== "Project") continue;
+        if (prog.kind === "Pursuit") continue;
+        const r = prog.kind === "Activity" ? arng : mrng;
+        const pool = prog.kind === "Activity" ? NEXT_STEPS : MILESTONES;
         const scripted = STORY_MILESTONES[String(offset)] && STORY_MILESTONES[String(offset)][prog.id];
         if (scripted) milestone[prog.id] = { name: scripted.name, date: addDays(week, scripted.inDays) };
         else if (!milestone[prog.id] || milestone[prog.id].date < week) {
-          milestone[prog.id] = { name: pick(mrng, MILESTONES), date: addDays(week, 7 * (2 + Math.floor(mrng() * 7)) + Math.floor(mrng() * 5)) };
+          milestone[prog.id] = { name: pick(r, pool), date: addDays(week, 7 * (2 + Math.floor(r() * 7)) + Math.floor(r() * 5)) };
         }
       }
       for (const scripted of STORY_ACTIONS) {
@@ -701,9 +713,9 @@ a.btn { text-decoration: none; }
       }
 
       const notesUsed = new Set();
-      const noteFor = (st) => {
+      const noteFor = (st, r = rng) => {
         const fresh = NOTES[st].filter(n => !notesUsed.has(n));
-        const note = pick(rng, fresh.length ? fresh : NOTES[st]);
+        const note = pick(r, fresh.length ? fresh : NOTES[st]);
         notesUsed.add(note);
         return note;
       };
@@ -725,8 +737,8 @@ a.btn { text-decoration: none; }
         const programs = {};
         for (const prog of programsOf(person.id)) {
           const scripted = story.status && story.status[prog.id];
-          programs[prog.id] = { status: status[prog.id], note: scripted ? scripted.note : noteFor(status[prog.id]) };
-          if (prog.kind === "Project") Object.assign(programs[prog.id], { milestone: milestone[prog.id].name, milestoneDate: milestone[prog.id].date });
+          programs[prog.id] = { status: status[prog.id], note: scripted ? scripted.note : noteFor(status[prog.id], prog.kind === "Activity" ? arng : rng) };
+          if (prog.kind !== "Pursuit") Object.assign(programs[prog.id], { milestone: milestone[prog.id].name, milestoneDate: milestone[prog.id].date });
         }
         const entry = {
           submittedAt,
@@ -1000,7 +1012,7 @@ a.btn { text-decoration: none; }
     for (const p of programsOf(personId)) {
       const prev = last && last.entry.programs[p.id];
       programs[p.id] = { status: prev ? prev.status : CONFIG.programStatuses[0], note: prev ? prev.note : "" };
-      if (p.kind === "Project") Object.assign(programs[p.id], { milestone: prev ? prev.milestone || "" : "", milestoneDate: prev ? prev.milestoneDate || "" : "" });
+      if (p.kind !== "Pursuit") Object.assign(programs[p.id], { milestone: prev ? prev.milestone || "" : "", milestoneDate: prev ? prev.milestoneDate || "" : "" });
     }
     return { entry: { submittedAt: null, metrics, programs, wins: [], issues: [], asks: [], sbars: [] }, source: last ? "prefill" : "blank", fromWeek: last ? last.week : null };
   }
@@ -1017,8 +1029,9 @@ a.btn { text-decoration: none; }
       const s = entry.programs[p.id];
       if (!s || !CONFIG.programStatuses.includes(s.status)) errors.push({ field: `status-${p.id}`, message: `Choose a status for ${p.name}.` });
       else if (statusRank(s.status) >= 2 && !String(s.note || "").trim()) errors.push({ field: `note-${p.id}`, message: `${p.name} is ${s.status}. Add a note that says why.` });
-      if (s && s.milestoneDate && !isDateKey(s.milestoneDate)) errors.push({ field: `milestone-date-${p.id}`, message: `Choose a date for the ${p.name} milestone.` });
-      if (s && s.milestoneDate && !String(s.milestone || "").trim()) errors.push({ field: `milestone-${p.id}`, message: `Name the ${p.name} milestone.` });
+      const next = (NEXT_LABEL[p.kind] || "Next milestone").toLowerCase();
+      if (s && s.milestoneDate && !isDateKey(s.milestoneDate)) errors.push({ field: `milestone-date-${p.id}`, message: `Choose a date for the ${next} of ${p.name}.` });
+      if (s && s.milestoneDate && !String(s.milestone || "").trim()) errors.push({ field: `milestone-${p.id}`, message: `Name the ${next} of ${p.name}.` });
     }
     (entry.sbars || []).forEach((item, i) => {
       const n = i + 1;
@@ -1081,12 +1094,21 @@ a.btn { text-decoration: none; }
     while (programs.some(p => p.id === id)) id = `${base}-${i++}`;
     return id;
   }
-  function checkProgram(name, kind, field, errors) {
-    const n = String(name || "").trim();
-    if (!n) errors.push({ field, message: "Name the program." });
-    else if (n.length > 60) errors.push({ field, message: "Keep the program name under 60 characters." });
-    else if (ROSTER.programs.some(p => p.name.toLowerCase() === n.toLowerCase())) errors.push({ field, message: `${n} is already a program.` });
-    if (!CONFIG.programKinds.includes(kind)) errors.push({ field: "kind", message: "Choose pursuit or project." });
+  const KIND_FIELDS = { Pursuit: "pursuits", Project: "projects", Activity: "activities" };
+  /** Checks a list of new program names: each named, short, new to the team and listed once. */
+  function checkPrograms(items, errors) {
+    const seen = new Set();
+    for (const { name, kind, field } of items) {
+      if (name.length > 60) errors.push({ field, message: `Keep ${name.slice(0, 20)}... under 60 characters.` });
+      else if (ROSTER.programs.some(p => p.name.toLowerCase() === name.toLowerCase())) errors.push({ field, message: `${name} is already on the team.` });
+      else if (seen.has(name.toLowerCase())) errors.push({ field, message: `${name} is listed twice.` });
+      if (!CONFIG.programKinds.includes(kind)) errors.push({ field: "kind", message: "Choose pursuit, project or activity." });
+      seen.add(name.toLowerCase());
+    }
+  }
+  /** The pursuits, projects and activities listed on Add a person, one per line in each box. */
+  function listedPrograms(fields) {
+    return CONFIG.programKinds.flatMap(kind => linesFrom(fields[KIND_FIELDS[kind]]).map(name => ({ name, kind, field: KIND_FIELDS[kind] })));
   }
   function validatePerson(state, fields) {
     useRoster(state);
@@ -1098,10 +1120,17 @@ a.btn { text-decoration: none; }
     else if (ROSTER.people.some(p => p.name.toLowerCase() === name.toLowerCase())) errors.push({ field: "name", message: `${name} is already on the team.` });
     if (!role) errors.push({ field: "role", message: "Enter their role." });
     else if (role.length > 60) errors.push({ field: "role", message: "Keep the role under 60 characters." });
-    if (String(fields.program || "").trim()) checkProgram(fields.program, fields.kind, "program", errors);
+    checkPrograms(listedPrograms(fields), errors);
     return errors;
   }
-  /** Adds a person, and their first program when one is named. They are expected to submit from `week` on. */
+  function pushPrograms(next, items, owner) {
+    return items.map(({ name, kind }) => {
+      const id = uniqueProgramId(next.programs, name);
+      next.programs.push({ id, name, owner, kind });
+      return id;
+    });
+  }
+  /** Adds a person with every pursuit, project and activity listed for them. They are expected to submit from `week` on. */
   function addPerson(state, fields, week) {
     useRoster(state);
     const next = clone(state);
@@ -1110,18 +1139,17 @@ a.btn { text-decoration: none; }
     const n = next.people.reduce((max, p) => Math.max(max, Number(String(p.id).replace(/\D/g, "")) || 0), 0) + 1;
     const person = { id: `p${n}`, name: fields.name.trim(), role: fields.role.trim(), joined: week };
     next.people.push(person);
-    let programId = null;
-    if (String(fields.program || "").trim()) {
-      programId = uniqueProgramId(next.programs, fields.program);
-      next.programs.push({ id: programId, name: fields.program.trim(), owner: person.id, kind: fields.kind });
-    }
+    const programIds = pushPrograms(next, listedPrograms(fields), person.id);
     useRoster(next);
-    return { state: next, id: person.id, programId };
+    return { state: next, id: person.id, programIds };
   }
+  /** Adding to anyone: one or more names, one per line, of one type. */
   function validateProgram(state, fields) {
     useRoster(state);
     const errors = [];
-    checkProgram(fields.name, fields.kind, "name", errors);
+    const items = linesFrom(fields.names).map(name => ({ name, kind: fields.kind, field: "names" }));
+    if (!items.length) errors.push({ field: "names", message: "Name at least one pursuit, project or activity." });
+    checkPrograms(items, errors);
     if (!personById(fields.owner)) errors.push({ field: "owner", message: "Choose an owner." });
     return errors;
   }
@@ -1130,10 +1158,9 @@ a.btn { text-decoration: none; }
     const next = clone(state);
     next.people = clone(ROSTER.people);
     next.programs = clone(ROSTER.programs);
-    const id = uniqueProgramId(next.programs, fields.name);
-    next.programs.push({ id, name: fields.name.trim(), owner: fields.owner, kind: fields.kind });
+    const ids = pushPrograms(next, linesFrom(fields.names).map(name => ({ name, kind: fields.kind })), fields.owner);
     useRoster(next);
-    return { state: next, id };
+    return { state: next, ids };
   }
 
   function actionsCsv(state) {
@@ -1148,7 +1175,7 @@ a.btn { text-decoration: none; }
   }
 
   root.WeeklyReviewModel = {
-    CONFIG, STATE_VERSION, useRoster, roster, expectedPeople, figuresFor, readMetric,
+    CONFIG, STATE_VERSION, NEXT_LABEL, useRoster, roster, expectedPeople, figuresFor, readMetric,
     validatePerson, addPerson, validateProgram, addProgram,
     addDays, daysBetween, mondayOf, todayKey, stampOf, isDateKey, weekRange, asOfFor, formatDate, formatStamp,
     formatValue, formatDelta, metricByKey, personById, programById, programsOf, statusRank,
@@ -1178,6 +1205,12 @@ a.btn { text-decoration: none; }
   let state = loadState();
   M.useRoster(state);
   const weeks = M.historyWeeks(state);
+  const drafts = {};
+  /** Keeps what is typed on the entry form, so a re-render does not lose it. */
+  function keepDraft() {
+    const form = document.getElementById("entry-form");
+    if (form && ui.week === currentWeek) drafts[`${ui.week}:${form.dataset.person}`] = readEntry(form, form.dataset.person);
+  }
   const ui = {
     view: "summary", week: currentWeek, person: null, metric: C.metrics[0].key, trendPerson: "", showTable: false,
     filter: "open", owner: "", program: "", search: "", drill: "",
@@ -1247,6 +1280,7 @@ a.btn { text-decoration: none; }
     return `<div class="table-wrap"><table class="data"${opts.id ? ` id="${opts.id}"` : ""}>${opts.caption ? `<caption class="sr-only">${esc(opts.caption)}</caption>` : ""}<thead><tr>${th}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
   }
   const empty = text => `<p class="empty">${esc(text)}</p>`;
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const personName = id => (M.personById(id) || { name: "Unknown" }).name;
   const programName = id => (id && M.programById(id) ? M.programById(id).name : "None");
 
@@ -1292,10 +1326,10 @@ a.btn { text-decoration: none; }
         </article>`).join("")
       : empty("No decisions requested this week");
     const milestones = s.milestones.length
-      ? table([{ label: "Project" }, { label: "Owner" }, { label: "Next milestone" }, { label: "Date" }, { label: "Change" }],
-        s.milestones.map(p => `<tr data-milestone="${p.program.id}"><td class="strong">${esc(p.program.name)}</td><td>${esc(p.owner.name)}</td><td>${esc(p.milestone)}</td><td class="mono">${esc(M.formatDate(p.milestoneDate, false))}</td><td>${p.milestoneDate < s.asOf ? statusTag("Overdue") : p.milestoneMovedDays ? `Moved ${Math.abs(p.milestoneMovedDays)} days ${p.milestoneMovedDays > 0 ? "later" : "earlier"}` : ""}</td></tr>`),
-        { caption: "Project milestones" })
-      : empty("No project milestone in the next six weeks");
+      ? table([{ label: "Project or activity" }, { label: "Type" }, { label: "Owner" }, { label: "Next milestone or step" }, { label: "Date" }, { label: "Change" }],
+        s.milestones.map(p => `<tr data-milestone="${p.program.id}"><td class="strong">${esc(p.program.name)}</td><td>${esc(p.kind)}</td><td>${esc(p.owner.name)}</td><td>${esc(p.milestone)}</td><td class="mono">${esc(M.formatDate(p.milestoneDate, false))}</td><td>${p.milestoneDate < s.asOf ? statusTag("Overdue") : p.milestoneMovedDays ? `Moved ${Math.abs(p.milestoneMovedDays)} days ${p.milestoneMovedDays > 0 ? "later" : "earlier"}` : ""}</td></tr>`),
+        { caption: "Milestones and next steps" })
+      : empty("Nothing due in the next six weeks");
     const list = items => items.length ? `<ul class="plain-list">${items.map(i => `<li><span class="who">${esc(i.person.name)}</span>${esc(i.text)}</li>`).join("")}</ul>` : empty("None this week");
     const subs = table([{ label: "Name" }, { label: "Entry" }],
       s.people.expected.map(p => {
@@ -1313,8 +1347,8 @@ a.btn { text-decoration: none; }
         <div>
           ${block("Decisions requested", "Raised as SBAR items: situation, background, assessment, recommendation", decisions)}
           ${block("Asks of leadership", "Help requested in this week's entries", asks)}
-          ${block("Program status", "Pursuits and projects: changes since last week, then every one at risk or blocked", programs)}
-          ${block("Project milestones", "Due in the next six weeks, with any that moved since last week", milestones)}
+          ${block("Program status", "Pursuits, projects and activities: changes since last week, then every one at risk or blocked", programs)}
+          ${block("Milestones and next steps", "Projects and activities due in the next six weeks, with any that moved since last week", milestones)}
           ${block("Past due action items", `${a.open.length} open · ${a.pastDue.length} past due · ${a.closedThisWeek.length} closed this week · oldest open ${a.oldestDays} days`, pastDue)}
           <div class="pair">
             ${block("Wins", "", list(s.wins))}
@@ -1371,7 +1405,14 @@ a.btn { text-decoration: none; }
     const person = M.personById(ui.person);
     const editable = ui.week === currentWeek;
     const draft = M.draftEntry(state, ui.week, person.id);
-    const e = draft.entry;
+    // What the person typed before adding a program or switching to someone else comes back as they left it.
+    const kept = drafts[`${ui.week}:${person.id}`];
+    // A figure that was not asked when the draft was kept (a first pursuit added since) starts from the usual pre-fill.
+    const e = kept ? {
+      ...kept,
+      metrics: Object.fromEntries(Object.entries(kept.metrics).map(([k, v]) => [k, v === null ? draft.entry.metrics[k] : v])),
+      programs: { ...draft.entry.programs, ...kept.programs },
+    } : draft.entry;
     const last = M.lastEntryBefore(state, ui.week, person.id);
     const lastFor = key => (last ? M.readMetric(last.entry, key) : null);
     const dis = editable ? "" : " disabled";
@@ -1385,12 +1426,12 @@ a.btn { text-decoration: none; }
     const metricRows = M.figuresFor(person.id).map(m => {
       const prev = lastFor(m.key);
       const v = e.metrics[m.key];
-      const delta = prev === null ? null : Math.round((v - prev) * 10 ** m.decimals) / 10 ** m.decimals;
+      const delta = prev === null || !Number.isFinite(v) ? null : Math.round((v - prev) * 10 ** m.decimals) / 10 ** m.decimals;
       const step = m.decimals ? (1 / 10 ** m.decimals).toFixed(m.decimals) : "1";
       return `<tr><td><label for="metric-${m.key}">${esc(m.label)}</label>${m.kind === "flow" ? ' <span class="muted">(this week only)</span>' : ""}</td>
         <td class="num">${prev === null ? "None" : esc(M.formatValue(m, prev))}</td>
-        <td class="num"><input type="number" inputmode="decimal" id="metric-${m.key}" name="metric-${m.key}" min="0"${m.unit === "%" ? ' max="100"' : ""} step="${step}" value="${esc(v)}" data-prev="${prev === null ? "" : prev}" data-key="${m.key}"${dis}></td>
-        <td class="num" data-change-for="${m.key}">${prev === null ? "" : esc(M.formatDelta(m, delta))}</td></tr>`;
+        <td class="num"><input type="number" inputmode="decimal" id="metric-${m.key}" name="metric-${m.key}" min="0"${m.unit === "%" ? ' max="100"' : ""} step="${step}" value="${Number.isFinite(v) ? esc(v) : ""}" data-prev="${prev === null ? "" : prev}" data-key="${m.key}"${dis}></td>
+        <td class="num" data-change-for="${m.key}">${delta === null ? "" : esc(M.formatDelta(m, delta))}</td></tr>`;
     });
     const statusCells = p => {
       const cur = e.programs[p.id];
@@ -1402,13 +1443,22 @@ a.btn { text-decoration: none; }
     const noteCell = p => `<td><label class="sr-only" for="note-${p.id}">${esc(p.name)} note</label><input type="text" id="note-${p.id}" value="${esc(e.programs[p.id].note)}" maxlength="200"${dis}></td>`;
     const owned = M.programsOf(person.id);
     const pursuitRows = owned.filter(p => p.kind === "Pursuit").map(p => `<tr>${statusCells(p)}${noteCell(p)}</tr>`);
-    const projectRows = owned.filter(p => p.kind !== "Pursuit").map(p => {
+    const datedRows = kind => owned.filter(p => p.kind === kind).map(p => {
       const cur = e.programs[p.id];
+      const next = M.NEXT_LABEL[kind];
       return `<tr>${statusCells(p)}
-        <td><label class="sr-only" for="milestone-${p.id}">${esc(p.name)} next milestone</label><input type="text" id="milestone-${p.id}" value="${esc(cur.milestone || "")}" maxlength="80" placeholder="Next milestone"${dis}></td>
-        <td><label class="sr-only" for="milestone-date-${p.id}">${esc(p.name)} milestone date</label><input type="date" id="milestone-date-${p.id}" value="${esc(cur.milestoneDate || "")}"${dis}></td>
+        <td><label class="sr-only" for="milestone-${p.id}">${esc(p.name)} ${next.toLowerCase()}</label><input type="text" id="milestone-${p.id}" value="${esc(cur.milestone || "")}" maxlength="80" placeholder="${next}"${dis}></td>
+        <td><label class="sr-only" for="milestone-date-${p.id}">${esc(p.name)} ${next.toLowerCase()} date</label><input type="date" id="milestone-date-${p.id}" value="${esc(cur.milestoneDate || "")}"${dis}></td>
         ${noteCell(p)}</tr>`;
     });
+    const projectRows = datedRows("Project");
+    const activityRows = datedRows("Activity");
+    const kinds = C.programKinds.map(k => `<option>${esc(k)}</option>`).join("");
+    const addRow = dis ? "" : `<div class="inline-add" role="group" aria-label="Add a pursuit, project or activity">
+        <div class="field"><label class="label" for="entry-new-name">Add a pursuit, project or activity</label><input type="text" id="entry-new-name" maxlength="60" placeholder="Name" autocomplete="off"></div>
+        <div class="field"><label class="label" for="entry-new-kind">Type</label><select id="entry-new-kind">${kinds}</select></div>
+        <button class="btn" type="button" data-action="entry-add-program">${icon("add")}Add</button>
+      </div><div class="errors" id="entry-program-errors" role="alert"></div>`;
     const sbarForms = [...e.sbars, null].map((item, i) => sbarFieldset(i, item, owned, dis)).join("");
     const area = (id, label, lines) => `<div class="field"><label class="label" for="entry-${id}">${esc(label)}</label><textarea id="entry-${id}" name="${id}" placeholder="One item per line"${dis}>${esc(lines.join("\n"))}</textarea></div>`;
 
@@ -1423,7 +1473,9 @@ a.btn { text-decoration: none; }
         ${block("Figures", "Running figures carry over from last week; weekly figures start at zero", table([{ label: "Figure" }, { label: "Last week", num: true }, { label: "This week", num: true }, { label: "Change", num: true }], metricRows, { caption: "Figures" }))}
         ${pursuitRows.length ? block("Pursuits", "A pursuit at risk or blocked needs a note", table([{ label: "Pursuit" }, { label: "Last week" }, { label: "This week" }, { label: "Note" }], pursuitRows, { caption: "Pursuits" })) : ""}
         ${projectRows.length ? block("Projects", "Keep the next milestone and its date current; a project at risk or blocked needs a note", table([{ label: "Project" }, { label: "Last week" }, { label: "This week" }, { label: "Next milestone" }, { label: "Date" }, { label: "Note" }], projectRows, { caption: "Projects" })) : ""}
-        ${owned.length ? "" : block("Programs", "", empty("No pursuits or projects assigned yet. Add them on the Team screen"))}
+        ${activityRows.length ? block("Activities", "Other ongoing work, with its next step and date", table([{ label: "Activity" }, { label: "Last week" }, { label: "This week" }, { label: "Next step" }, { label: "Date" }, { label: "Note" }], activityRows, { caption: "Activities" })) : ""}
+        ${owned.length ? "" : block("Pursuits, projects and activities", "", empty("None yet. Add as many as you need below"))}
+        ${addRow}
         ${block("For leadership", "One item per line", `<div class="notes-grid">${area("wins", "Wins", e.wins)}${area("issues", "Issues", e.issues)}${area("asks", "Asks of leadership", e.asks)}</div>`)}
         ${block("Raise a decision (SBAR)", "For anything a leader has to decide, as situation, background, assessment and recommendation; leave it blank when nothing needs deciding", `<div id="sbar-list">${sbarForms}</div>${dis ? "" : `<button class="btn" type="button" data-action="add-sbar">${icon("add")}Add another decision</button>`}`)}
         <div class="form-foot">
@@ -1761,19 +1813,21 @@ a.btn { text-decoration: none; }
       const done = s.people.submitted.find(x => x.person.id === p.id);
       return `<tr data-person="${p.id}"><td><span class="strong">${esc(p.name)}</span><span class="sub">${esc(p.role)}</span></td><td>${list}</td><td>${done ? statusTag("Submitted") : statusTag("Missing")}</td><td>${p.joined ? `Added week of ${esc(M.formatDate(p.joined, false))}` : "Demo team"}</td></tr>`;
     });
-    return `${viewHead(TITLES.team, `${R.people.length} people · ${R.programs.length} pursuits and projects`, false)}
+    const count = kind => R.programs.filter(p => p.kind === kind).length;
+    return `${viewHead(TITLES.team, `${R.people.length} people · ${count("Pursuit")} pursuits · ${count("Project")} projects · ${count("Activity")} activities`, false)}
       <div class="summary-grid">
-        <div>${block("Everyone", "Who enters a week, what they own, and whether this week is in", table([{ label: "Name" }, { label: "Pursuits and projects" }, { label: "This week" }, { label: "On the team" }], rows, { caption: "Team" }))}</div>
+        <div>${block("Everyone", "Who enters a week, what they own, and whether this week is in", table([{ label: "Name" }, { label: "Pursuits, projects and activities" }, { label: "This week" }, { label: "On the team" }], rows, { caption: "Team" }))}</div>
         <div>
           ${block("Add a person", "They appear under Entering as and in the summary from this week on", `<form class="stack" id="team-add-person" novalidate>
               <div class="field"><label class="label" for="team-name">Name</label><input type="text" id="team-name" name="name" maxlength="60" autocomplete="off"></div>
               <div class="field"><label class="label" for="team-role">Role</label><input type="text" id="team-role" name="role" maxlength="60" placeholder="Program manager, capture lead, engineer"></div>
-              <div class="field"><label class="label" for="team-program">First pursuit or project (optional)</label><input type="text" id="team-program" name="program" maxlength="60"></div>
-              <div class="field"><label class="label" for="team-kind">Type</label><select id="team-kind" name="kind">${kinds}</select></div>
+              <div class="field"><label class="label" for="team-pursuits">Pursuits</label><textarea id="team-pursuits" name="pursuits" rows="3" placeholder="One per line, as many as they own"></textarea></div>
+              <div class="field"><label class="label" for="team-projects">Projects</label><textarea id="team-projects" name="projects" rows="3" placeholder="One per line"></textarea></div>
+              <div class="field"><label class="label" for="team-activities">Activities</label><textarea id="team-activities" name="activities" rows="3" placeholder="One per line, for work that is not a pursuit or a project"></textarea></div>
               <button class="btn btn-primary" type="submit">${icon("add")}Add person</button>
             </form><div class="errors" id="team-person-errors" role="alert"></div>`)}
-          ${block("Add a pursuit or project", "It appears on its owner's entry form", `<form class="stack" id="team-add-program" novalidate>
-              <div class="field"><label class="label" for="program-name">Name</label><input type="text" id="program-name" name="name" maxlength="60" autocomplete="off"></div>
+          ${block("Add pursuits, projects or activities", "One or more of one type, for anyone; they appear on the owner's entry form", `<form class="stack" id="team-add-program" novalidate>
+              <div class="field"><label class="label" for="program-names">Names</label><textarea id="program-names" name="names" rows="3" placeholder="One per line"></textarea></div>
               <div class="field"><label class="label" for="program-kind">Type</label><select id="program-kind" name="kind">${kinds}</select></div>
               <div class="field"><label class="label" for="program-owner">Owner</label><select id="program-owner" name="owner">${owners}</select></div>
               <button class="btn" type="submit">${icon("add")}Add</button>
@@ -1795,7 +1849,8 @@ a.btn { text-decoration: none; }
             "Choose your name under <strong>Entering as</strong>. In a real version you sign in and this is set for you.",
             "Check <strong>Figures</strong>. Running figures such as open requisitions start at last week's number, so change only what moved. People who own a pursuit also see pipeline, proposals in work, and this week's submitted and awarded amounts, in millions of dollars.",
             "Under <strong>Pursuits</strong>, set each pursuit to On track, Watch, At risk or Blocked.",
-            "Under <strong>Projects</strong>, set the status and keep the next milestone and its date current. If the date moves, change it: the summary shows how far it moved.",
+            "Under <strong>Projects</strong>, set the status and keep the next milestone and its date current. If the date moves, change it: the summary shows how far it moved. <strong>Activities</strong>, for work that is not a pursuit or a project, work the same way with a next step.",
+            "Own something that is not listed? Use <strong>Add a pursuit, project or activity</strong> below the lists, as many times as you need. What you have already typed stays.",
             "At risk and Blocked need a note that says why.",
             "Under <strong>For leadership</strong>, add wins, issues and asks for help, one per line.",
             "Select <strong>Submit entry</strong>. Change anything and select <strong>Update entry</strong> until the meeting; the summary shows the latest version.",
@@ -1819,13 +1874,13 @@ a.btn { text-decoration: none; }
             "The bar at the top lists what needs attention: entries missing, decisions requested and action items past due.",
             "<strong>Decisions requested</strong> shows each SBAR in full, earliest deadline first.",
             "Each figure shows the change from last week. When someone has not submitted, their running figures repeat last week's number, and the tile says how many.",
-            "<strong>Program status</strong> covers pursuits and projects that changed or are at risk. <strong>Project milestones</strong> lists what is due in the next six weeks and what moved.",
+            "<strong>Program status</strong> covers pursuits, projects and activities that changed or are at risk. <strong>Milestones and next steps</strong> lists what is due in the next six weeks and what moved.",
             "<strong>Copy as email</strong> puts the summary in plain text; <strong>Print</strong> gives a page for the room. Use the arrows beside the week to open an earlier week.",
           ]))}
-          ${block("Add a person, a pursuit or a project", "On the Team screen", steps([
+          ${block("Add people, pursuits, projects and activities", "On the Team screen", steps([
             "Open <strong>Team</strong> in the menu.",
-            "Under <strong>Add a person</strong>, enter a name and role, and their first pursuit or project if they have one. They appear under Entering as and in the summary from this week on, and earlier weeks do not count them as missing.",
-            "Under <strong>Add a pursuit or project</strong>, name it, choose the type and the owner. It appears on the owner's entry form.",
+            "Under <strong>Add a person</strong>, enter a name and role, and list their pursuits, projects and activities, one per line in each box, as many as they own. They appear under Entering as and in the summary from this week on, and earlier weeks do not count them as missing.",
+            "Under <strong>Add pursuits, projects or activities</strong>, list one or more names of one type and choose the owner. They appear on the owner's entry form.",
           ]) + go("team", "team", "Open team"))}
           ${block("Write entries leadership can act on", "", `<ul class="plain-list">
             <li>Say what happened, what it affects and what you need, in one line.</li>
@@ -1906,6 +1961,26 @@ a.btn { text-decoration: none; }
     return { metrics, programs, wins: M.linesFrom(form.querySelector("#entry-wins").value), issues: M.linesFrom(form.querySelector("#entry-issues").value), asks: M.linesFrom(form.querySelector("#entry-asks").value), sbars };
   }
 
+  function addFromEntry() {
+    const name = document.getElementById("entry-new-name");
+    const data = { names: name.value, kind: document.getElementById("entry-new-kind").value, owner: ui.person };
+    const errors = M.validateProgram(state, data);
+    const box = document.getElementById("entry-program-errors");
+    name.removeAttribute("aria-invalid");
+    if (errors.length) {
+      box.innerHTML = `<ul>${errors.map(e => `<li>${icon("status-attention")}${esc(e.message)}</li>`).join("")}</ul>`;
+      name.setAttribute("aria-invalid", "true");
+      name.focus();
+      return;
+    }
+    keepDraft();
+    const kind = data.kind;
+    commit(M.addProgram(state, data).state, `${name.value.trim()} added as ${kind === "Activity" ? "an activity" : `a ${kind.toLowerCase()}`}`);
+    render(false);
+    document.getElementById("entry-new-kind").value = kind;
+    document.getElementById("entry-new-name").focus();
+  }
+
   function addFromForm(form, errorsId, after) {
     const data = Object.fromEntries(new FormData(form));
     const errors = M.validateAction(data, today);
@@ -1960,6 +2035,7 @@ a.btn { text-decoration: none; }
       if (b) b.focus({ preventScroll: true });
     }
     else if (action === "drill-trend") { ui.metric = el.dataset.key; ui.trendPerson = ""; location.hash = "trends"; }
+    else if (action === "entry-add-program") addFromEntry();
     else if (action === "add-sbar") {
       const list = document.getElementById("sbar-list");
       const i = list.querySelectorAll("fieldset[data-sbar]").length;
@@ -1981,7 +2057,7 @@ a.btn { text-decoration: none; }
   document.addEventListener("change", ev => {
     const el = ev.target;
     const action = el.dataset && el.dataset.action;
-    if (action === "entry-person") { ui.person = el.value; render(false); document.getElementById("entry-person").focus(); }
+    if (action === "entry-person") { keepDraft(); ui.person = el.value; render(false); document.getElementById("entry-person").focus(); }
     else if (action === "trend-person") { ui.trendPerson = el.value; rerenderKeepingFocus(() => render(false)); }
     else if (action === "action-status") { commit(M.updateAction(state, el.dataset.id, { status: el.value }, today), `${el.dataset.id} marked ${el.value}`); refreshActionsArea(); }
     else if (action === "action-due" && M.isDateKey(el.value)) { commit(M.updateAction(state, el.dataset.id, { due: el.value }, today), `${el.dataset.id} due ${M.formatDate(el.value, false)}`); refreshActionsArea(); }
@@ -2012,6 +2088,7 @@ a.btn { text-decoration: none; }
       showErrors("entry-errors", errors, form);
       if (errors.length) return;
       commit(M.submitEntry(state, ui.week, personId, entry, M.stampOf(new Date())), `Entry submitted for ${personName(personId)}`);
+      delete drafts[`${ui.week}:${personId}`];
       render(false);
       const head = document.querySelector("[data-entry-state]");
       if (head) head.scrollIntoView({ block: "center" });
@@ -2032,9 +2109,9 @@ a.btn { text-decoration: none; }
       showErrors("team-program-errors", errors, form);
       if (errors.length) return;
       const result = M.addProgram(state, data);
-      commit(result.state, `${data.name.trim()} added for ${personName(data.owner)}`);
+      commit(result.state, `${plural(result.ids.length, "item", "items")} added for ${personName(data.owner)}`);
       render(false);
-      document.getElementById("program-name").focus();
+      document.getElementById("program-names").focus();
     } else if (form.id === "actions-add") {
       addFromForm(form, "actions-add-errors", () => { render(false); const t = document.getElementById("new-title"); if (t) t.focus(); });
     }
@@ -2050,6 +2127,10 @@ a.btn { text-decoration: none; }
     storage.set(STORE_KEY, JSON.stringify(state));
     render(true);
     toast("Demo data reset");
+  });
+  // Enter in the add row adds the item; it must not submit the week.
+  document.addEventListener("keydown", ev => {
+    if (ev.key === "Enter" && ev.target && ev.target.id === "entry-new-name") { ev.preventDefault(); addFromEntry(); }
   });
   let resizeTimer = 0;
   window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (ui.view === "trends") drawTrendCharts(); }, 120); });

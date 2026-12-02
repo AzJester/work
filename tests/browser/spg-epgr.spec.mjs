@@ -149,7 +149,7 @@ test("each figure on the summary drills down by person and links to its trend", 
 
 test("a new person and a new project are added on the Team screen and appear everywhere", async ({ page }) => {
   await open(page, { view: "team" });
-  await expect(page.locator(".view-head .label")).toHaveText("8 people · 13 pursuits and projects");
+  await expect(page.locator(".view-head .label")).toHaveText("8 people · 5 pursuits · 8 projects · 2 activities");
   await page.getByRole("button", { name: "Add person" }).click();
   await expect(page.locator("#team-person-errors")).toContainText("Enter the person's name.");
   await page.locator("#team-name").fill("Jordan Avery");
@@ -159,18 +159,20 @@ test("a new person and a new project are added on the Team screen and appear eve
 
   await page.locator("#team-name").fill("Pat Lee");
   await page.locator("#team-role").fill("Systems engineer");
-  await page.locator("#team-program").fill("Delta Bridge");
-  await page.locator("#team-kind").selectOption("Project");
+  await page.locator("#team-projects").fill("Delta Bridge\nIndia Works");
+  await page.locator("#team-activities").fill("Mentoring program");
   await page.getByRole("button", { name: "Add person" }).click();
   await expect(page.locator("#toast")).toContainText("Pat Lee added to the team");
-  await expect(page.locator('tr[data-person="p9"]')).toContainText("Delta Bridge (Project)");
-  await expect(page.locator('tr[data-person="p9"]')).toContainText("Missing");
+  const row = page.locator('tr[data-person="p9"]');
+  for (const item of ["Delta Bridge (Project)", "India Works (Project)", "Mentoring program (Activity)"]) await expect(row).toContainText(item);
+  await expect(row).toContainText("Missing");
 
-  await page.locator("#program-name").fill("Echo Ridge");
+  await page.locator("#program-names").fill("Echo Ridge\nFoxtrot Line");
   await page.locator("#program-kind").selectOption("Pursuit");
   await page.locator("#program-owner").selectOption("p9");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.locator('tr[data-person="p9"]')).toContainText("Echo Ridge (Pursuit)");
+  await expect(page.locator("#toast")).toContainText("2 items added for Pat Lee");
+  for (const item of ["Echo Ridge (Pursuit)", "Foxtrot Line (Pursuit)"]) await expect(row).toContainText(item);
 
   await page.locator('[data-nav="summary"]').click();
   await expect(page.locator('[data-tile="entries"] .tile-value')).toHaveText("6 of 9");
@@ -180,6 +182,8 @@ test("a new person and a new project are added on the Team screen and appear eve
   await expect(page.locator("#status-delta-bridge")).toBeVisible();
   await expect(page.locator("#milestone-delta-bridge")).toBeVisible();
   await expect(page.locator("#status-echo-ridge")).toBeVisible();
+  await expect(page.locator("#status-foxtrot-line")).toBeVisible();
+  await expect(page.locator("#milestone-mentoring-program")).toHaveAttribute("placeholder", "Next step");
   await expect(page.locator("#metric-pipeline")).toBeVisible();
   await page.locator('[data-nav="trends"]').click();
   await expect(page.locator("#chart-entries .bar")).toHaveCount(12);
@@ -193,11 +197,52 @@ test("a new person and a new project are added on the Team screen and appear eve
   await expect(page.locator('tr[data-person="p9"]')).toHaveCount(0);
 });
 
+test("a person adds several pursuits, projects and activities from their entry without losing what they typed", async ({ page }) => {
+  await open(page, { view: "entry" });
+  await expect(page.locator("#entry-person")).toHaveValue("p3");
+  await page.locator("#metric-openReqs").fill("9");
+  await page.locator("#note-tidewater").fill("Typed before adding anything.");
+
+  await page.locator("#entry-new-name").fill("Tidewater");
+  await page.locator("#entry-new-name").press("Enter");
+  await expect(page.locator("#entry-program-errors")).toContainText("Tidewater is already on the team.");
+
+  await page.locator("#entry-new-kind").selectOption("Pursuit");
+  await page.locator("#entry-new-name").fill("Juliet Harbor");
+  await page.locator("#entry-new-name").press("Enter");
+  await expect(page.locator("#toast")).toContainText("Juliet Harbor added as a pursuit");
+  await page.locator("#entry-new-name").fill("Kilo Point");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.locator("#entry-new-kind").selectOption("Activity");
+  await page.locator("#entry-new-name").fill("Recruiting events");
+  await page.locator("#entry-new-name").press("Enter");
+
+  // Two new pursuits and an activity beside the two projects, and the typed figure and note are still there.
+  await expect(page.locator("#status-juliet-harbor")).toBeVisible();
+  await expect(page.locator("#status-kilo-point")).toBeVisible();
+  await expect(page.locator("#milestone-recruiting-events")).toBeVisible();
+  await expect(page.locator("h2", { hasText: "Pursuits" })).toBeVisible();
+  await expect(page.locator("h2", { hasText: "Activities" })).toBeVisible();
+  await expect(page.locator("#metric-openReqs")).toHaveValue("9");
+  await expect(page.locator("#note-tidewater")).toHaveValue("Typed before adding anything.");
+  await expect(page.locator("#metric-pipeline")).toBeVisible();
+  await expect(page.locator('[data-entry-state="prefill"]')).toBeVisible();
+
+  // Owning a pursuit now asks for pursuit figures; the entry submits with all of them.
+  await page.locator("#metric-pipeline").fill("12.5");
+  await page.locator("#metric-inWork").fill("1");
+  await page.getByRole("button", { name: "Submit entry" }).click();
+  await expect(page.locator("#toast")).toContainText("Entry submitted for Riley Brooks");
+  await page.locator('[data-nav="summary"]').click();
+  await page.locator('[data-tile="pipeline"]').click();
+  await expect(page.locator('#drill tr[data-drill-row="p3"]')).toContainText("$12.5M");
+});
+
 test("the How to screen walks through entering a week, an SBAR and adding people", async ({ page }) => {
   await open(page, { view: "entry" });
   await page.getByRole("link", { name: "How to fill this in" }).click();
   await expect(page.locator("h1")).toHaveText("How to use SPG-EPGR");
-  for (const title of ["Enter your week", "Raise a decision with an SBAR", "Keep your action items current", "Read the summary", "Add a person, a pursuit or a project"]) {
+  for (const title of ["Enter your week", "Raise a decision with an SBAR", "Keep your action items current", "Read the summary", "Add people, pursuits, projects and activities"]) {
     await expect(page.locator("h2", { hasText: title })).toBeVisible();
   }
   await expect(page.locator(".steps li", { hasText: "Recommendation" })).toContainText("what happens if no one decides by then");
