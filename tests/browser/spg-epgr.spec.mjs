@@ -423,9 +423,25 @@ test("the How to screen walks a lead and a leader through the app", async ({ pag
   await open(page, { view: "entry" });
   await page.getByRole("link", { name: "How to fill this in" }).click();
   await expect(page.locator("h1")).toHaveText("How to use SPG-EPGR");
-  for (const title of ["Report your unit's week", "Keep your actions current", "Ask for help, or raise a decision with an SBAR", "Read the summary", "Run the meeting from the deck", "Add a unit or change a lead"]) {
+  for (const title of ["Report your unit's week", "Keep your actions current", "Ask for help, or raise a decision with an SBAR", "Add a unit or change a lead", "Read the summary", "Run the meeting from the deck", "Follow the trends", "On a laptop, tablet or phone"]) {
     await expect(page.locator("h2", { hasText: title })).toBeVisible();
   }
+  // The guide covers every screen in the menu, so a new screen needs its own instructions.
+  const guide = (await page.locator('[data-region="view"]').innerText()).toLowerCase();
+  const screens = (await page.locator(".nav-item[data-nav]").allInnerTexts()).map(name => name.trim()).filter(name => name !== "How to");
+  expect(screens).toEqual(["Summary", "Weekly entry", "Deck", "Trends", "Action items", "Units"]);
+  for (const name of screens) expect(guide, `the How to screen covers ${name}`).toContain(name.toLowerCase());
+  // It names the buttons as the screens label them.
+  for (const [view, label] of [["entry/lmcw", "Add a pursuit"], ["entry/cir", "Add a must wins and lily pads table"], ["trends", "Show as table"], ["deck", "Next unit"]]) {
+    expect(guide).toContain(label.toLowerCase());
+    await page.goto(`${PAGE}#${view}`);
+    await expect(page.getByRole("button", { name: label }).first()).toBeVisible();
+  }
+  await page.goto(`${PAGE}#guide`);
+  await expect(page.locator(".steps li", { hasText: "must wins and lily pads" }).first()).toContainText("Add a pursuit");
+  await page.getByRole("link", { name: "Open trends" }).click();
+  await expect(page.locator("h1")).toHaveText("Trends");
+  await page.goto(`${PAGE}#guide`);
   await expect(page.locator(".steps li", { hasText: "Recommendation" })).toContainText("what happens if no one decides by then");
   await page.getByRole("link", { name: "Open the deck" }).click();
   await expect(page.locator("h1")).toHaveText("Deck");

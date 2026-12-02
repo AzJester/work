@@ -2294,6 +2294,7 @@ table.data.history.is-stacked td.hist::before { content: none; }
             "Set the <strong>stoplight</strong> on each topic: On Plan, Mitigate or Critical Action Needed. Mitigate and Critical Action Needed need a line under progress and metrics that says why.",
             "Under <strong>progress and metrics</strong>, write one item per line. Where the template asks a question, such as major pWin improvements or recompete risks, answer it in its own box.",
             "On the <strong>Growth scorecard</strong>, enter this week's qualified pipeline and YTD bookings in millions of dollars. Last week's figures and the change fill themselves in.",
+            "If your unit keeps <strong>must wins and lily pads</strong>, each pursuit has its own set of fields: name, tier, stage, key event and date, our contract value, pWin and the next action. <strong>Add a pursuit</strong> starts another and <strong>Remove</strong> drops one. A unit with none can start a list with <strong>Add a must wins and lily pads table</strong>.",
             "List your <strong>top priorities</strong>, most important first.",
             "Select <strong>Submit entry</strong>. Change anything and select <strong>Update entry</strong> until the meeting; the summary and the deck show the latest version.",
           ]) + go("entry", "edit", "Open weekly entry"))}
@@ -2311,6 +2312,10 @@ table.data.history.is-stacked td.hist::before { content: none; }
             "<strong>Assessment</strong>: what it means for cost, schedule, performance or risk. Commit to a position, and start judgments with I assess.",
             "<strong>Recommendation</strong>: the decision or action you want, who owns it, the date, and what happens if no one decides by then.",
           ]))}
+          ${block("Add a unit or change a lead", "On the Units screen", steps([
+            "Open <strong>Units</strong>. <strong>Add a unit</strong> takes a name, a lead, the section of the deck and one of the three templates.",
+            "<strong>Change a lead</strong> when a unit changes hands or someone is acting.",
+          ]) + go("units", "org-chart", "Open units"))}
         </div>
         <div>
           ${block("Read the summary", "For leadership", steps([
@@ -2326,10 +2331,13 @@ table.data.history.is-stacked td.hist::before { content: none; }
             "Each slide has the topic table, the help needed box, and the scorecard and must wins tables where the unit keeps them.",
             "<strong>Print</strong> gives one slide to a page.",
           ]) + go("deck", "briefing", "Open the deck"))}
-          ${block("Add a unit or change a lead", "On the Units screen", steps([
-            "Open <strong>Units</strong>. <strong>Add a unit</strong> takes a name, a lead, the section of the deck and one of the three templates.",
-            "<strong>Change a lead</strong> when a unit changes hands or someone is acting.",
-          ]) + go("units", "org-chart", "Open units"))}
+          ${block("Follow the trends", "The last twelve weeks, on the Trends screen", steps([
+            "Open <strong>Trends</strong>. Under <strong>Show</strong>, choose a total for mission areas or accounts, or one unit. Under <strong>Figure</strong>, choose the number to chart.",
+            "<strong>Show as table</strong> gives the same weeks as numbers.",
+            "Three more charts cover the same weeks: units reported, topics at Mitigate and at Critical Action Needed, and actions open and past due.",
+            "<strong>Stoplight history</strong> shows one unit's topics week by week. An empty cell is a week with no report.",
+          ]) + go("trends", "chart-line", "Open trends"))}
+          ${block("On a laptop, tablet or phone", "Every screen fits the window, so nothing needs sideways scrolling", `<p class="guide-note">On a desktop every table fits its card. On a smaller laptop the summary puts the draft narrative, the opening remarks and the not reported list below the main column. On a tablet or phone a table too wide for the screen becomes stacked rows, with each value beside the heading of its column.</p>`)}
           ${block("About this demo", "", `<p class="guide-note">Unit names are real. Every lead, pursuit, figure and status is made up. What you enter is saved in this browser only, so another person or another browser sees its own copy. <strong>Reset demo data</strong> in the menu puts everything back.</p>`)}
         </div>
       </div>`;
