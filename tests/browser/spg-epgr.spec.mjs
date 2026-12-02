@@ -443,67 +443,86 @@ test("a save from an earlier version of the page is replaced with fresh demo dat
   expect(errors).toEqual([]);
 });
 
-test("no table needs sideways scrolling: tables fit on a desktop and become stacked rows on a narrow screen", async ({ page }) => {
-  const errors = await open(page);
-  const showTrendTable = async () => {
-    const toggle = page.locator('[data-action="toggle-table"]');
-    if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
-  };
-  const states = [
-    ["summary", () => page.locator('[data-tile="critical"]').click()], ["summary", () => page.locator('[data-tile="pastDue"]').click()],
-    ["entry/army", null], ["entry/lmcw", null], ["deck", null], ["trends", showTrendTable], ["actions", null], ["units", null],
-  ];
-  const measure = () => page.evaluate(() => {
-    const wraps = [...document.querySelectorAll(".table-wrap")].filter(el => el.getClientRects().length);
-    const name = el => (el.querySelector("caption") || {}).textContent || "table";
-    return {
-      tables: wraps.length,
-      overflowing: wraps.filter(el => el.scrollWidth - el.clientWidth > 1).map(name),
-      stacked: wraps.filter(el => el.querySelector("table.is-stacked")).map(name),
-      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      cards: [...document.querySelectorAll(".pursuit, .topic, .slide, .card")].filter(el => el.scrollWidth > el.clientWidth + 1).length,
-      // A next action is read in full: its field wraps and grows instead of scrolling.
-      clipped: [...document.querySelectorAll(".pursuit textarea")].filter(el => el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 1).map(el => el.id),
-    };
-  });
-  for (const width of [1920, 1440, 1280, 1024, 768, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto(`${PAGE}#guide`);
-    for (const [view, act] of states) {
-      await page.goto(`${PAGE}#${view}`);
-      await expect(page.locator(`[data-region="view"][data-view="${view.split("/")[0]}"]`)).toBeVisible();
-      if (act) await act();
-      const m = await measure();
-      if (!view.startsWith("entry")) expect(m.tables, `tables to measure on ${view} at ${width}px`).toBeGreaterThan(0);
-      expect(m.overflowing, `tables wider than their card on ${view} at ${width}px`).toEqual([]);
-      expect(m.page, `sideways page scroll on ${view} at ${width}px`).toBeLessThanOrEqual(0);
-      expect(m.cards, `cards with content wider than they are on ${view} at ${width}px`).toBe(0);
-      expect(m.clipped, `next actions cut off on ${view} at ${width}px`).toEqual([]);
-      if (view === "entry/lmcw") await expect(page.locator(".pursuit textarea")).toHaveCount(6);
-      // On a desktop every table stays a table.
-      if (width >= 1280) expect(m.stacked, `stacked tables on ${view} at ${width}px`).toEqual([]);
+// Fonts differ from one machine to the next, and a table that only just fits in a narrow font overflows or stacks in
+// a wide one. So everything is measured twice: in the machine's own font, and with its text spaced out to the width
+// of a font 5% wider than the widest common system font. WIDE is the sample's width at 100px in such a font.
+const SAMPLE = "Stoplights by unit Reported Mon Nov 30, 9:41 am Qualified pipeline $1.46B";
+const WIDE = 3960;
+for (const text of ["the machine's own font", "a wider font"]) {
+  test(`no table needs sideways scrolling in ${text}: tables fit on a desktop and become stacked rows on a narrow screen`, async ({ page }) => {
+    const errors = await open(page);
+    if (text === "a wider font") {
+      const spacing = await page.evaluate(([sample, wide]) => {
+        const c = document.createElement("canvas").getContext("2d");
+        c.font = `100px ${getComputedStyle(document.body).fontFamily}`;
+        return Math.max(0, (wide - c.measureText(sample).width) / 100 / sample.length);
+      }, [SAMPLE, WIDE]);
+      await page.addStyleTag({ content: `* { letter-spacing: ${spacing.toFixed(4)}em !important; }` });
     }
-  }
+    const showTrendTable = async () => {
+      const toggle = page.locator('[data-action="toggle-table"]');
+      if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+    };
+    const states = [
+      ["summary", () => page.locator('[data-tile="critical"]').click()], ["summary", () => page.locator('[data-tile="pastDue"]').click()],
+      ["entry/army", null], ["entry/lmcw", null], ["deck", null], ["trends", showTrendTable], ["actions", null], ["units", null],
+    ];
+    const measure = () => page.evaluate(() => {
+      const wraps = [...document.querySelectorAll(".table-wrap")].filter(el => el.getClientRects().length);
+      const name = el => (el.querySelector("caption") || {}).textContent || "table";
+      return {
+        tables: wraps.length,
+        overflowing: wraps.filter(el => el.scrollWidth - el.clientWidth > 1).map(name),
+        stacked: wraps.filter(el => el.querySelector("table.is-stacked")).map(name),
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        cards: [...document.querySelectorAll(".pursuit, .topic, .slide, .card")].filter(el => el.scrollWidth > el.clientWidth + 1).length,
+        // A next action is read in full: its field wraps and grows instead of scrolling.
+        clipped: [...document.querySelectorAll(".pursuit textarea")].filter(el => el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 1).map(el => el.id),
+      };
+    });
+    for (const width of [1920, 1536, 1440, 1280, 1024, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${PAGE}#guide`);
+      for (const [view, act] of states) {
+        await page.goto(`${PAGE}#${view}`);
+        await expect(page.locator(`[data-region="view"][data-view="${view.split("/")[0]}"]`)).toBeVisible();
+        if (act) await act();
+        const m = await measure();
+        if (!view.startsWith("entry")) expect(m.tables, `tables to measure on ${view} at ${width}px`).toBeGreaterThan(0);
+        expect(m.overflowing, `tables wider than their card on ${view} at ${width}px`).toEqual([]);
+        expect(m.page, `sideways page scroll on ${view} at ${width}px`).toBeLessThanOrEqual(0);
+        expect(m.cards, `cards with content wider than they are on ${view} at ${width}px`).toBe(0);
+        expect(m.clipped, `next actions cut off on ${view} at ${width}px`).toEqual([]);
+        if (view === "entry/lmcw") await expect(page.locator(".pursuit textarea")).toHaveCount(6);
+        // On a desktop every table stays a table.
+        if (width >= 1280) expect(m.stacked, `stacked tables on ${view} at ${width}px`).toEqual([]);
+      }
+    }
 
-  // On a phone the unit grid is stacked: each value sits beside the heading of its column, and it is still a table to a screen reader.
-  await page.goto(`${PAGE}#summary`);
-  const grid = page.locator("#unit-grid");
-  await expect(grid).toHaveClass(/is-stacked/);
-  await expect(grid).toHaveAttribute("role", "table");
-  const cell = grid.locator('tr[data-unit="cir"] td').first();
-  const label = await cell.getAttribute("data-label");
-  expect(await grid.locator("thead th").allTextContents()).toContain(label);
-  await expect(cell).toHaveAttribute("role", "cell");
-  expect(await cell.evaluate(el => getComputedStyle(el, "::before").content)).toBe(JSON.stringify(label));
-  // Widening the window turns it back into a table, and narrowing it stacks it again.
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.clock.runFor(300);
-  await expect(grid).not.toHaveClass(/is-stacked/);
-  await page.setViewportSize({ width: 390, height: 900 });
-  await page.clock.runFor(300);
-  await expect(grid).toHaveClass(/is-stacked/);
-  expect(errors).toEqual([]);
-});
+    // On a phone the unit grid is stacked: each value sits with the heading of its column, and it is still a table to a screen reader.
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(`${PAGE}#summary`);
+    const grid = page.locator("#unit-grid");
+    await expect(grid).toHaveClass(/is-stacked/);
+    await expect(grid).toHaveAttribute("role", "table");
+    const cell = grid.locator('tr[data-unit="cir"] td').first();
+    const label = await cell.getAttribute("data-label");
+    expect(await grid.locator("thead th").allTextContents()).toContain(label);
+    await expect(cell).toHaveAttribute("role", "cell");
+    expect(await cell.evaluate(el => getComputedStyle(el, "::before").content)).toBe(JSON.stringify(label));
+    // The whole of a cell's content sits in one box next to that heading.
+    await expect(cell.locator("> .cell-box")).toHaveCount(1);
+    expect(await cell.evaluate(el => el.childNodes.length)).toBe(1);
+    // Widening the window turns it back into a table, and narrowing it stacks it again.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.clock.runFor(300);
+    await expect(grid).not.toHaveClass(/is-stacked/);
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.clock.runFor(300);
+    await expect(grid).toHaveClass(/is-stacked/);
+    expect(errors).toEqual([]);
+  });
+}
 
 for (const theme of ["light", "dark"]) {
   test(`house rules hold on every screen in the ${theme} theme`, async ({ page }) => {
