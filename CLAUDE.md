@@ -170,3 +170,12 @@ Interpretation, not stated by the owner:
 - The browser spec holds this in the two "no table needs sideways scrolling" tests, which measure every table at eight widths from 1920 to 320 px. A new table or a new column has to pass them.
 - Fonts differ by machine. The first deploy of this change failed (run 46914882341) because two summary tables fit their column by 4 px in the session's font and stacked in the deploy runner's wider one. So the summary's side column drops below the main one unless both have room, and the second of the two tests spaces the text out to the width of a font wider than any common system font. A pass on one machine then predicts a pass on another. Before merging a layout change here, run the spec once more with `--font-sans` set to the widest font the machine has.
 - In a stacked table each cell's content sits in one `.cell-box` beside its heading, and nothing in it can be wider than the cell: status labels wrap, long words break and fields shrink.
+
+## SPG-EPGR's How to screen is kept current
+
+The repository owner asked on 2026-12-02, after two layout changes that left the How to screen as it was: "Did you update the how to?" It had not been updated.
+
+Interpretation, not stated by the owner:
+
+- A change to what a screen of `spg-epgr.html` shows or asks for updates the How to screen in the same change, and the report on that change says whether the How to needed one.
+- The How to covers every screen in the menu and names buttons as the screens label them. The browser test "the How to screen walks a lead and a leader through the app" holds both.

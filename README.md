@@ -143,7 +143,8 @@ deck, trends and a running list of actions. Unit names are real. Every lead, pur
 - **Action items:** every unit's actions with topic, owner, due date, age and status, filtered and searched, with a
   CSV download. An action stays on its unit's slide until it is marked done.
 - **Units and How to:** add a unit with one of the three templates, change a lead, and step-by-step instructions
-  for leads and for leadership.
+  for leads and for leadership. The How to screen covers every screen in the menu and is updated with any change
+  to what a screen shows or asks for.
 
 What the app does that the deck cannot: a unit that has not reported shows no colors, where a blank slide and
 "nothing to report" look the same; text carried forward word for word is marked "unchanged since" its week; an
