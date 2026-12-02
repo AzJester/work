@@ -21,10 +21,10 @@ async function open(page, { view = "", theme = null, width = 1440 } = {}) {
 test("light is the default theme, dark is a remembered choice", async ({ page }) => {
   await open(page);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 255, 255)");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(243, 244, 246)");
   await page.getByRole("button", { name: "Dark theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(11, 13, 16)");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(13, 17, 23)");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.getByRole("button", { name: "Light theme" })).toBeVisible();
@@ -149,7 +149,7 @@ test("each figure on the summary drills down by person and links to its trend", 
 
 test("a new person and a new project are added on the Team screen and appear everywhere", async ({ page }) => {
   await open(page, { view: "team" });
-  await expect(page.locator(".view-head .label")).toHaveText("8 people · 5 pursuits · 8 projects · 2 activities");
+  await expect(page.locator(".view-head .label")).toHaveText("8 people · 4 pursuits · 8 projects · 2 activities · 1 closed");
   await page.getByRole("button", { name: "Add person" }).click();
   await expect(page.locator("#team-person-errors")).toContainText("Enter the person's name.");
   await page.locator("#team-name").fill("Jordan Avery");
@@ -236,6 +236,94 @@ test("a person adds several pursuits, projects and activities from their entry w
   await page.locator('[data-nav="summary"]').click();
   await page.locator('[data-tile="pipeline"]').click();
   await expect(page.locator('#drill tr[data-drill-row="p3"]')).toContainText("$12.5M");
+});
+
+test("a finished project closes from the entry form, shows on the summary and the Team screen, and reopens", async ({ page }) => {
+  await open(page, { view: "summary" });
+  await expect(page.locator('tr[data-closed="kestrel-link"]')).toContainText("Won");
+  await page.locator('[data-nav="entry"]').click();
+  await page.locator("#entry-person").selectOption("p2");
+  await page.locator("#note-granite-relay").fill("Typed before closing anything.");
+  await page.locator("#entry-person").selectOption("p1");
+  await page.locator("#entry-person").selectOption("p2");
+  await expect(page.locator('[data-entry-state="submitted"]')).toContainText("Sat Nov 28");
+  await expect(page.locator("#note-granite-relay")).toHaveValue("Typed before closing anything.");
+  await page.getByRole("button", { name: "Close Iron Meridian" }).click();
+  await expect(page.locator("#close-outcome")).toBeFocused();
+  await expect(page.locator("#close-outcome option")).toHaveText(["Complete", "Cancelled"]);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator('tr[data-closing="iron-meridian"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Close Iron Meridian" }).click();
+  await page.locator("#close-outcome").selectOption("Complete");
+  await page.getByRole("button", { name: "Close it" }).click();
+  await expect(page.locator("#toast")).toContainText("Iron Meridian closed: complete");
+  await expect(page.locator("#status-iron-meridian")).toHaveCount(0);
+  await expect(page.locator("#note-granite-relay")).toHaveValue("Typed before closing anything.");
+
+  await page.locator('[data-nav="summary"]').click();
+  await expect(page.locator('tr[data-closed="iron-meridian"]')).toContainText("Complete");
+  await expect(page.locator("#narrative")).toContainText("Iron Meridian closed: complete.");
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(page.locator('tr[data-closed="iron-meridian"]')).toHaveCount(0);
+
+  await page.locator('[data-nav="team"]').click();
+  await expect(page.locator(".view-head .label")).toContainText("2 closed");
+  await page.locator('tr[data-closed="iron-meridian"]').getByRole("button", { name: "Reopen" }).click();
+  await expect(page.locator("#toast")).toContainText("Iron Meridian reopened");
+  await expect(page.locator('tr[data-closed="iron-meridian"]')).toHaveCount(0);
+  await page.locator('[data-nav="entry"]').click();
+  await page.locator("#entry-person").selectOption("p2");
+  await expect(page.locator("#status-iron-meridian")).toBeVisible();
+});
+
+test("three display styles: Astrion, Astrion easier to read, and Classic, remembered per browser", async ({ page }) => {
+  const errors = await open(page, { view: "entry" });
+  const look = () => page.evaluate(() => {
+    const css = el => getComputedStyle(document.querySelector(el));
+    return {
+      style: document.documentElement.dataset.style,
+      label: css(".label").textTransform,
+      input: parseFloat(css("#metric-openReqs").fontSize),
+      th: css("table.data th").textTransform,
+      font: css("body").fontFamily,
+      radius: parseFloat(css("#metric-openReqs").borderTopLeftRadius),
+    };
+  });
+  // Classic is the default.
+  let now = await look();
+  expect(now).toMatchObject({ style: "classic", label: "none" });
+  await expect(page.locator("#style-select")).toHaveValue("classic");
+
+  await page.locator("#style-select").selectOption("astrion");
+  now = await look();
+  expect(now).toMatchObject({ style: "astrion", label: "uppercase", th: "uppercase", radius: 0 });
+  expect(now.input).toBeLessThanOrEqual(13.4);
+
+  await page.locator("#style-select").selectOption("comfortable");
+  now = await look();
+  expect(now).toMatchObject({ style: "comfortable", label: "none", th: "none", radius: 0 });
+  expect(now.input).toBeGreaterThanOrEqual(14);
+  expect(now.font).toContain("Archivo");
+
+  await page.locator("#style-select").selectOption("classic");
+  now = await look();
+  expect(now).toMatchObject({ style: "classic", label: "none" });
+  expect(now.radius).toBeGreaterThan(0);
+  expect(now.font).not.toContain("Archivo");
+  await page.locator('[data-nav="summary"]').click();
+  const pill = word => page.locator(`tr[data-person] .status`, { hasText: word }).first().evaluate(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
+  const [submittedBg] = await pill("Submitted");
+  const [missingBg] = await pill("Missing");
+  expect(submittedBg).not.toBe(missingBg);
+  expect(submittedBg).not.toBe("rgba(0, 0, 0, 0)");
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-style", "classic");
+  await expect(page.locator("#style-select")).toHaveValue("classic");
+  await page.locator("#style-select").selectOption("astrion");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-style", "astrion");
+  expect(errors).toEqual([]);
 });
 
 test("the How to screen walks through entering a week, an SBAR and adding people", async ({ page }) => {
@@ -328,8 +416,10 @@ test("reset puts the demo back", async ({ page }) => {
 });
 
 for (const theme of ["light", "dark"]) {
-  test(`brand rules hold on every screen in the ${theme} theme`, async ({ page }) => {
+  test(`Astrion brand rules hold on every screen in the Astrion style, ${theme} theme`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("weekly-review:style", "astrion"));
     await open(page, { theme });
+    await expect(page.locator("html")).toHaveAttribute("data-style", "astrion");
     for (const view of ["summary", "entry", "trends", "actions", "team", "guide"]) {
       await page.locator(`[data-nav="${view}"]`).click();
       await expect(page.locator(`[data-region="view"][data-view="${view}"]`)).toBeVisible();
@@ -376,13 +466,18 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-test("a phone shows every screen without sideways page scrolling", async ({ page }) => {
-  await open(page, { width: 390 });
-  for (const view of ["summary", "entry", "trends", "actions", "team", "guide"]) {
-    await page.locator(`[data-nav="${view}"]`).click();
-    await expect(page.locator(`[data-region="view"][data-view="${view}"]`)).toBeVisible();
-    if (view === "summary") await page.locator('[data-tile="pipeline"]').click();
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow, view).toBeLessThanOrEqual(0);
-  }
-});
+for (const style of ["astrion", "comfortable", "classic"]) {
+  test(`a phone shows every screen without sideways page scrolling in the ${style} style`, async ({ page }) => {
+    await page.addInitScript(st => localStorage.setItem("weekly-review:style", st), style);
+    await open(page, { width: 390 });
+    await expect(page.locator("html")).toHaveAttribute("data-style", style);
+    for (const view of ["summary", "entry", "trends", "actions", "team", "guide"]) {
+      await page.locator(`[data-nav="${view}"]`).click();
+      await expect(page.locator(`[data-region="view"][data-view="${view}"]`)).toBeVisible();
+      if (view === "summary") await page.locator('[data-tile="pipeline"]').click();
+      if (view === "entry") await page.getByRole("button", { name: "Close Tidewater" }).click();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, view).toBeLessThanOrEqual(0);
+    }
+  });
+}

@@ -319,6 +319,42 @@ test("people and programs are added on the Team screen and counted from the week
   assert.equal(M.roster().people.length, 8);
 });
 
+test("a finished item closes from its week on, keeps its history, and can be reopened", () => {
+  const state = M.generateDemo(TODAY);
+  // The demo closes Kestrel Link as won this week.
+  let s = M.summarize(state, WEEK, TODAY);
+  assert.deepEqual(s.closed.map(c => [c.program.id, c.outcome, c.owner.id]), [["kestrel-link", "Won", "p1"]]);
+  assert.ok(!s.programs.some(p => p.program.id === "kestrel-link"), "a closed item leaves the status list");
+  assert.ok(s.narrative.includes("Kestrel Link closed: won."));
+  assert.ok(M.emailText(s).includes("\nClosed this week\n- Kestrel Link (Pursuit, Jordan Avery): Won\n"));
+  const last = M.summarize(state, "2026-11-23", TODAY);
+  assert.ok(last.programs.some(p => p.program.id === "kestrel-link"), "last week still shows it");
+  assert.deepEqual(last.closed, []);
+  M.useRoster(state);
+  assert.deepEqual(M.programsOf("p1").map(p => p.id), ["harbor-watch"]);
+  assert.deepEqual(M.programsOf("p1", "2026-11-23").map(p => p.id), ["harbor-watch", "kestrel-link"]);
+  assert.ok(!("kestrel-link" in M.draftEntry(state, "2026-12-07", "p1").entry.programs), "next week's form leaves it out");
+
+  assert.deepEqual(M.validateClose(state, "granite-relay", "Won").map(e => e.message), ["Choose how Granite Relay ended."], "a project cannot be won");
+  assert.deepEqual(M.validateClose(state, "kestrel-link", "Won").map(e => e.message), ["Kestrel Link is already closed."]);
+  assert.deepEqual(M.validateClose(state, "granite-relay", "Complete"), []);
+
+  // Closing someone's last pursuit stops asking them for pursuit figures.
+  const lost = M.closeProgram(state, "harbor-watch", "Lost", WEEK);
+  assert.equal(state.programs.find(p => p.id === "harbor-watch").closed, undefined, "the old state is left alone");
+  M.useRoster(lost);
+  assert.deepEqual(M.figuresFor("p1").map(m => m.key), ["openReqs", "utilization"]);
+  s = M.summarize(lost, WEEK, TODAY);
+  assert.deepEqual(s.closed.map(c => c.program.id).sort(), ["harbor-watch", "kestrel-link"]);
+  assert.deepEqual(M.riskSeries(lost, [WEEK]).map(r => r.value), [M.riskSeries(state, [WEEK])[0].value - (M.programStatusAt(state, WEEK, M.programById("harbor-watch")).status === "At risk" ? 1 : 0)]);
+
+  const back = M.reopenProgram(lost, "harbor-watch");
+  M.useRoster(back);
+  assert.deepEqual(M.programsOf("p1").map(p => p.id), ["harbor-watch"]);
+  assert.ok(M.figuresFor("p1").some(m => m.key === "pipeline"));
+  assert.ok(M.isValidState(back));
+});
+
 test("weeks start on Monday and dates never shift with daylight saving", () => {
   assert.equal(M.mondayOf("2026-12-06"), "2026-11-30");
   assert.equal(M.mondayOf("2026-11-30"), "2026-11-30");
@@ -328,7 +364,7 @@ test("weeks start on Monday and dates never shift with daylight saving", () => {
   assert.deepEqual(M.weekRange(WEEK, 3), ["2026-11-16", "2026-11-23", WEEK]);
 });
 
-test("the page follows the brand rules it can be checked for in source", () => {
+test("the Astrion styles follow the brand rules they can be checked for in source", () => {
   const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]).join("\n");
   const kit = new Set(["#050607", "#0B0D10", "#171B22", "#EEEDE7", "#8A8F99", "#23CEF0", "#E2FDFF", "#FFFFFF"]);
   for (const hex of css.match(/#[0-9A-Fa-f]{6}\b/g)) assert.ok(kit.has(hex.toUpperCase()), `${hex} is not an Astrion kit color`);
@@ -356,7 +392,9 @@ test("the page is self-contained and says its data is made up", () => {
   assert.doesNotMatch(html, /url\((?!data:)/);
   assert.match(html, /<strong>Demo data\.<\/strong> Every name, program and figure on this page is made up\./);
   assert.match(html, /Enter made-up figures only, never real program, customer or company data\./);
-  assert.match(html, /<html lang="en" data-theme="light">/, "light is the default theme");
+  assert.match(html, /<html lang="en" data-theme="light" data-style="classic">/, "light and the Classic style are the defaults");
+  // Classic, the default and the one style outside the brand, sits in its own style block and says so.
+  assert.match(html, /<style id="style-classic">\s*\/\* ---------- Display: Classic ----------\s+The default style, chosen by the owner/);
   assert.equal(C.appName, "SPG-EPGR");
   assert.match(html, /<title>SPG-EPGR · Demo<\/title>/);
   assert.match(html, /<span class="nav-app">SPG-EPGR<\/span>/);
