@@ -142,6 +142,6 @@ Standing instruction from the repository owner, given 2026-12-02 while reviewing
 
 Interpretation, not stated by the owner:
 
-- Classic is the default display style: system font, white cards on a light gray page, a blue accent, rounded fields, and green, amber and red status labels that keep their words and icons. The two Astrion styles stay on the Display switch, and the browser spec checks the Astrion brand rules only when one of them is chosen.
+- Classic is the app's only style: system font, white cards on a light gray page, a blue accent, rounded fields, and green, amber and red status labels that keep their words and icons. The owner had the Display switch and the two Astrion styles removed the same day.
 - The repository-wide rule that titles and subtitles take no closing period still applies here.
 - Every name, program and figure in the demo is made up, and the page says so. It is on a public address.

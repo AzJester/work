@@ -364,15 +364,7 @@ test("weeks start on Monday and dates never shift with daylight saving", () => {
   assert.deepEqual(M.weekRange(WEEK, 3), ["2026-11-16", "2026-11-23", WEEK]);
 });
 
-test("the Astrion styles follow the brand rules they can be checked for in source", () => {
-  const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]).join("\n");
-  const kit = new Set(["#050607", "#0B0D10", "#171B22", "#EEEDE7", "#8A8F99", "#23CEF0", "#E2FDFF", "#FFFFFF"]);
-  for (const hex of css.match(/#[0-9A-Fa-f]{6}\b/g)) assert.ok(kit.has(hex.toUpperCase()), `${hex} is not an Astrion kit color`);
-  assert.doesNotMatch(css, /border-radius:\s*[1-9]|box-shadow:\s*(?!none\b)[^\s;]|linear-gradient|radial-gradient/);
-  // Table text is set in pt between 8 and 10.
-  for (const m of css.matchAll(/table\.data[^{]*\{[^}]*font(?:-size)?:[^;]*?(\d+(?:\.\d+)?)pt/g)) {
-    assert.ok(Number(m[1]) >= 8 && Number(m[1]) <= 10, `table text at ${m[1]}pt`);
-  }
+test("titles and subtitles take no closing period, and the copy has no em dashes", () => {
   assert.doesNotMatch(html, /—/, "no em dashes");
   // Titles and subtitles take no closing period.
   const titles = [
@@ -394,7 +386,12 @@ test("the page is self-contained and says its data is made up", () => {
   assert.match(html, /Enter made-up figures only, never real program, customer or company data\./);
   assert.match(html, /<html lang="en" data-theme="light" data-style="classic">/, "light and the Classic style are the defaults");
   // Classic, the default and the one style outside the brand, sits in its own style block and says so.
-  assert.match(html, /<style id="style-classic">\s*\/\* ---------- Display: Classic ----------\s+The default style, chosen by the owner/);
+  assert.match(html, /<style id="style-classic">\s*\/\* ---------- Classic ----------\s+The app's only style, chosen by the owner/);
+  assert.doesNotMatch(html, /style-select|weekly-review:style|data-style="(?:astrion|comfortable)"|@font-face/, "no Display switch, no other style, no embedded fonts");
+  // A save from before pursuits, projects, decisions and closing is replaced with fresh demo data.
+  const fresh = M.generateDemo(TODAY);
+  assert.equal(fresh.version, 2);
+  assert.equal(M.isValidState({ ...fresh, version: 1 }), false);
   assert.equal(C.appName, "SPG-EPGR");
   assert.match(html, /<title>SPG-EPGR · Demo<\/title>/);
   assert.match(html, /<span class="nav-app">SPG-EPGR<\/span>/);

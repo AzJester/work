@@ -276,54 +276,53 @@ test("a finished project closes from the entry form, shows on the summary and th
   await expect(page.locator("#status-iron-meridian")).toBeVisible();
 });
 
-test("three display styles: Astrion, Astrion easier to read, and Classic, remembered per browser", async ({ page }) => {
-  const errors = await open(page, { view: "entry" });
-  const look = () => page.evaluate(() => {
-    const css = el => getComputedStyle(document.querySelector(el));
-    return {
-      style: document.documentElement.dataset.style,
-      label: css(".label").textTransform,
-      input: parseFloat(css("#metric-openReqs").fontSize),
-      th: css("table.data th").textTransform,
-      font: css("body").fontFamily,
-      radius: parseFloat(css("#metric-openReqs").borderTopLeftRadius),
-    };
+test("Classic is the only style, and an older saved demo is replaced", async ({ page }) => {
+  // A browser that chose another style, and holds a save from the first version, gets Classic and fresh data.
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("seeded")) return;
+    sessionStorage.setItem("seeded", "1");
+    localStorage.setItem("weekly-review:style", "astrion");
+    localStorage.setItem("weekly-review:demo:v1", JSON.stringify({ version: 1, anchorWeek: "2026-11-30", entries: {}, actions: [], nextActionId: 1 }));
   });
-  // Classic is the default.
-  let now = await look();
-  expect(now).toMatchObject({ style: "classic", label: "none" });
-  await expect(page.locator("#style-select")).toHaveValue("classic");
-
-  await page.locator("#style-select").selectOption("astrion");
-  now = await look();
-  expect(now).toMatchObject({ style: "astrion", label: "uppercase", th: "uppercase", radius: 0 });
-  expect(now.input).toBeLessThanOrEqual(13.4);
-
-  await page.locator("#style-select").selectOption("comfortable");
-  now = await look();
-  expect(now).toMatchObject({ style: "comfortable", label: "none", th: "none", radius: 0 });
-  expect(now.input).toBeGreaterThanOrEqual(14);
-  expect(now.font).toContain("Archivo");
-
-  await page.locator("#style-select").selectOption("classic");
-  now = await look();
-  expect(now).toMatchObject({ style: "classic", label: "none" });
-  expect(now.radius).toBeGreaterThan(0);
-  expect(now.font).not.toContain("Archivo");
-  await page.locator('[data-nav="summary"]').click();
-  const pill = word => page.locator(`tr[data-person] .status`, { hasText: word }).first().evaluate(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
-  const [submittedBg] = await pill("Submitted");
-  const [missingBg] = await pill("Missing");
-  expect(submittedBg).not.toBe(missingBg);
-  expect(submittedBg).not.toBe("rgba(0, 0, 0, 0)");
-
-  await page.reload();
+  const errors = await open(page);
   await expect(page.locator("html")).toHaveAttribute("data-style", "classic");
-  await expect(page.locator("#style-select")).toHaveValue("classic");
-  await page.locator("#style-select").selectOption("astrion");
-  await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-style", "astrion");
+  await expect(page.locator("#style-select")).toHaveCount(0);
+  await expect(page.locator("[data-decision]")).toHaveCount(1);
+  await expect(page.locator('tr[data-closed="kestrel-link"]')).toBeVisible();
+  const font = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+  expect(font).not.toContain("Archivo");
+  const pill = word => page.locator("tr[data-person] .status", { hasText: word }).first().evaluate(el => getComputedStyle(el).backgroundColor);
+  expect(await pill("Submitted")).not.toBe(await pill("Missing"));
   expect(errors).toEqual([]);
+});
+
+test("the summary tiles line up: one row of seven when wide, full rows of four or two when narrower", async ({ page }) => {
+  await open(page);
+  const layout = () => page.evaluate(() => {
+    const grid = document.querySelector(".tiles").getBoundingClientRect();
+    const tiles = [...document.querySelectorAll(".tiles .tile")].map(el => {
+      const r = el.getBoundingClientRect();
+      const part = sel => el.querySelector(sel).getBoundingClientRect();
+      return { top: Math.round(r.top), left: Math.round(r.left), right: Math.round(r.right), height: Math.round(r.height),
+        value: Math.round(part(".tile-value").top), more: Math.round(part(".tile-more").top), overflow: el.scrollWidth > el.clientWidth + 1 };
+    });
+    const rows = [...new Set(tiles.map(t => t.top))].map(top => tiles.filter(t => t.top === top));
+    return { gridLeft: Math.round(grid.left), gridRight: Math.round(grid.right), rows };
+  });
+  for (const [width, perRow] of [[1600, [7]], [1440, [7]], [1100, [3, 4]], [700, [1, 2, 2, 2]]]) {
+    await page.setViewportSize({ width, height: 900 });
+    const { gridLeft, gridRight, rows } = await layout();
+    expect(rows.map(r => r.length), `tiles per row at ${width}px`).toEqual(perRow);
+    for (const row of rows) {
+      expect(new Set(row.map(t => t.height)).size, `one height per row at ${width}px`).toBe(1);
+      expect(new Set(row.map(t => t.value)).size, `figures line up at ${width}px`).toBe(1);
+      expect(new Set(row.map(t => t.more)).size, `links line up at ${width}px`).toBe(1);
+      // Every row is full: it starts at the left edge and ends at the right one.
+      expect(Math.abs(row[0].left - gridLeft), `row starts at the edge at ${width}px`).toBeLessThanOrEqual(1);
+      expect(Math.abs(row[row.length - 1].right - gridRight), `row ends at the edge at ${width}px`).toBeLessThanOrEqual(1);
+      expect(row.some(t => t.overflow), `nothing spills out of a tile at ${width}px`).toBe(false);
+    }
+  }
 });
 
 test("the How to screen walks through entering a week, an SBAR and adding people", async ({ page }) => {
@@ -416,68 +415,45 @@ test("reset puts the demo back", async ({ page }) => {
 });
 
 for (const theme of ["light", "dark"]) {
-  test(`Astrion brand rules hold on every screen in the Astrion style, ${theme} theme`, async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("weekly-review:style", "astrion"));
+  test(`house rules hold on every screen in the ${theme} theme`, async ({ page }) => {
     await open(page, { theme });
-    await expect(page.locator("html")).toHaveAttribute("data-style", "astrion");
     for (const view of ["summary", "entry", "trends", "actions", "team", "guide"]) {
       await page.locator(`[data-nav="${view}"]`).click();
       await expect(page.locator(`[data-region="view"][data-view="${view}"]`)).toBeVisible();
       if (view === "summary") await page.locator('[data-tile="openReqs"]').click();
-      const report = await page.evaluate(ion => {
+      const report = await page.evaluate(() => {
         const problems = [];
-        const all = [...document.querySelectorAll("body *")].filter(el => el.getClientRects().length);
-        for (const el of all) {
-          const cs = getComputedStyle(el);
-          if (parseFloat(cs.borderTopLeftRadius) > 0) problems.push(`rounded corner on ${el.tagName}.${el.className}`);
-          if (cs.boxShadow !== "none") problems.push(`shadow on ${el.tagName}.${el.className}`);
-        }
-        // Table text: 8 to 10 pt (10.66 to 13.34 px), every element with text inside a table.
+        // Table text is easy to read: 13 px or larger, inputs included.
         for (const el of document.querySelectorAll("table.data *")) {
           if (!el.getClientRects().length || el.closest(".sr-only")) continue;
           const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) || ["INPUT", "SELECT"].includes(el.tagName);
           if (!own) continue;
           const px = parseFloat(getComputedStyle(el).fontSize);
-          if (px < 10.6 || px > 13.4) problems.push(`table text at ${px}px: ${el.textContent.trim().slice(0, 30)}`);
+          if (px < 12.9) problems.push(`table text at ${px}px: ${el.textContent.trim().slice(0, 30)}`);
         }
-        // No title, subtitle or table header ends in a period.
+        // No title, subtitle or table header ends in a period or joins two sentences with one.
         for (const el of document.querySelectorAll("h1, h2, h3, th, .view-head .label, .block-sub, .label")) {
           const text = el.textContent.trim();
           if (/\.$|\.\s+\S/.test(text)) problems.push(`title or subtitle has a period: ${text}`);
         }
-        // One Ion element in the view region: an Ion fill or an Ion line.
-        const view = document.querySelector('[data-region="view"]');
-        const ionFills = [...view.querySelectorAll("*")].filter(el => getComputedStyle(el).backgroundColor === ion && el.getClientRects().length);
-        const ionLines = [...view.querySelectorAll("svg *")].filter(el => getComputedStyle(el).stroke === ion);
-        if (ionFills.length + (ionLines.length ? 1 : 0) > 1) problems.push(`${ionFills.length} Ion fills and ${ionLines.length} Ion lines in one region`);
-        // Ion is never text, and in the light theme never a line.
-        for (const el of view.querySelectorAll("*")) {
-          const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
-          if (own && getComputedStyle(el).color === ion) problems.push(`Ion text: ${el.textContent.trim().slice(0, 30)}`);
-        }
-        if (document.documentElement.dataset.theme === "light" && ionLines.length) problems.push("Ion line on a light ground");
         const text = document.body.innerText;
-        if (/—/.test(text)) problems.push("em dash in the copy");
+        if (/\u2014/.test(text)) problems.push("em dash in the copy");
         if (/!/.test(text)) problems.push("exclamation point in the copy");
         return problems;
-      }, ION);
+      });
       expect(report, `${view} in ${theme}`).toEqual([]);
     }
   });
 }
 
-for (const style of ["astrion", "comfortable", "classic"]) {
-  test(`a phone shows every screen without sideways page scrolling in the ${style} style`, async ({ page }) => {
-    await page.addInitScript(st => localStorage.setItem("weekly-review:style", st), style);
-    await open(page, { width: 390 });
-    await expect(page.locator("html")).toHaveAttribute("data-style", style);
-    for (const view of ["summary", "entry", "trends", "actions", "team", "guide"]) {
-      await page.locator(`[data-nav="${view}"]`).click();
-      await expect(page.locator(`[data-region="view"][data-view="${view}"]`)).toBeVisible();
-      if (view === "summary") await page.locator('[data-tile="pipeline"]').click();
-      if (view === "entry") await page.getByRole("button", { name: "Close Tidewater" }).click();
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(overflow, view).toBeLessThanOrEqual(0);
-    }
-  });
-}
+test("a phone shows every screen without sideways page scrolling", async ({ page }) => {
+  await open(page, { width: 390 });
+  for (const view of ["summary", "entry", "trends", "actions", "team", "guide"]) {
+    await page.locator(`[data-nav="${view}"]`).click();
+    await expect(page.locator(`[data-region="view"][data-view="${view}"]`)).toBeVisible();
+    if (view === "summary") await page.locator('[data-tile="pipeline"]').click();
+    if (view === "entry") await page.getByRole("button", { name: "Close Tidewater" }).click();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, view).toBeLessThanOrEqual(0);
+  }
+});
