@@ -186,9 +186,10 @@ table.data tr.total-row td { border-top: 1px solid var(--ink-muted); }
 .table-wrap { overflow-x: auto; position: relative; }
 table.data { width: 100%; border-collapse: collapse; font: 400 10pt/1.45 var(--font-sans); }
 table.data caption { caption-side: top; text-align: left; }
-table.data th { font: 500 9pt/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: .06em; background: var(--table-head); color: var(--table-head-ink); text-align: left; padding: 7px 10px; white-space: nowrap; vertical-align: bottom; }
+table.data th { font: 500 9pt/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: .06em; background: var(--table-head); color: var(--table-head-ink); text-align: left; padding: 7px 10px; white-space: normal; vertical-align: bottom; }
 table.data td { padding: 6px 10px; border-bottom: 1px solid var(--hairline); vertical-align: middle; }
 table.data .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.data th.num { white-space: normal; }
 table.data td.mono { font: 400 9pt/1.4 var(--font-mono); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
 table.data td.note, table.data tfoot td { font-size: 8pt; color: var(--ink-muted); }
 table.data input, table.data select { font: 400 10pt/1.3 var(--font-sans); min-height: 28px; padding: 2px 6px; }
@@ -390,6 +391,53 @@ table.data.slide-table th:nth-child(4) { width: 30%; }
 
 /* The link at the foot of a summary tile stays on one line, so the tiles in a row keep their lines level. */
 .tile-more { white-space: nowrap; }
+
+/* ---------- No table needs sideways scrolling ----------
+   Headings wrap, so most tables fit their card. fitTables() turns one that still does not fit into stacked rows:
+   each row a block, each cell beside the heading of its column. */
+table.data.is-stacked, table.data.is-stacked tbody, table.data.is-stacked tbody tr { display: block; }
+table.data.is-stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:root[data-style="classic"] table.data.is-stacked tbody tr { padding: 10px 12px; border-bottom: 1px solid var(--hairline); }
+:root[data-style="classic"] table.data.is-stacked tbody tr:nth-child(even) { background: var(--zebra); }
+:root[data-style="classic"] table.data.is-stacked tbody tr:nth-child(n) td { display: grid; grid-template-columns: minmax(92px, 34%) minmax(0, 1fr); gap: 2px 12px; width: auto; padding: 3px 0; border: 0; background: transparent; text-align: left; white-space: normal; }
+table.data.is-stacked td::before { content: attr(data-label); font: 600 12px/1.7 var(--font-sans); color: var(--ink-muted); }
+:root[data-style="classic"] table.data.is-stacked tbody tr:nth-child(n) td[data-label=""] { grid-template-columns: minmax(0, 1fr); }
+table.data.is-stacked td[data-label=""]::before { content: none; }
+:root[data-style="classic"] table.data.is-stacked tbody tr:nth-child(n) td[data-empty] { display: none; }
+:root[data-style="classic"] table.data.is-stacked tbody th { display: block; padding: 0 0 4px; border: 0; }
+:root[data-style="classic"] table.data.is-stacked tbody tr.group-row { padding: 14px 12px 6px; background: var(--ground); }
+/* A slide's topics read better with each heading above its content. */
+:root[data-style="classic"] table.data.slide-table.is-stacked tbody tr:nth-child(n) td { grid-template-columns: minmax(0, 1fr); }
+/* The stoplight history keeps its weeks side by side, under the topic's name. */
+:root[data-style="classic"] table.data.history.is-stacked tbody tr { display: grid; grid-template-columns: repeat(var(--weeks, 12), minmax(0, 1fr)); gap: 2px; padding: 8px 0; background: transparent; }
+:root[data-style="classic"] table.data.history.is-stacked tbody th { grid-column: 1 / -1; }
+:root[data-style="classic"] table.data.history.is-stacked tbody tr:nth-child(n) td.hist { display: block; min-width: 0; padding: 6px 0; text-align: center; }
+table.data.history.is-stacked td.hist::before { content: none; }
+:root[data-style="classic"] table.data.history.is-stacked tbody tr:nth-child(n) td.hist.tone-good { background: var(--good-bg); }
+:root[data-style="classic"] table.data.history.is-stacked tbody tr:nth-child(n) td.hist.tone-warn { background: var(--warn-bg); }
+:root[data-style="classic"] table.data.history.is-stacked tbody tr:nth-child(n) td.hist.tone-bad { background: var(--bad-bg); }
+:root[data-style="classic"] table.data.history.is-stacked tbody tr:nth-child(n) td.hist.tone-neutral { background: var(--neutral-bg); }
+:root[data-style="classic"] table.data.history.is-stacked tbody tr:nth-child(n) td.hist.none { background: var(--ground); }
+.hist-range { font-size: 12px; color: var(--ink-muted); margin-top: 8px; }
+
+/* ---------- Must wins and lily pads on the entry form: labeled fields for each pursuit, with the next action on a line of its own ---------- */
+.pursuit-list { display: flex; flex-direction: column; gap: 10px; }
+.pursuit { margin: 0; padding: 12px 14px; border: 1px solid var(--hairline); border-radius: 6px; min-width: 0; }
+.pursuit-row, .pursuit-group { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; min-width: 0; }
+.pursuit-row + .pursuit-row { margin-top: 8px; }
+.pursuit-group.is-what { flex: 5 1 546px; }
+.pursuit-group.is-when { flex: 3 1 354px; }
+.pursuit .field { flex: 1 1 84px; min-width: 0; }
+.pursuit .field.is-name { flex: 3 1 190px; }
+.pursuit .field.is-tier { flex: 1.2 1 112px; }
+.pursuit .field.is-event { flex: 1.3 1 124px; }
+.pursuit .field.is-date { flex: 1.5 1 150px; }
+.pursuit .field.is-cv { flex: 1 1 96px; }
+.pursuit .field.is-next { flex: 1 1 200px; }
+.pursuit :is(input, select) { width: 100%; }
+/* The next action wraps and grows with its text, so a long one is read without scrolling inside the field. */
+.pursuit textarea { display: block; resize: none; overflow: hidden; padding: 8px; line-height: 1.4; }
+.pursuit .btn { flex: 0 0 auto; }
 
 /* ---------- Toast ---------- */
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10; max-width: min(560px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--hairline); padding: 10px 16px; font-size: 14px; display: flex; gap: 10px; align-items: center; }
@@ -1703,7 +1751,8 @@ table.data.slide-table th:nth-child(4) { width: 30%; }
     const rows = u.rows.map(r => {
       const prompts = (r.row.prompts || []).filter(p => String(r.prompts[p.key] || "").trim()).map(p => `<li><strong>${esc(p.label)}:</strong> ${esc(r.prompts[p.key])}</li>`).join("");
       const lines = r.progress.map(line => `<li>${esc(line)}</li>`).join("");
-      const body = `${r.row.figures && u.figures.length ? figureTable(u) : ""}${prompts ? `<ul class="slide-list">${prompts}</ul>` : ""}${lines ? (r.row.list ? `<ol class="slide-list is-numbered">${lines}</ol>` : `<ul class="slide-list">${lines}</ul>`) : ""}${since(r.since)}`;
+      const figures = r.row.figures && u.figures.length ? `<ul class="slide-list" data-slide-figures>${u.figures.map(f => `<li><strong>${esc(f.fig.label)}:</strong> ${esc(M.formatFigure(f.fig, f.value))}${f.delta === null ? "" : ` <span class="muted">(${esc(M.formatDelta(f.fig, f.delta))}${f.delta === 0 ? "" : " vs last week"})</span>`}${f.carried ? ' <span class="muted">carried over</span>' : ""}</li>`).join("")}</ul>` : "";
+      const body = `${figures}${prompts ? `<ul class="slide-list">${prompts}</ul>` : ""}${lines ? (r.row.list ? `<ol class="slide-list is-numbered">${lines}</ol>` : `<ul class="slide-list">${lines}</ul>`) : ""}${since(r.since)}`;
       const actions = r.actions.length ? `<ul class="slide-list">${r.actions.map(a => `<li data-slide-action="${a.id}">${esc(a.title)} <span class="muted">(${esc(a.owner)}, due ${esc(M.formatDate(a.due, false))})</span>${a.due < s.asOf ? ` ${statusTag("Past due")}` : ""}</li>`).join("")}</ul>` : "";
       const light = !r.row.stoplight ? "" : u.reported ? `${stopTag(r.stoplight)}${r.changed ? `<span class="sub">Was ${esc(r.prevStoplight)}</span>` : ""}` : `<span class="muted">Not reported</span>`;
       return `<tr data-slide-row="${r.row.key}"><th scope="row">${esc(r.row.label)}</th><td>${light}</td><td>${body}</td><td>${actions}</td></tr>`;
@@ -1785,19 +1834,29 @@ table.data.slide-table th:nth-child(4) { width: 30%; }
 
     const showPursuits = unit.mustWins || e.pursuits.length || ui.pursuitsOpen === unit.id;
     const sel = (id, options, value, label) => `<select id="${id}" aria-label="${esc(label)}"${dis}>${options.map(o => `<option${o === value ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
-    const pursuitRows = e.pursuits.map((pu, i) => `<tr data-pursuit="${i}">
-        <td><input type="text" id="pursuit-${i}-name" value="${esc(pu.name || "")}" maxlength="80" aria-label="Pursuit ${i + 1} name"${dis}></td>
-        <td>${sel(`pursuit-${i}-tier`, C.pursuitTiers, pu.tier, `Pursuit ${i + 1} tier`)}</td>
-        <td>${sel(`pursuit-${i}-stage`, C.stages, pu.stage, `Pursuit ${i + 1} stage`)}</td>
-        <td>${sel(`pursuit-${i}-event`, C.keyEvents, pu.event, `Pursuit ${i + 1} key event`)}</td>
-        <td><input type="date" id="pursuit-${i}-date" value="${esc(pu.date || "")}" aria-label="Pursuit ${i + 1} key date"${dis}></td>
-        <td class="num"><input type="number" id="pursuit-${i}-cv" min="0" step="0.1" value="${pu.cv === null || pu.cv === undefined ? "" : esc(pu.cv)}" aria-label="Pursuit ${i + 1} contract value in millions"${dis}></td>
-        <td class="num"><input type="number" id="pursuit-${i}-pwin" min="0" max="100" step="1" value="${pu.pwin === null || pu.pwin === undefined ? "" : esc(pu.pwin)}" aria-label="Pursuit ${i + 1} pWin percent"${dis}></td>
-        <td><input type="text" id="pursuit-${i}-next" value="${esc(pu.next || "")}" maxlength="160" aria-label="Pursuit ${i + 1} next action"${dis}></td>
-        <td class="row-action">${editable ? `<button class="btn btn-quiet" type="button" data-action="pursuit-remove" data-i="${i}" aria-label="Remove pursuit ${i + 1}">${icon("delete")}Remove</button>` : ""}</td></tr>`);
+    const pursuitRows = e.pursuits.map((pu, i) => {
+      const n = i + 1;
+      const field = (key, label, control) => `<div class="field is-${key}"><label class="label" for="pursuit-${i}-${key}">${label}</label>${control}</div>`;
+      return `<fieldset class="pursuit" data-pursuit="${i}"><legend class="sr-only">Pursuit ${n}</legend>
+        <div class="pursuit-row"><div class="pursuit-group is-what">
+        ${field("name", "Pursuit", `<input type="text" id="pursuit-${i}-name" value="${esc(pu.name || "")}" maxlength="80"${dis}>`)}
+        ${field("tier", "Tier", sel(`pursuit-${i}-tier`, C.pursuitTiers, pu.tier, `Pursuit ${n} tier`))}
+        ${field("stage", "Stage", sel(`pursuit-${i}-stage`, C.stages, pu.stage, `Pursuit ${n} stage`))}
+        ${field("event", "Key event", sel(`pursuit-${i}-event`, C.keyEvents, pu.event, `Pursuit ${n} key event`))}
+        </div><div class="pursuit-group is-when">
+        ${field("date", "Key date", `<input type="date" id="pursuit-${i}-date" value="${esc(pu.date || "")}"${dis}>`)}
+        ${field("cv", "Our CV ($M)", `<input type="number" id="pursuit-${i}-cv" min="0" step="0.1" value="${pu.cv === null || pu.cv === undefined ? "" : esc(pu.cv)}"${dis}>`)}
+        ${field("pwin", "pWin (%)", `<input type="number" id="pursuit-${i}-pwin" min="0" max="100" step="1" value="${pu.pwin === null || pu.pwin === undefined ? "" : esc(pu.pwin)}"${dis}>`)}
+        </div></div>
+        <div class="pursuit-row">
+        ${field("next", "Next action", `<textarea id="pursuit-${i}-next" rows="1" maxlength="160" data-autosize${dis}>${esc(pu.next || "")}</textarea>`)}
+        ${editable ? `<button class="btn btn-quiet" type="button" data-action="pursuit-remove" data-i="${i}" aria-label="Remove pursuit ${n}">${icon("delete")}Remove</button>` : ""}
+        </div>
+      </fieldset>`;
+    });
     const pursuits = showPursuits
       ? block("Must wins and lily pads", "Optional: the pursuits to watch, with stage, key date, contract value and pWin",
-        `${pursuitRows.length ? table([{ label: "Pursuit" }, { label: "Tier" }, { label: "Stage" }, { label: "Key event" }, { label: "Key date" }, { label: "Our CV ($M)", num: true }, { label: "pWin (%)", num: true }, { label: "Next action" }, { label: "" }], pursuitRows, { caption: "Must wins and lily pads", id: "pursuit-table" }) : empty("No pursuits listed")}
+        `${pursuitRows.length ? `<div class="pursuit-list" id="pursuit-list">${pursuitRows.join("")}</div>` : empty("No pursuits listed")}
          ${editable ? `<div class="panel-actions"><button class="btn" type="button" data-action="pursuit-add">${icon("add")}Add a pursuit</button></div>` : ""}`)
       : (editable ? `<p class="notice"><button class="btn btn-quiet" type="button" data-action="pursuit-add">${icon("add")}Add a must wins and lily pads table</button></p>` : "");
 
@@ -1867,10 +1926,10 @@ table.data.slide-table th:nth-child(4) { width: 30%; }
       for (const pr of row.prompts || []) entry.rows[row.key].prompts[pr.key] = val(`prompt-${row.key}-${pr.key}`).trim();
     }
     for (const fig of M.figuresOf(unit)) { const raw = val(`figure-${fig.key}`).trim(); entry.figures[fig.key] = raw === "" ? NaN : Number(raw); }
-    for (const tr of form.querySelectorAll("tr[data-pursuit]")) {
+    for (const tr of form.querySelectorAll("[data-pursuit]")) {
       const i = tr.dataset.pursuit;
       const num = id => { const raw = val(id).trim(); return raw === "" ? null : Number(raw); };
-      const pu = { name: val(`pursuit-${i}-name`).trim(), tier: val(`pursuit-${i}-tier`), stage: val(`pursuit-${i}-stage`), event: val(`pursuit-${i}-event`), date: val(`pursuit-${i}-date`), cv: num(`pursuit-${i}-cv`), pwin: num(`pursuit-${i}-pwin`), next: val(`pursuit-${i}-next`).trim() };
+      const pu = { name: val(`pursuit-${i}-name`).trim(), tier: val(`pursuit-${i}-tier`), stage: val(`pursuit-${i}-stage`), event: val(`pursuit-${i}-event`), date: val(`pursuit-${i}-date`), cv: num(`pursuit-${i}-cv`), pwin: num(`pursuit-${i}-pwin`), next: val(`pursuit-${i}-next`).replace(/\s+/g, " ").trim() };
       // A row left blank is dropped.
       if (pu.name || pu.next || pu.date || pu.cv !== null || pu.pwin !== null) entry.pursuits.push(pu);
     }
@@ -1906,14 +1965,16 @@ table.data.slide-table th:nth-child(4) { width: 30%; }
     if (!unitOf(ui.historyUnit)) ui.historyUnit = units()[0].id;
     const unit = unitOf(ui.historyUnit);
     const history = M.stoplightHistory(state, unit, weeks);
-    const cell = word => {
-      if (word === null) return `<td class="hist none"><span class="sr-only">No report</span></td>`;
+    const cell = (word, i) => {
+      const week = M.formatDate(weeks[i], false);
+      if (word === null) return `<td class="hist none" title="${esc(week)}: no report"><span class="sr-only">${esc(week)}: no report</span></td>`;
       const style = STATUS[word] || STATUS["Not set"];
-      return `<td class="hist tone-${style.tone}" title="${esc(word || "Not set")}"><span class="sr-only">${esc(word || "Not set")}</span>${style.icon ? icon(style.icon) : ""}</td>`;
+      return `<td class="hist tone-${style.tone}" title="${esc(week)}: ${esc(word || "Not set")}"><span class="sr-only">${esc(week)}: ${esc(word || "Not set")}</span>${style.icon ? icon(style.icon) : ""}</td>`;
     };
-    const historyTable = `<div class="table-wrap"><table class="data history" id="history-table"><caption class="sr-only">${esc(unit.name)} stoplights by week</caption>
+    const historyTable = `<div class="table-wrap"><table class="data history" id="history-table" style="--weeks: ${weeks.length}"><caption class="sr-only">${esc(unit.name)} stoplights by week</caption>
       <thead><tr><th scope="col">Topic</th>${weeks.map(w => `<th scope="col" class="hist-head">${esc(M.formatDate(w, false))}</th>`).join("")}</tr></thead>
-      <tbody>${history.map(h => `<tr><th scope="row">${esc(h.row.label)}</th>${h.cells.map(cell).join("")}</tr>`).join("")}</tbody></table></div>`;
+      <tbody>${history.map(h => `<tr><th scope="row">${esc(h.row.label)}</th>${h.cells.map(cell).join("")}</tr>`).join("")}</tbody></table></div>
+      <p class="hist-range">Weeks run left to right, from ${esc(M.formatDate(weeks[0], false))} to ${esc(M.formatDate(weeks[weeks.length - 1], false))}</p>`;
     return `${viewHead(TITLES.trends, `Last ${weeks.length} weeks`, false)}
       ${block("Growth scorecard over time", fig.unit === "$M" ? "Hollow points include a figure carried over from a unit that did not report" : "Count each week", `<div class="toolbar">
           <div class="field"><label class="label" for="trend-scope">Show</label><select id="trend-scope" data-action="trend-scope">${scopes.map(sc => `<option value="${esc(sc.value)}"${sc.value === ui.trendScope ? " selected" : ""}>${esc(sc.label)}</option>`).join("")}</select></div>
@@ -2157,12 +2218,12 @@ table.data.slide-table th:nth-child(4) { width: 30%; }
       const unit = unitOf(a.unit);
       const row = unit ? M.rowOf(unit, a.row) : null;
       return `<tr data-action-id="${a.id}"${a.status === "Done" ? ' class="is-done"' : ""}>
-        <td class="mono">${esc(a.id)}</td><td>${esc(a.title)}</td><td>${esc(unit ? unit.name : "Unknown")}</td><td>${esc(row ? row.label : "")}</td><td>${esc(a.owner)}</td>
+        <td class="mono">${esc(a.id)}</td><td>${esc(a.title)}</td><td>${esc(unit ? unit.name : "Unknown")}<span class="sub">${esc(row ? row.label : "")}</span></td><td>${esc(a.owner)}</td>
         <td><div class="due-cell"><label class="sr-only" for="due-${a.id}">Due date for ${esc(a.id)}</label><input type="date" id="due-${a.id}" value="${a.due}" data-action="action-due" data-id="${a.id}"${a.status === "Done" ? " disabled" : ""}>${late ? statusTag("Past due") : ""}</div></td>
         <td class="num">${open ? M.daysBetween(a.opened, today) : ""}</td>
         <td><label class="sr-only" for="status-${a.id}">Status of ${esc(a.id)}</label><select id="status-${a.id}" data-action="action-status" data-id="${a.id}">${C.actionStatuses.map(st => `<option${st === a.status ? " selected" : ""}>${esc(st)}</option>`).join("")}</select></td></tr>`;
     });
-    return count + table([{ label: "ID" }, { label: "Action" }, { label: "Unit" }, { label: "Topic" }, { label: "Owner" }, { label: "Due" }, { label: "Age", num: true }, { label: "Status" }], rows, { caption: "Actions", id: "action-table" });
+    return count + table([{ label: "ID" }, { label: "Action" }, { label: "Unit and topic" }, { label: "Owner" }, { label: "Due" }, { label: "Age", num: true }, { label: "Status" }], rows, { caption: "Actions", id: "action-table" });
   }
 
   // ---------- Units ----------
@@ -2273,9 +2334,51 @@ table.data.slide-table th:nth-child(4) { width: 30%; }
     host.dataset.view = ui.view;
     host.innerHTML = VIEWS[ui.view]();
     if (ui.view === "trends") drawTrendCharts();
+    fitTables();
     document.title = `${TITLES[ui.view]} · ${C.appName} demo`;
     if (moveFocus) { const h = host.querySelector("h1"); if (h) h.focus({ preventScroll: true }); window.scrollTo(0, 0); }
   }
+  /**
+   * Makes sure no table needs sideways scrolling. Each cell is labeled with its column heading, and a table too wide
+   * for its card becomes stacked rows. Roles keep the table a table for a screen reader when it is stacked.
+   */
+  // A field marked data-autosize is as tall as its text.
+  function growFields() {
+    for (const t of document.querySelectorAll("textarea[data-autosize]")) { t.style.height = "auto"; t.style.height = `${t.scrollHeight + 2}px`; }
+  }
+  function fitTables() {
+    growFields();
+    for (const wrap of document.querySelectorAll(".table-wrap")) {
+      const t = wrap.querySelector("table");
+      if (!t) continue;
+      if (!t.dataset.labeled) {
+        t.dataset.labeled = "1";
+        t.setAttribute("role", "table");
+        const heads = [...t.querySelectorAll("thead th")].map(th => th.textContent.trim());
+        t.querySelectorAll("thead, tbody").forEach(g => g.setAttribute("role", "rowgroup"));
+        t.querySelectorAll("tr").forEach(tr => tr.setAttribute("role", "row"));
+        t.querySelectorAll("thead th").forEach(th => th.setAttribute("role", "columnheader"));
+        for (const tr of t.tBodies[0] ? t.tBodies[0].rows : []) {
+          let col = 0;
+          for (const cell of tr.cells) {
+            if (cell.tagName === "TD") {
+              cell.setAttribute("role", "cell");
+              cell.dataset.label = heads[col] || "";
+              if (!cell.textContent.trim() && !cell.querySelector("input, select, button, a, svg") && !cell.hasAttribute("data-change-for")) cell.dataset.empty = "";
+            } else cell.setAttribute("role", cell.scope === "row" ? "rowheader" : "columnheader");
+            col += cell.colSpan;
+          }
+        }
+      }
+      t.classList.remove("is-stacked");
+      if (wrap.scrollWidth > wrap.clientWidth + 1) t.classList.add("is-stacked");
+    }
+  }
+  function refreshActionResults() {
+    document.getElementById("action-results").innerHTML = renderActionResults();
+    fitTables();
+  }
+
   function rerenderKeepingFocus(fn) {
     const id = document.activeElement && document.activeElement.id;
     fn();
@@ -2402,7 +2505,7 @@ table.data.slide-table th:nth-child(4) { width: 30%; }
       document.getElementById(`sbar-${i}-title`).focus();
     }
     else if (action === "toggle-table") { ui.showTable = !ui.showTable; render(false); const b = document.querySelector('[data-action="toggle-table"]'); if (b) b.focus(); }
-    else if (action === "action-filter") { ui.filter = el.dataset.filter; document.querySelectorAll('[data-action="action-filter"]').forEach(b => b.setAttribute("aria-pressed", String(b.dataset.filter === ui.filter))); document.getElementById("action-results").innerHTML = renderActionResults(); }
+    else if (action === "action-filter") { ui.filter = el.dataset.filter; document.querySelectorAll('[data-action="action-filter"]').forEach(b => b.setAttribute("aria-pressed", String(b.dataset.filter === ui.filter))); refreshActionResults(); }
     else if (action === "download-csv") {
       const blob = new Blob([M.actionsCsv(state)], { type: "text/csv" });
       const a = document.createElement("a");
@@ -2426,12 +2529,13 @@ table.data.slide-table th:nth-child(4) { width: 30%; }
       commit(M.updateAction(state, el.dataset.id, patch, today), action === "action-status" ? `${el.dataset.id} marked ${el.value}` : `${el.dataset.id} due ${M.formatDate(el.value, false)}`);
       rerenderKeepingFocus(() => render(false));
     }
-    else if (action === "action-unit") { ui.actionUnit = el.value; document.getElementById("action-results").innerHTML = renderActionResults(); }
+    else if (action === "action-unit") { ui.actionUnit = el.value; refreshActionResults(); }
   });
 
   document.addEventListener("input", ev => {
     const el = ev.target;
-    if (el.dataset && el.dataset.action === "action-search") { ui.search = el.value; document.getElementById("action-results").innerHTML = renderActionResults(); return; }
+    if (el.dataset && "autosize" in el.dataset) growFields();
+    if (el.dataset && el.dataset.action === "action-search") { ui.search = el.value; refreshActionResults(); return; }
     if (el.dataset && el.dataset.figure) {
       const fig = M.figureByKey(el.dataset.figure);
       const cell = document.querySelector(`[data-change-for="${fig.key}"]`);
@@ -2507,7 +2611,7 @@ table.data.slide-table th:nth-child(4) { width: 30%; }
     toast("Demo data reset");
   });
   let resizeTimer = 0;
-  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (ui.view === "trends") drawTrendCharts(); }, 120); });
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (ui.view === "trends") drawTrendCharts(); fitTables(); }, 120); });
   window.addEventListener("hashchange", route);
 
   setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");

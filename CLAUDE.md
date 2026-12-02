@@ -157,3 +157,14 @@ Interpretation, not stated by the owner:
 - Units keep their real names but carry made-up leads, and no unit is shown with an acting lead or a lead shared with another unit, because the real ones say who is acting where.
 - Mission areas and accounts can count the same opportunity, so the scorecard totals each kind apart and never adds them together.
 - `tests/spg-epgr.test.mjs` holds the template in "the template is the deck's" and the leads in "every lead in the demo is made up".
+
+## SPG-EPGR tables never need sideways scrolling
+
+Standing instruction from the repository owner, given 2026-12-02 with a screenshot of a table cut off at the edge of its card: people should not have to scroll to view this.
+
+Interpretation, not stated by the owner:
+
+- It covers every table and form on `spg-epgr.html` at every screen width, not only the table in the screenshot.
+- On a desktop (1280 px and wider) every table fits its card and stays a table. Headings wrap, and a layout too wide to fit is rebuilt, as the must wins editor was into rows of labeled fields.
+- On a narrower screen `fitTables()` turns a table too wide for its card into stacked rows, each value beside the heading of its column. Call it after anything that draws a table.
+- The browser spec holds this in "no table needs sideways scrolling", which measures every table at six widths. A new table or a new column has to pass it.
