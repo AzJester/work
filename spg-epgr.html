@@ -106,12 +106,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .page-title { font: 800 30px/1.1 var(--font-sans); text-transform: uppercase; letter-spacing: 0; }
 .view-head .label { margin-top: 8px; }
 .page-title:focus, .page-title:focus-visible { outline: none; }
-.week-switch { display: flex; align-items: center; gap: 8px; }
+.week-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .week-switch .mono-value { min-width: 128px; text-align: center; }
 
 /* ---------- Controls ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-line); background: transparent; color: var(--ink); font: 500 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: .12em; cursor: pointer; white-space: nowrap; }
 .btn:hover:not([disabled]) { border-color: var(--ink); }
+/* On a phone a long button label wraps instead of pushing the page wider. */
+@media (max-width: 480px) { .btn { white-space: normal; line-height: 1.25; padding-block: 6px; text-align: left; max-width: 100%; } }
 .btn[disabled] { color: var(--ink-muted); border-color: var(--hairline); cursor: not-allowed; }
 .btn-primary { background: var(--signal); border-color: var(--signal); color: var(--on-signal); }
 .btn-primary:hover:not([disabled]) { border-color: var(--signal); }
@@ -166,7 +168,10 @@ button.tile[aria-expanded="true"] .tile-more .icon { transform: rotate(180deg); 
 table.data tr.total-row td { border-top: 1px solid var(--ink-muted); }
 
 /* ---------- Blocks ---------- */
-.summary-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 0 40px; align-items: start; }
+/* Two columns only when both have room for their tables: the side column needs 380px and the main one 720px, or it drops below. */
+.summary-grid { display: flex; flex-wrap: wrap; gap: 0 40px; align-items: flex-start; }
+.summary-grid > :first-child { flex: 2 1 720px; min-width: 0; }
+.summary-grid > :last-child { flex: 1 1 380px; min-width: 0; }
 .block { margin-top: 32px; min-width: 0; }
 .block-title { font: 700 16px/1.3 var(--font-sans); text-transform: uppercase; letter-spacing: .02em; }
 .block-sub { font-size: 13px; color: var(--ink-muted); margin-top: 4px; }
@@ -403,6 +408,14 @@ table.data.is-stacked thead { position: absolute; width: 1px; height: 1px; overf
 table.data.is-stacked td::before { content: attr(data-label); font: 600 12px/1.7 var(--font-sans); color: var(--ink-muted); }
 :root[data-style="classic"] table.data.is-stacked tbody tr:nth-child(n) td[data-label=""] { grid-template-columns: minmax(0, 1fr); }
 table.data.is-stacked td[data-label=""]::before { content: none; }
+/* Nothing in a stacked cell can be wider than the cell: labels with a status wrap, long words break, and fields shrink. */
+table.data.is-stacked .cell-box { min-width: 0; overflow-wrap: anywhere; }
+table.data.is-stacked :is(.chip, .status) { white-space: normal; border-radius: 12px; }
+table.data.is-stacked :is(input, select, textarea) { max-width: 100%; }
+/* On the narrowest phones each heading sits above its value. */
+@media (max-width: 360px) {
+  :root[data-style="classic"] table.data.is-stacked tbody tr:nth-child(n) td { grid-template-columns: minmax(0, 1fr); }
+}
 :root[data-style="classic"] table.data.is-stacked tbody tr:nth-child(n) td[data-empty] { display: none; }
 :root[data-style="classic"] table.data.is-stacked tbody th { display: block; padding: 0 0 4px; border: 0; }
 :root[data-style="classic"] table.data.is-stacked tbody tr.group-row { padding: 14px 12px 6px; background: var(--ground); }
@@ -444,7 +457,6 @@ table.data.history.is-stacked td.hist::before { content: none; }
 
 /* ---------- Narrow screens ---------- */
 @media (max-width: 1100px) {
-  .summary-grid { grid-template-columns: minmax(0, 1fr); }
   .chart-grid { grid-template-columns: minmax(0, 1fr); }
   .guide-grid { grid-template-columns: minmax(0, 1fr); }
   .add-row { grid-template-columns: 1fr 1fr; }
@@ -473,7 +485,7 @@ table.data.history.is-stacked td.hist::before { content: none; }
   .nav, .demo-banner, .week-switch, .btn, .toast, .panel-actions { display: none !important; }
   .shell { display: block; }
   .main { padding: 0; }
-  .summary-grid { grid-template-columns: minmax(0, 1fr); }
+  .summary-grid { display: block; }
   .alert { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   table.data th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
@@ -2365,6 +2377,13 @@ table.data.history.is-stacked td.hist::before { content: none; }
               cell.setAttribute("role", "cell");
               cell.dataset.label = heads[col] || "";
               if (!cell.textContent.trim() && !cell.querySelector("input, select, button, a, svg") && !cell.hasAttribute("data-change-for")) cell.dataset.empty = "";
+              // One box holds the cell's content, so a stacked cell is its heading and that box, whatever the content is.
+              if (!(cell.childNodes.length === 1 && cell.firstElementChild && cell.firstElementChild.classList.contains("cell-box"))) {
+                const box = document.createElement("div");
+                box.className = "cell-box";
+                box.append(...cell.childNodes);
+                cell.append(box);
+              }
             } else cell.setAttribute("role", cell.scope === "row" ? "rowheader" : "columnheader");
             col += cell.colSpan;
           }

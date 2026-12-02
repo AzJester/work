@@ -165,7 +165,8 @@ their own copy of the demo. **Reset demo data** puts it back. A browser holding 
 version starts fresh. The demo always shows the twelve weeks up to the visitor's current week.
 
 No table needs sideways scrolling. On a desktop every table fits its card and stays a table. On a narrower screen a
-table too wide for its card becomes stacked rows, each value beside the heading of its column.
+table too wide for its card becomes stacked rows, each value beside the heading of its column. The summary and the Units
+screen put their side column beside the main one only when both have room for their tables.
 
 To change the template, edit `TEMPLATES` and `CONFIG` at the top of the model script in `spg-epgr.html`: the topic
 rows and their prompts, the scorecard figures, and the units with their section, template and lead. The screens
