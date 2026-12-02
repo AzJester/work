@@ -109,6 +109,11 @@ test("pursuit figures are asked only of people who own a pursuit, and projects c
     assert.ok(entry.programs[p.id].milestone, `${p.name} has a milestone`);
   }
   for (const p of M.programsOf("p1")) assert.equal(entry.programs[p.id], undefined);
+  // Activities carry a next step and its date, like a project's milestone.
+  const activity = state.entries[WEEK].p5.programs["lab-modernization"];
+  assert.equal(M.programById("lab-modernization").kind, "Activity");
+  assert.ok(activity.milestone && M.isDateKey(activity.milestoneDate));
+  assert.deepEqual(M.figuresFor("p5").map(m => m.key), ["openReqs", "utilization"], "an activity adds no pursuit figures");
   assert.equal(state.entries[WEEK].p1.programs["harbor-watch"].milestone, undefined, "pursuits carry no milestone");
   // Pipeline adds up only the pursuit owners.
   const owners = M.CONFIG.people.filter(p => M.figuresFor(p.id).some(m => m.key === "pipeline")).map(p => p.id);
@@ -280,10 +285,11 @@ test("action items are added and closed with their dates", () => {
 test("people and programs are added on the Team screen and counted from the week they join", () => {
   const state = M.generateDemo(TODAY);
   assert.deepEqual(M.validatePerson(state, { name: " jordan avery ", role: "" }).map(e => e.field), ["name", "role"], "names are unique, ignoring case");
-  assert.deepEqual(M.validatePerson(state, { name: "Pat Lee", role: "Engineer", program: "Tidewater", kind: "Project" }).map(e => e.field), ["program"]);
-  const { state: one, id, programId } = M.addPerson(state, { name: " Pat Lee ", role: "Systems engineer", program: "Delta Bridge", kind: "Project" }, WEEK);
+  assert.deepEqual(M.validatePerson(state, { name: "Pat Lee", role: "Engineer", projects: "Tidewater", activities: "Mentoring\nmentoring" }).map(e => e.field), ["projects", "activities"],
+    "a name already on the team, and a name listed twice");
+  const { state: one, id, programIds } = M.addPerson(state, { name: " Pat Lee ", role: "Systems engineer", projects: "Delta Bridge\n\nIndia Works", activities: "Mentoring program" }, WEEK);
   assert.equal(id, "p9");
-  assert.equal(programId, "delta-bridge");
+  assert.deepEqual(programIds, ["delta-bridge", "india-works", "mentoring-program"], "every listed project and activity, blank lines skipped");
   assert.equal(state.people, undefined, "the old state is left alone");
   const s = M.summarize(one, WEEK, TODAY);
   assert.equal(s.people.total, 9);
@@ -295,12 +301,17 @@ test("people and programs are added on the Team screen and counted from the week
   const draft = M.draftEntry(one, WEEK, "p9");
   assert.equal(draft.source, "blank");
   assert.deepEqual({ ...draft.entry.programs["delta-bridge"] }, { status: "On track", note: "", milestone: "", milestoneDate: "" });
+  assert.deepEqual({ ...draft.entry.programs["mentoring-program"] }, { status: "On track", note: "", milestone: "", milestoneDate: "" }, "an activity carries a next step");
 
-  assert.deepEqual(M.validateProgram(one, { name: "Delta bridge", kind: "Pursuit", owner: "p9" }).map(e => e.field), ["name"]);
-  assert.deepEqual(M.validateProgram(one, { name: "Echo Ridge", kind: "Other", owner: "nobody" }).map(e => e.field), ["kind", "owner"]);
-  const { state: two } = M.addProgram(one, { name: "Echo Ridge", kind: "Pursuit", owner: "p9" });
+  assert.deepEqual(M.validateProgram(one, { names: "Delta bridge", kind: "Pursuit", owner: "p9" }).map(e => e.field), ["names"]);
+  assert.deepEqual(M.validateProgram(one, { names: "  ", kind: "Pursuit", owner: "p9" }).map(e => e.field), ["names"]);
+  assert.deepEqual(M.validateProgram(one, { names: "Echo Ridge", kind: "Other", owner: "nobody" }).map(e => e.field), ["kind", "owner"]);
+  const { state: two, ids } = M.addProgram(one, { names: "Echo Ridge\nFoxtrot Line", kind: "Pursuit", owner: "p9" });
+  assert.deepEqual(ids, ["echo-ridge", "foxtrot-line"]);
   M.useRoster(two);
-  assert.deepEqual(M.programsOf("p9").map(p => [p.id, p.kind]), [["delta-bridge", "Project"], ["echo-ridge", "Pursuit"]]);
+  assert.deepEqual(M.programsOf("p9").map(p => [p.id, p.kind]), [
+    ["delta-bridge", "Project"], ["india-works", "Project"], ["mentoring-program", "Activity"], ["echo-ridge", "Pursuit"], ["foxtrot-line", "Pursuit"],
+  ]);
   assert.ok(M.figuresFor("p9").some(m => m.key === "pipeline"), "owning a pursuit adds the pursuit figures");
   assert.ok(M.isValidState(two));
   // A reset goes back to the demo team.

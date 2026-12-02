@@ -120,8 +120,10 @@ time, and action items carry forward until someone closes them. Every name, prog
 ### [Open SPG-EPGR](https://azjester.github.io/work/spg-epgr.html)
 
 - **Weekly entry:** each person's form opens with last week's running figures, statuses, milestones and notes
-  already filled in, and the weekly figures at zero. Pursuits (capture and proposals) take a status and a note;
-  projects (development and delivery) also take the next milestone and its date. Pipeline, proposals, submitted and
+  already filled in, and the weekly figures at zero. A person can own any number of pursuits (capture and
+  proposals), projects (development and delivery) and activities (other ongoing work). Pursuits take a status and a
+  note; projects and activities also take their next milestone or next step and its date. Anyone can add more from
+  their own entry, and what they have typed stays. Pipeline, proposals, submitted and
   awarded are asked only of people who own a pursuit. Anything at risk or blocked needs a note before the entry saves.
   Wins, issues and asks of leadership are one item per line.
 - **Decisions (SBAR):** anyone can raise an item for a leadership decision as situation, background, assessment and
@@ -136,7 +138,8 @@ time, and action items carry forward until someone closes them. Every name, prog
   table view, plus entries in, open and past due action items, and programs at risk or blocked.
 - **Action items:** owner, program, due date, age and status, filtered and searched, with a CSV download. An item
   stays open week to week until it is marked done.
-- **Team:** add a person, with their first pursuit or project, or add a pursuit or project to anyone. A person
+- **Team:** add a person with every pursuit, project and activity they own, one per line, or add several of one
+  type to anyone. A person
   added this week is expected from this week on and never counted missing from earlier weeks.
 - **How to:** step-by-step instructions for entering a week, raising an SBAR, keeping action items current, reading
   the summary and adding people.
