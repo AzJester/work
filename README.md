@@ -119,16 +119,27 @@ time, and action items carry forward until someone closes them. Every name, prog
 
 ### [Open SPG-EPGR](https://azjester.github.io/work/spg-epgr.html)
 
-- **Weekly entry:** each person's form opens with last week's running figures, program statuses and notes already
-  filled in, and the weekly figures at zero. A program at risk or blocked needs a note before the entry saves.
+- **Weekly entry:** each person's form opens with last week's running figures, statuses, milestones and notes
+  already filled in, and the weekly figures at zero. Pursuits (capture and proposals) take a status and a note;
+  projects (development and delivery) also take the next milestone and its date. Pipeline, proposals, submitted and
+  awarded are asked only of people who own a pursuit. Anything at risk or blocked needs a note before the entry saves.
   Wins, issues and asks of leadership are one item per line.
-- **Summary:** who has and has not submitted, every figure against last week, asks of leadership, program status
-  changes and the programs at risk or blocked, past due action items, wins and issues. A draft narrative is written
-  from those figures, and the summary copies as plain text for an email or prints on one page.
+- **Decisions (SBAR):** anyone can raise an item for a leadership decision as situation, background, assessment and
+  recommendation, with the date the decision is needed by. Items lead the summary and the copied email, earliest
+  date first.
+- **Summary:** who has and has not submitted, every figure against last week, decisions requested, asks of
+  leadership, status changes for pursuits and projects, project milestones due in six weeks or moved since last week,
+  past due action items, wins and issues. Each figure opens a by-person breakdown that adds up to the tile, with a
+  link to its twelve-week trend. A draft narrative is written from those figures, and the summary copies as plain
+  text for an email or prints.
 - **Trends:** twelve weeks of each figure for the whole team or one person, with a hover and keyboard readout and a
   table view, plus entries in, open and past due action items, and programs at risk or blocked.
 - **Action items:** owner, program, due date, age and status, filtered and searched, with a CSV download. An item
   stays open week to week until it is marked done.
+- **Team:** add a person, with their first pursuit or project, or add a pursuit or project to anyone. A person
+  added this week is expected from this week on and never counted missing from earlier weeks.
+- **How to:** step-by-step instructions for entering a week, raising an SBAR, keeping action items current, reading
+  the summary and adding people.
 
 How the figures add up: a running figure (pipeline, proposals in work, open requisitions, utilization) repeats a
 missing person's last submission and says so; a weekly figure (submitted, awarded) counts only the entries that came
@@ -140,7 +151,7 @@ anywhere, so every visitor sees their own copy of the demo. **Reset demo data** 
 the twelve weeks up to the visitor's current week.
 
 To fit a real weekly report, change `CONFIG` at the top of the model script in `spg-epgr.html`: the figures, the
-status words, the people and their programs. The screens read everything from it. A production version would also
+status words, and the starting team with its pursuits and projects. The screens read everything from it. A production version would also
 need sign-in, shared storage on a system approved for the data, and Claude drafting the narrative from a
 server-side route; none of that is in the demo.
 

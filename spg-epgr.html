@@ -147,6 +147,15 @@ select { padding-right: 4px; }
 .tile-of { font: 500 16px/1 var(--font-sans); color: var(--ink-muted); }
 .tile-note { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-muted); }
 .tile-foot { font-size: 12px; color: var(--ink-muted); }
+button.tile { font: inherit; color: var(--ink); background: var(--ground); text-align: left; border-top: 0; border-left: 0; cursor: pointer; }
+button.tile:hover { background: var(--panel); }
+button.tile[aria-expanded="true"] { background: var(--panel); box-shadow: none; border-bottom: 2px solid var(--ink); }
+.tile-more { margin-top: auto; padding-top: 4px; display: flex; align-items: center; gap: 4px; font: 500 10px/1.4 var(--font-mono); text-transform: uppercase; letter-spacing: .12em; color: var(--ink-muted); }
+button.tile[aria-expanded="true"] .tile-more .icon { transform: rotate(180deg); }
+.drill { border: 1px solid var(--hairline); border-top: 0; padding: 16px; }
+.drill-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.drill-head .panel-actions { margin-top: 0; }
+table.data tr.total-row td { border-top: 1px solid var(--ink-muted); }
 
 /* ---------- Blocks ---------- */
 .summary-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 0 40px; align-items: start; }
@@ -229,6 +238,27 @@ table.data .sub { display: block; color: var(--ink-muted); }
 .chart-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; }
 .chart-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
 
+/* ---------- Decisions (SBAR) ---------- */
+.sbar { border: 1px solid var(--hairline); border-left: 2px solid var(--ink); padding: 14px 16px; margin-bottom: 12px; }
+.sbar-title { font: 700 15px/1.3 var(--font-sans); margin-bottom: 4px; }
+.sbar-parts { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 6px 16px; margin: 12px 0 0; }
+.sbar-parts dt { font: 500 11px/1.6 var(--font-mono); text-transform: uppercase; letter-spacing: .12em; color: var(--ink-muted); }
+.sbar-parts dd { margin: 0; font-size: 14px; }
+.sbar-form { border: 1px solid var(--hairline); padding: 12px 16px 16px; margin: 0 0 16px; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; }
+.sbar-form legend { padding: 0 6px; }
+.sbar-form .wide { grid-column: 1 / -1; }
+.sbar-form textarea { min-height: 0; }
+
+/* ---------- Team and guide ---------- */
+a.btn { text-decoration: none; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.stack .btn { align-self: flex-start; }
+.guide-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 40px; align-items: start; }
+.steps { counter-reset: step; border-top: 1px solid var(--hairline); }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
+.steps li::before { content: counter(step, decimal-leading-zero); font: 500 11px/1.9 var(--font-mono); color: var(--ink-muted); }
+.guide-note { font-size: 14px; max-width: 64ch; }
+
 /* ---------- Toast ---------- */
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10; max-width: min(560px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--hairline); padding: 10px 16px; font-size: 14px; display: flex; gap: 10px; align-items: center; }
 
@@ -236,6 +266,7 @@ table.data .sub { display: block; color: var(--ink-muted); }
 @media (max-width: 1100px) {
   .summary-grid { grid-template-columns: minmax(0, 1fr); }
   .chart-grid { grid-template-columns: minmax(0, 1fr); }
+  .guide-grid { grid-template-columns: minmax(0, 1fr); }
   .add-row { grid-template-columns: 1fr 1fr; }
   .add-row .field:first-child { grid-column: 1 / -1; }
 }
@@ -249,6 +280,9 @@ table.data .sub { display: block; color: var(--ink-muted); }
   .nav-foot { flex-direction: row; flex-wrap: wrap; padding: 6px 8px; margin-top: 0; }
   .main { padding: 0 16px 48px; }
   .notes-grid, .pair { grid-template-columns: minmax(0, 1fr); }
+  .sbar-form { grid-template-columns: minmax(0, 1fr); }
+  .sbar-parts { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .sbar-parts dd { margin-bottom: 8px; }
   .page-title { font-size: 24px; }
   .add-row { grid-template-columns: minmax(0, 1fr); }
 }
@@ -299,6 +333,10 @@ table.data .sub { display: block; color: var(--ink-muted); }
 <symbol id="ast-submit" viewBox="0 0 24 24"><path d="M3 14h5l1.5 2.5h5L16 14h5v6.5H3zM3 14l2-5h2.5M21 14l-2-5h-2.5M12 3v9M9 9l3 3 3-3"/></symbol>
 <symbol id="ast-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16"/><path d="M3 9h18M3 14.5h18M9 4v16"/></symbol>
 <symbol id="ast-visible" viewBox="0 0 24 24"><path d="M2.5 12Q12 2 21.5 12 12 22 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="ast-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="ast-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="ast-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.5v.7"/><rect x="11.0" y="16.0" width="2" height="2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="ast-team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20.5V18a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v2.5M15 4.7a3.5 3.5 0 0 1 0 6.6M17.5 15a3 3 0 0 1 3.5 3v2.5"/></symbol>
 <symbol id="ast-trend-up" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 7.5-7.5M15 7h6v6"/></symbol>
 <symbol id="ast-trend-down" viewBox="0 0 24 24"><path d="M3 7l6 6 4-4 7.5 7.5M15 17h6v-6"/></symbol>
 </svg>
@@ -314,6 +352,8 @@ table.data .sub { display: block; color: var(--ink-muted); }
       <li><button class="nav-item" type="button" data-nav="entry"><svg class="icon icon-20" aria-hidden="true"><use href="#ast-edit"/></svg>Weekly entry</button></li>
       <li><button class="nav-item" type="button" data-nav="trends"><svg class="icon icon-20" aria-hidden="true"><use href="#ast-chart-line"/></svg>Trends</button></li>
       <li><button class="nav-item" type="button" data-nav="actions"><svg class="icon icon-20" aria-hidden="true"><use href="#ast-action-item"/></svg>Action items</button></li>
+      <li><button class="nav-item" type="button" data-nav="team"><svg class="icon icon-20" aria-hidden="true"><use href="#ast-team"/></svg>Team</button></li>
+      <li><button class="nav-item" type="button" data-nav="guide"><svg class="icon icon-20" aria-hidden="true"><use href="#ast-help"/></svg>How to</button></li>
     </ul>
     <div class="nav-foot">
       <button class="btn btn-quiet" type="button" id="theme-toggle">Dark theme</button>
@@ -350,13 +390,17 @@ table.data .sub { display: block; color: var(--ink-muted); }
     // kind "stock" is a level that carries over (a missing entry repeats its last figure in totals and trends).
     // kind "flow" counts what happened that week (a missing entry adds nothing). agg says how entries combine.
     metrics: [
-      { key: "pipeline", label: "Qualified pipeline", unit: "$M", kind: "stock", agg: "sum", decimals: 1, phrase: "Qualified pipeline is {value}{change}." },
-      { key: "inWork", label: "Proposals in work", unit: "count", kind: "stock", agg: "sum", decimals: 0 },
-      { key: "submitted", label: "Submitted this week", unit: "$M", kind: "flow", agg: "sum", decimals: 1, phrase: "Proposals submitted this week total {value}{change}." },
-      { key: "awarded", label: "Awarded this week", unit: "$M", kind: "flow", agg: "sum", decimals: 1, phrase: "Awards booked this week total {value}{change}." },
+      { key: "pipeline", label: "Qualified pipeline", unit: "$M", kind: "stock", agg: "sum", decimals: 1, phrase: "Qualified pipeline is {value}{change}." , appliesTo: "Pursuit" },
+      { key: "inWork", label: "Proposals in work", unit: "count", kind: "stock", agg: "sum", decimals: 0 , appliesTo: "Pursuit" },
+      { key: "submitted", label: "Submitted this week", unit: "$M", kind: "flow", agg: "sum", decimals: 1, phrase: "Proposals submitted this week total {value}{change}." , appliesTo: "Pursuit" },
+      { key: "awarded", label: "Awarded this week", unit: "$M", kind: "flow", agg: "sum", decimals: 1, phrase: "Awards booked this week total {value}{change}." , appliesTo: "Pursuit" },
       { key: "openReqs", label: "Open requisitions", unit: "count", kind: "stock", agg: "sum", decimals: 0 },
       { key: "utilization", label: "Billable utilization", unit: "%", kind: "stock", agg: "avg", decimals: 0, phrase: "Billable utilization averages {value}{change}." },
     ],
+    // A program is a pursuit (capture and proposals) or a project (development and delivery). Pursuit figures
+    // (pipeline, proposals, submitted, awarded) are asked only of people who own a pursuit; projects carry a next
+    // milestone and its date instead.
+    programKinds: ["Pursuit", "Project"],
     // Ordered from best to worst. A status at index 2 or higher needs a note and puts the program on the watch list.
     programStatuses: ["On track", "Watch", "At risk", "Blocked"],
     actionStatuses: ["Open", "In progress", "Done"],
@@ -371,24 +415,39 @@ table.data .sub { display: block; color: var(--ink-muted); }
       { id: "p8", name: "Alex Romero", role: "Program manager" },
     ],
     programs: [
-      { id: "harbor-watch", name: "Harbor Watch", owner: "p1" },
-      { id: "kestrel-link", name: "Kestrel Link", owner: "p1" },
-      { id: "granite-relay", name: "Granite Relay", owner: "p2" },
-      { id: "iron-meridian", name: "Iron Meridian", owner: "p2" },
-      { id: "tidewater", name: "Tidewater", owner: "p3" },
-      { id: "quiet-ridge", name: "Quiet Ridge", owner: "p3" },
-      { id: "cobalt-gate", name: "Cobalt Gate", owner: "p4" },
-      { id: "summit-forge", name: "Summit Forge", owner: "p5" },
-      { id: "blue-lantern", name: "Blue Lantern", owner: "p5" },
-      { id: "redline-range", name: "Redline Range", owner: "p6" },
-      { id: "copper-sky", name: "Copper Sky", owner: "p7" },
-      { id: "long-reach", name: "Long Reach", owner: "p7" },
-      { id: "north-fork", name: "North Fork", owner: "p8" },
+      { id: "harbor-watch", name: "Harbor Watch", owner: "p1", kind: "Pursuit" },
+      { id: "kestrel-link", name: "Kestrel Link", owner: "p1", kind: "Pursuit" },
+      { id: "granite-relay", name: "Granite Relay", owner: "p2", kind: "Project" },
+      { id: "iron-meridian", name: "Iron Meridian", owner: "p2", kind: "Project" },
+      { id: "tidewater", name: "Tidewater", owner: "p3", kind: "Project" },
+      { id: "quiet-ridge", name: "Quiet Ridge", owner: "p3", kind: "Project" },
+      { id: "cobalt-gate", name: "Cobalt Gate", owner: "p4", kind: "Pursuit" },
+      { id: "summit-forge", name: "Summit Forge", owner: "p5", kind: "Project" },
+      { id: "blue-lantern", name: "Blue Lantern", owner: "p5", kind: "Project" },
+      { id: "redline-range", name: "Redline Range", owner: "p6", kind: "Project" },
+      { id: "copper-sky", name: "Copper Sky", owner: "p7", kind: "Pursuit" },
+      { id: "long-reach", name: "Long Reach", owner: "p7", kind: "Pursuit" },
+      { id: "north-fork", name: "North Fork", owner: "p8", kind: "Project" },
     ],
     // The people whose entries are still missing in the demo's current week.
     demoMissing: ["p3", "p6"],
   };
 
+  // The team in use: the demo's defaults, or the people and programs added on the Team screen, saved with the state.
+  const ROSTER = { people: CONFIG.people, programs: CONFIG.programs };
+  function useRoster(state) {
+    ROSTER.people = state && Array.isArray(state.people) ? state.people : CONFIG.people;
+    ROSTER.programs = state && Array.isArray(state.programs) ? state.programs : CONFIG.programs;
+    return ROSTER;
+  }
+  function roster() { return ROSTER; }
+  /** The people expected to submit for a week: everyone apart from people added after it. */
+  function expectedPeople(week) { return ROSTER.people.filter(p => !p.joined || p.joined <= week); }
+
+  const MILESTONES = [
+    "Preliminary design review", "Critical design review", "Hardware delivery", "Integration test", "Customer demonstration",
+    "Software release", "Test readiness review", "Flight test", "Final acceptance test", "Site survey",
+  ];
   const NOTES = {
     "On track": ["On schedule.", "Milestones met this week.", "Holding to plan.", "No change from last week."],
     "Watch": ["Schedule margin is down to one week.", "Watching a staffing gap on the integration team.", "Customer review moved. Watching the impact."],
@@ -453,10 +512,25 @@ table.data .sub { display: block; color: var(--ink-muted); }
       wins: { p4: ["Cobalt Gate pricing volume is back on schedule."], p1: ["Kestrel Link follow-on task order awarded."] },
       issues: { p2: ["Granite Relay vendor lead time slipped four weeks."] },
       asks: {
-        p2: ["Approve expediting fees for the Granite Relay vendor."],
         p5: ["Release two engineers from internal research to support Summit Forge."],
       },
+      sbars: {
+        p2: [{
+          title: "Expedite the Granite Relay vendor delivery",
+          program: "granite-relay",
+          neededInDays: 4,
+          situation: "The Granite Relay vendor moved delivery of the integration hardware out four weeks. The integration test moves with it unless we act this week.",
+          background: "The vendor cites a parts shortage. A second source can deliver in two weeks for an expediting fee of $85K. The program holds $120K of management reserve.",
+          assessment: "I assess the slip as recoverable only if we expedite now. Another week of waiting uses the last of the schedule margin.",
+          recommendation: "Approve the $85K expediting fee from management reserve. Casey Morgan places the order the day it is approved. Without a decision by the date above, the integration test moves out four weeks.",
+        }],
+      },
     },
+  };
+  // Milestones the demo sets by hand: the Granite Relay integration test moves out four weeks this week.
+  const STORY_MILESTONES = {
+    "-1": { "granite-relay": { name: "Integration test", inDays: 61 } },
+    "0": { "granite-relay": { name: "Integration test", inDays: 82 } },
   };
   const STORY_ACTIONS = [
     { offset: -4, owner: "p2", program: "granite-relay", title: "Get a firm delivery date from the Granite Relay vendor", dueInDays: 14, status: "In progress" },
@@ -523,9 +597,19 @@ table.data .sub { display: block; color: var(--ink-muted); }
 
   // ---------- Lookups ----------
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
-  function personById(id) { return CONFIG.people.find(p => p.id === id) || null; }
-  function programById(id) { return CONFIG.programs.find(p => p.id === id) || null; }
-  function programsOf(personId) { return CONFIG.programs.filter(p => p.owner === personId); }
+  function personById(id) { return ROSTER.people.find(p => p.id === id) || null; }
+  function programById(id) { return ROSTER.programs.find(p => p.id === id) || null; }
+  function programsOf(personId) { return ROSTER.programs.filter(p => p.owner === personId); }
+  /** The figures a person reports: pursuit figures only when they own a pursuit. */
+  function figuresFor(personId) {
+    const owned = programsOf(personId);
+    return CONFIG.metrics.filter(m => !m.appliesTo || owned.some(p => p.kind === m.appliesTo));
+  }
+  /** A figure from an entry, or null when it was not asked of that person. */
+  function readMetric(entry, key) {
+    const raw = entry.metrics[key];
+    return raw === null || raw === undefined || raw === "" ? null : Number(raw);
+  }
   function statusRank(status) { return CONFIG.programStatuses.indexOf(status); }
   function entryFor(state, week, personId) { const w = state.entries[week]; return (w && w[personId]) || null; }
   function lastEntryBefore(state, week, personId) {
@@ -564,7 +648,11 @@ table.data .sub { display: block; color: var(--ink-muted); }
 
   /** Twelve weeks of made-up entries and action items, ending with the week that holds `today`. */
   function generateDemo(today) {
+    useRoster(null);
     const rng = mulberry32(CONFIG.seed);
+    // Milestones draw from their own sequence, so adding them left every other made-up figure as it was.
+    const mrng = mulberry32(CONFIG.seed + 7);
+    const milestone = {};
     const current = mondayOf(today);
     const weeks = weekRange(current, CONFIG.historyWeeks);
     const state = { version: STATE_VERSION, anchorWeek: current, entries: {}, actions: [], nextActionId: 1 };
@@ -598,6 +686,14 @@ table.data .sub { display: block; color: var(--ink-muted); }
         const scripted = story.status && story.status[prog.id];
         status[prog.id] = scripted ? scripted.status : nextStatus(rng, status[prog.id]);
       }
+      for (const prog of CONFIG.programs) {
+        if (prog.kind !== "Project") continue;
+        const scripted = STORY_MILESTONES[String(offset)] && STORY_MILESTONES[String(offset)][prog.id];
+        if (scripted) milestone[prog.id] = { name: scripted.name, date: addDays(week, scripted.inDays) };
+        else if (!milestone[prog.id] || milestone[prog.id].date < week) {
+          milestone[prog.id] = { name: pick(mrng, MILESTONES), date: addDays(week, 7 * (2 + Math.floor(mrng() * 7)) + Math.floor(mrng() * 5)) };
+        }
+      }
       for (const scripted of STORY_ACTIONS) {
         if (scripted.offset !== offset) continue;
         const opened = addDays(week, 1);
@@ -630,6 +726,7 @@ table.data .sub { display: block; color: var(--ink-muted); }
         for (const prog of programsOf(person.id)) {
           const scripted = story.status && story.status[prog.id];
           programs[prog.id] = { status: status[prog.id], note: scripted ? scripted.note : noteFor(status[prog.id]) };
+          if (prog.kind === "Project") Object.assign(programs[prog.id], { milestone: milestone[prog.id].name, milestoneDate: milestone[prog.id].date });
         }
         const entry = {
           submittedAt,
@@ -638,7 +735,9 @@ table.data .sub { display: block; color: var(--ink-muted); }
           wins: (story.wins && story.wins[person.id]) || (winRoll < 0.5 ? [pick(rng, WINS)] : []),
           issues: (story.issues && story.issues[person.id]) || (issueRoll < 0.35 ? [pick(rng, ISSUES)] : []),
           asks: (story.asks && story.asks[person.id]) || (!isCurrent && askRoll < 0.15 ? [pick(rng, ASKS)] : []),
+          sbars: ((story.sbars && story.sbars[person.id]) || []).map(({ neededInDays, ...item }) => ({ ...item, neededBy: addDays(week, neededInDays) })),
         };
+        for (const m of CONFIG.metrics) if (!figuresFor(person.id).includes(m)) entry.metrics[m.key] = null;
         state.entries[week][person.id] = entry;
 
         if (actionRoll < 0.5) {
@@ -663,22 +762,24 @@ table.data .sub { display: block; color: var(--ink-muted); }
 
   function isValidState(s) {
     return Boolean(s) && s.version === STATE_VERSION && isDateKey(s.anchorWeek) && s.entries !== null && typeof s.entries === "object"
-      && Array.isArray(s.actions) && Number.isInteger(s.nextActionId);
+      && Array.isArray(s.actions) && Number.isInteger(s.nextActionId)
+      && (s.people === undefined || Array.isArray(s.people)) && (s.programs === undefined || Array.isArray(s.programs));
   }
 
   // ---------- Totals, summary and trends ----------
   /** Totals for one week. Stock figures of missing entries repeat their last submission; flow figures do not. */
   function weekTotals(state, week) {
+    useRoster(state);
     const out = {};
     for (const m of CONFIG.metrics) {
       let sum = 0, n = 0, carried = 0;
-      for (const p of CONFIG.people) {
+      for (const p of ROSTER.people) {
         const entry = entryFor(state, week, p.id);
         let v = null;
-        if (entry) v = Number(entry.metrics[m.key]);
+        if (entry) v = readMetric(entry, m.key);
         else if (m.kind === "stock") {
           const last = lastEntryBefore(state, week, p.id);
-          if (last) { v = Number(last.entry.metrics[m.key]); carried++; }
+          if (last) { v = readMetric(last.entry, m.key); if (v !== null && Number.isFinite(v)) carried++; }
         }
         if (v === null || !Number.isFinite(v)) continue;
         sum += v; n++;
@@ -705,8 +806,9 @@ table.data .sub { display: block; color: var(--ink-muted); }
     const asOf = asOfFor(week, today);
     const totals = weekTotals(state, week);
     const prevTotals = weekTotals(state, prevWeek);
+    const expected = expectedPeople(week);
     const submitted = [], missing = [];
-    for (const person of CONFIG.people) {
+    for (const person of expected) {
       const entry = entryFor(state, week, person.id);
       if (entry) submitted.push({ person, submittedAt: entry.submittedAt }); else missing.push(person);
     }
@@ -716,29 +818,39 @@ table.data .sub { display: block; color: var(--ink-muted); }
       const delta = value === null || prev === null ? null : round(value - prev, m.decimals);
       return { ...m, value, prev, delta, n: totals[m.key].n, carried: totals[m.key].carried };
     });
-    const programs = CONFIG.programs.map(program => {
+    const programs = ROSTER.programs.map(program => {
       const now = programStatusAt(state, week, program);
       const before = programStatusAt(state, prevWeek, program);
       const owner = personById(program.owner);
       if (!now) return null;
       const changed = !now.carried && Boolean(before) && before.status !== now.status;
+      const milestoneDate = isDateKey(now.milestoneDate) ? now.milestoneDate : null;
+      const sameMilestone = before && before.milestone && before.milestone === now.milestone && isDateKey(before.milestoneDate);
       return {
-        program, owner, status: now.status, note: now.note, carried: now.carried,
+        program, owner, kind: program.kind || "Project", status: now.status, note: now.note, carried: now.carried,
         prevStatus: before ? before.status : null, changed,
         worse: changed && statusRank(now.status) > statusRank(before.status),
+        milestone: now.milestone || "", milestoneDate,
+        milestoneMovedDays: sameMilestone && milestoneDate ? daysBetween(before.milestoneDate, milestoneDate) : 0,
       };
     }).filter(Boolean);
+    const milestones = programs.filter(p => p.milestoneDate && (p.milestoneDate <= addDays(asOf, 42) || (p.milestoneMovedDays !== 0 && !p.carried)))
+      .sort((a, b) => (a.milestoneDate < b.milestoneDate ? -1 : a.milestoneDate > b.milestoneDate ? 1 : 0));
+    const moved = programs.filter(p => p.milestoneMovedDays !== 0 && !p.carried);
     const changes = programs.filter(p => p.changed);
     const watch = programs.filter(p => statusRank(p.status) >= 2);
     const collect = (field) => submitted.flatMap(({ person }) => entryFor(state, week, person.id)[field].map(text => ({ person, text })));
+    const decisions = submitted.flatMap(({ person }) => (entryFor(state, week, person.id).sbars || []).map(item => ({ person, ...item })))
+      .sort((a, b) => (a.neededBy < b.neededBy ? -1 : a.neededBy > b.neededBy ? 1 : 0));
     const actions = actionStats(state.actions, week, asOf);
     const alertParts = [];
     if (missing.length) alertParts.push(`${plural(missing.length, "entry", "entries")} missing`);
+    if (decisions.length) alertParts.push(`${plural(decisions.length, "decision", "decisions")} requested`);
     if (actions.pastDue.length) alertParts.push(`${plural(actions.pastDue.length, "action item", "action items")} past due`);
     const summary = {
       week, prevWeek, asOf, isCurrent: week === mondayOf(today),
-      people: { total: CONFIG.people.length, submitted, missing },
-      metrics, programs, changes, watch,
+      people: { total: expected.length, expected, submitted, missing },
+      metrics, programs, changes, watch, milestones, moved, decisions,
       asks: collect("asks"), wins: collect("wins"), issues: collect("issues"),
       actions,
       alert: alertParts.length ? alertParts.join(" · ") : null,
@@ -758,9 +870,13 @@ table.data .sub { display: block; color: var(--ink-muted); }
     }
     if (summary.metrics.some(m => m.carried > 0)) parts.push("Running totals repeat the last figures of anyone who has not submitted.");
     for (const c of summary.changes) parts.push(`${c.program.name} moved from ${c.prevStatus} to ${c.status}.`);
+    for (const p of summary.moved) parts.push(`${p.program.name} moved its ${p.milestone.toLowerCase()} ${p.milestoneMovedDays > 0 ? "later" : "earlier"}, to ${formatDate(p.milestoneDate, false)}.`);
     if (summary.watch.length) parts.push(`${plural(summary.watch.length, "program is", "programs are")} at risk or blocked: ${joinNames(summary.watch.map(w => w.program.name))}.`);
     else parts.push("No program is at risk or blocked.");
-    if (summary.asks.length) parts.push(`${plural(summary.asks.length, "ask needs", "asks need")} a leadership decision.`);
+    const d = summary.decisions;
+    if (d.length === 1) parts.push(`1 decision is requested, needed by ${formatDate(d[0].neededBy, false)}.`);
+    else if (d.length > 1) parts.push(`${d.length} decisions are requested, the first needed by ${formatDate(d[0].neededBy, false)}.`);
+    if (summary.asks.length) parts.push(`${plural(summary.asks.length, "ask needs", "asks need")} leadership help.`);
     const a = summary.actions;
     parts.push(`${plural(a.open.length, "action item is", "action items are")} open and ${a.pastDue.length} ${a.pastDue.length === 1 ? "is" : "are"} past due.`);
     if (a.open.length) parts.push(`The oldest open item is ${plural(a.oldestDays, "day", "days")} old.`);
@@ -770,12 +886,23 @@ table.data .sub { display: block; color: var(--ink-muted); }
   /** The summary as plain text for an email. Headings carry no closing period. */
   function emailText(summary) {
     const lines = [`${CONFIG.appName}: week of ${formatDate(summary.week)}`, "", summary.narrative, ""];
+    if (summary.decisions.length) {
+      lines.push("Decisions requested", "");
+      for (const item of summary.decisions) {
+        const program = item.program && programById(item.program);
+        lines.push(`Decision needed by ${formatDate(item.neededBy, false)}: ${item.title} (${item.person.name}${program ? `, ${program.name}` : ""})`,
+          `Situation: ${item.situation}`, `Background: ${item.background}`, `Assessment: ${item.assessment}`, `Recommendation: ${item.recommendation}`, "");
+      }
+    }
     if (summary.asks.length) {
       lines.push("Asks of leadership", ...summary.asks.map(a => `- ${a.person.name}: ${a.text}`), "");
     }
     const statusRows = summary.programs.filter(p => p.changed || statusRank(p.status) >= 2);
     if (statusRows.length) {
       lines.push("Program status", ...statusRows.map(p => `- ${p.program.name} (${p.owner.name}): ${p.changed ? `${p.prevStatus} to ${p.status}` : p.status}. ${p.note}`.trim()), "");
+    }
+    if (summary.moved.length) {
+      lines.push("Milestones that moved", ...summary.moved.map(p => `- ${p.program.name}: ${p.milestone}, now ${formatDate(p.milestoneDate, false)} (${Math.abs(p.milestoneMovedDays)} days ${p.milestoneMovedDays > 0 ? "later" : "earlier"})`), "");
     }
     if (summary.actions.pastDue.length) {
       lines.push("Past due action items", ...summary.actions.pastDue.map(a => `- ${a.id} ${a.title} (${personById(a.owner).name}, due ${formatDate(a.due, false)})`), "");
@@ -784,22 +911,55 @@ table.data .sub { display: block; color: var(--ink-muted); }
     return lines.join("\n").trim() + "\n";
   }
 
+  /** One figure for one week, person by person, adding up to the summary tile. */
+  function metricBreakdown(state, week, key) {
+    useRoster(state);
+    const m = metricByKey(key);
+    const prevWeek = addDays(week, -7);
+    const valueAt = (w, person) => {
+      const entry = entryFor(state, w, person.id);
+      if (entry) { const v = readMetric(entry, key); return { value: v, source: v === null ? "Not asked" : "Submitted" }; }
+      if (m.kind === "stock") {
+        const last = lastEntryBefore(state, w, person.id);
+        const v = last ? readMetric(last.entry, key) : null;
+        if (v !== null) return { value: v, source: "Repeated" };
+      }
+      return { value: null, source: "Missing" };
+    };
+    const asked = person => figuresFor(person.id).includes(m);
+    const rows = expectedPeople(week).map(person => {
+      const now = valueAt(week, person);
+      const before = valueAt(prevWeek, person);
+      const delta = now.value !== null && before.value !== null ? round(now.value - before.value, m.decimals) : null;
+      return { person, value: now.value, source: now.source, prev: before.value, delta };
+    }).filter(r => r.source !== "Not asked" && (asked(r.person) || r.value !== null))
+      .sort((a, b) => (b.value === null ? -Infinity : b.value) - (a.value === null ? -Infinity : a.value));
+    const total = weekTotals(state, week)[key].value;
+    const prevTotal = weekTotals(state, prevWeek)[key].value;
+    return { metric: m, week, rows, total, prevTotal, delta: total === null || prevTotal === null ? null : round(total - prevTotal, m.decimals) };
+  }
+
   function historyWeeks(state) { return weekRange(state.anchorWeek, CONFIG.historyWeeks); }
   function metricSeries(state, key, personId, weeks) {
+    useRoster(state);
     const metric = metricByKey(key);
     return weeks.map(week => {
       if (!personId) { const t = weekTotals(state, week)[key]; return { week, value: t.value, carried: t.carried }; }
       const entry = entryFor(state, week, personId);
-      if (entry) return { week, value: Number(entry.metrics[key]), carried: 0 };
+      if (entry) return { week, value: readMetric(entry, key), carried: 0 };
       if (metric.kind === "stock") {
         const last = lastEntryBefore(state, week, personId);
-        if (last) return { week, value: Number(last.entry.metrics[key]), carried: 1 };
+        if (last && readMetric(last.entry, key) !== null) return { week, value: readMetric(last.entry, key), carried: 1 };
       }
       return { week, value: null, carried: 0 };
     });
   }
   function submissionSeries(state, weeks) {
-    return weeks.map(week => ({ week, submitted: CONFIG.people.filter(p => entryFor(state, week, p.id)).length, total: CONFIG.people.length }));
+    useRoster(state);
+    return weeks.map(week => {
+      const expected = expectedPeople(week);
+      return { week, submitted: expected.filter(p => entryFor(state, week, p.id)).length, total: expected.length };
+    });
   }
   function actionSeries(state, weeks, today) {
     return weeks.map(week => {
@@ -809,9 +969,10 @@ table.data .sub { display: block; color: var(--ink-muted); }
     });
   }
   function riskSeries(state, weeks) {
+    useRoster(state);
     return weeks.map(week => ({
       week,
-      value: CONFIG.programs.filter(p => { const s = programStatusAt(state, week, p); return s && statusRank(s.status) >= 2; }).length,
+      value: ROSTER.programs.filter(p => { const s = programStatusAt(state, week, p); return s && statusRank(s.status) >= 2; }).length,
     }));
   }
 
@@ -820,22 +981,33 @@ table.data .sub { display: block; color: var(--ink-muted); }
 
   /** What the entry form opens with: the submitted entry, or last week's carried forward with weekly figures at zero. */
   function draftEntry(state, week, personId) {
+    useRoster(state);
     const existing = entryFor(state, week, personId);
-    if (existing) return { entry: clone(existing), source: "submitted", fromWeek: null };
+    if (existing) {
+      const entry = clone(existing);
+      entry.sbars = entry.sbars || [];
+      for (const p of programsOf(personId)) entry.programs[p.id] = entry.programs[p.id] || { status: CONFIG.programStatuses[0], note: "" };
+      return { entry, source: "submitted", fromWeek: null };
+    }
     const last = lastEntryBefore(state, week, personId);
     const metrics = {};
-    for (const m of CONFIG.metrics) metrics[m.key] = m.kind === "stock" && last ? Number(last.entry.metrics[m.key]) : 0;
+    const asked = figuresFor(personId);
+    for (const m of CONFIG.metrics) {
+      const before = last ? readMetric(last.entry, m.key) : null;
+      metrics[m.key] = !asked.includes(m) ? null : m.kind === "stock" && before !== null ? before : 0;
+    }
     const programs = {};
     for (const p of programsOf(personId)) {
       const prev = last && last.entry.programs[p.id];
       programs[p.id] = { status: prev ? prev.status : CONFIG.programStatuses[0], note: prev ? prev.note : "" };
+      if (p.kind === "Project") Object.assign(programs[p.id], { milestone: prev ? prev.milestone || "" : "", milestoneDate: prev ? prev.milestoneDate || "" : "" });
     }
-    return { entry: { submittedAt: null, metrics, programs, wins: [], issues: [], asks: [] }, source: last ? "prefill" : "blank", fromWeek: last ? last.week : null };
+    return { entry: { submittedAt: null, metrics, programs, wins: [], issues: [], asks: [], sbars: [] }, source: last ? "prefill" : "blank", fromWeek: last ? last.week : null };
   }
 
   function validateEntry(entry, personId) {
     const errors = [];
-    for (const m of CONFIG.metrics) {
+    for (const m of figuresFor(personId)) {
       const v = entry.metrics[m.key];
       if (typeof v !== "number" || !Number.isFinite(v)) errors.push({ field: `metric-${m.key}`, message: `${m.label} needs a number.` });
       else if (v < 0) errors.push({ field: `metric-${m.key}`, message: `${m.label} cannot be negative.` });
@@ -845,7 +1017,19 @@ table.data .sub { display: block; color: var(--ink-muted); }
       const s = entry.programs[p.id];
       if (!s || !CONFIG.programStatuses.includes(s.status)) errors.push({ field: `status-${p.id}`, message: `Choose a status for ${p.name}.` });
       else if (statusRank(s.status) >= 2 && !String(s.note || "").trim()) errors.push({ field: `note-${p.id}`, message: `${p.name} is ${s.status}. Add a note that says why.` });
+      if (s && s.milestoneDate && !isDateKey(s.milestoneDate)) errors.push({ field: `milestone-date-${p.id}`, message: `Choose a date for the ${p.name} milestone.` });
+      if (s && s.milestoneDate && !String(s.milestone || "").trim()) errors.push({ field: `milestone-${p.id}`, message: `Name the ${p.name} milestone.` });
     }
+    (entry.sbars || []).forEach((item, i) => {
+      const n = i + 1;
+      if (!String(item.title || "").trim()) errors.push({ field: `sbar-${i}-title`, message: `Decision item ${n} needs a title.` });
+      for (const [part, label] of [["situation", "Situation"], ["background", "Background"], ["assessment", "Assessment"], ["recommendation", "Recommendation"]]) {
+        const text = String(item[part] || "").trim();
+        if (!text) errors.push({ field: `sbar-${i}-${part}`, message: `Decision item ${n} needs a ${label.toLowerCase()}.` });
+        else if (text.length > 800) errors.push({ field: `sbar-${i}-${part}`, message: `Keep the ${label.toLowerCase()} of decision item ${n} under 800 characters.` });
+      }
+      if (!isDateKey(item.neededBy)) errors.push({ field: `sbar-${i}-neededBy`, message: `Decision item ${n} needs the date a decision is needed by.` });
+    });
     for (const field of ["wins", "issues", "asks"]) {
       if (entry[field].some(line => line.length > 240)) errors.push({ field, message: "Keep each line under 240 characters." });
     }
@@ -889,7 +1073,71 @@ table.data .sub { display: block; color: var(--ink-muted); }
     return next;
   }
 
+  // ---------- Team ----------
+  function slugOf(name) { return String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "program"; }
+  function uniqueProgramId(programs, name) {
+    const base = slugOf(name);
+    let id = base, i = 2;
+    while (programs.some(p => p.id === id)) id = `${base}-${i++}`;
+    return id;
+  }
+  function checkProgram(name, kind, field, errors) {
+    const n = String(name || "").trim();
+    if (!n) errors.push({ field, message: "Name the program." });
+    else if (n.length > 60) errors.push({ field, message: "Keep the program name under 60 characters." });
+    else if (ROSTER.programs.some(p => p.name.toLowerCase() === n.toLowerCase())) errors.push({ field, message: `${n} is already a program.` });
+    if (!CONFIG.programKinds.includes(kind)) errors.push({ field: "kind", message: "Choose pursuit or project." });
+  }
+  function validatePerson(state, fields) {
+    useRoster(state);
+    const errors = [];
+    const name = String(fields.name || "").trim();
+    const role = String(fields.role || "").trim();
+    if (!name) errors.push({ field: "name", message: "Enter the person's name." });
+    else if (name.length > 60) errors.push({ field: "name", message: "Keep the name under 60 characters." });
+    else if (ROSTER.people.some(p => p.name.toLowerCase() === name.toLowerCase())) errors.push({ field: "name", message: `${name} is already on the team.` });
+    if (!role) errors.push({ field: "role", message: "Enter their role." });
+    else if (role.length > 60) errors.push({ field: "role", message: "Keep the role under 60 characters." });
+    if (String(fields.program || "").trim()) checkProgram(fields.program, fields.kind, "program", errors);
+    return errors;
+  }
+  /** Adds a person, and their first program when one is named. They are expected to submit from `week` on. */
+  function addPerson(state, fields, week) {
+    useRoster(state);
+    const next = clone(state);
+    next.people = clone(ROSTER.people);
+    next.programs = clone(ROSTER.programs);
+    const n = next.people.reduce((max, p) => Math.max(max, Number(String(p.id).replace(/\D/g, "")) || 0), 0) + 1;
+    const person = { id: `p${n}`, name: fields.name.trim(), role: fields.role.trim(), joined: week };
+    next.people.push(person);
+    let programId = null;
+    if (String(fields.program || "").trim()) {
+      programId = uniqueProgramId(next.programs, fields.program);
+      next.programs.push({ id: programId, name: fields.program.trim(), owner: person.id, kind: fields.kind });
+    }
+    useRoster(next);
+    return { state: next, id: person.id, programId };
+  }
+  function validateProgram(state, fields) {
+    useRoster(state);
+    const errors = [];
+    checkProgram(fields.name, fields.kind, "name", errors);
+    if (!personById(fields.owner)) errors.push({ field: "owner", message: "Choose an owner." });
+    return errors;
+  }
+  function addProgram(state, fields) {
+    useRoster(state);
+    const next = clone(state);
+    next.people = clone(ROSTER.people);
+    next.programs = clone(ROSTER.programs);
+    const id = uniqueProgramId(next.programs, fields.name);
+    next.programs.push({ id, name: fields.name.trim(), owner: fields.owner, kind: fields.kind });
+    useRoster(next);
+    return { state: next, id };
+  }
+
   function actionsCsv(state) {
+    useRoster(state);
     const cell = v => { const s = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const rows = [["ID", "Item", "Owner", "Program", "Opened", "Due", "Status", "Closed"]];
     for (const a of state.actions) {
@@ -900,11 +1148,12 @@ table.data .sub { display: block; color: var(--ink-muted); }
   }
 
   root.WeeklyReviewModel = {
-    CONFIG, STATE_VERSION,
+    CONFIG, STATE_VERSION, useRoster, roster, expectedPeople, figuresFor, readMetric,
+    validatePerson, addPerson, validateProgram, addProgram,
     addDays, daysBetween, mondayOf, todayKey, stampOf, isDateKey, weekRange, asOfFor, formatDate, formatStamp,
     formatValue, formatDelta, metricByKey, personById, programById, programsOf, statusRank,
     entryFor, lastEntryBefore, programStatusAt, generateDemo, isValidState,
-    weekTotals, isOpenAt, actionStats, summarize, narrative, emailText,
+    weekTotals, metricBreakdown, isOpenAt, actionStats, summarize, narrative, emailText,
     historyWeeks, metricSeries, submissionSeries, actionSeries, riskSeries,
     linesFrom, draftEntry, validateEntry, submitEntry, validateAction, addAction, updateAction, actionsCsv,
   };
@@ -927,14 +1176,15 @@ table.data .sub { display: block; color: var(--ink-muted); }
   const today = M.todayKey(new Date());
   const currentWeek = M.mondayOf(today);
   let state = loadState();
+  M.useRoster(state);
   const weeks = M.historyWeeks(state);
   const ui = {
     view: "summary", week: currentWeek, person: null, metric: C.metrics[0].key, trendPerson: "", showTable: false,
-    filter: "open", owner: "", program: "", search: "",
+    filter: "open", owner: "", program: "", search: "", drill: "",
   };
-  ui.person = (M.summarize(state, currentWeek, today).people.missing[0] || C.people[0]).id;
+  ui.person = (M.summarize(state, currentWeek, today).people.missing[0] || M.roster().people[0]).id;
 
-  const TITLES = { summary: "Weekly summary", entry: "Weekly entry", trends: "Trends", actions: "Action items" };
+  const TITLES = { summary: "Weekly summary", entry: "Weekly entry", trends: "Trends", actions: "Action items", team: "Team", guide: "How to use SPG-EPGR" };
   const STATUS = {
     "On track": { icon: "check" },
     "Watch": { icon: "visible" },
@@ -946,6 +1196,7 @@ table.data .sub { display: block; color: var(--ink-muted); }
     "Past due": { icon: "deadline", strong: true },
     "Submitted": { icon: "check" },
     "Missing": { icon: "status-attention", strong: true },
+    "Overdue": { icon: "deadline", strong: true },
   };
 
   function loadState() {
@@ -962,6 +1213,7 @@ table.data .sub { display: block; color: var(--ink-muted); }
   }
   function commit(next, message) {
     state = next;
+    M.useRoster(state);
     const kept = storage.set(STORE_KEY, JSON.stringify(state));
     toast(kept ? message : `${message} This browser is not keeping data, so it lasts until the page closes.`);
   }
@@ -1010,11 +1262,12 @@ table.data .sub { display: block; color: var(--ink-muted); }
   // ---------- Summary ----------
   function renderSummary() {
     const s = M.summarize(state, ui.week, today);
-    const tiles = [`<div class="tile" data-tile="entries"><span class="label">Entries in</span><span class="tile-value">${s.people.submitted.length}<span class="tile-of"> of ${s.people.total}</span></span><span class="tile-note">${s.people.missing.length ? `${s.people.missing.length} missing` : "All submitted"}</span></div>`];
+    const open = key => (ui.drill === key ? "true" : "false");
+    const tiles = [`<button class="tile" type="button" data-tile="entries" data-action="drill" data-key="entries" aria-expanded="${open("entries")}" aria-controls="drill"><span class="label">Entries in</span><span class="tile-value">${s.people.submitted.length}<span class="tile-of"> of ${s.people.total}</span></span><span class="tile-note">${s.people.missing.length ? `${s.people.missing.length} missing` : "All submitted"}</span><span class="tile-more">${icon("chevron-down")}Who</span></button>`];
     for (const m of s.metrics) {
       const trend = m.delta === null || m.delta === 0 ? "" : icon(m.delta > 0 ? "trend-up" : "trend-down");
       const note = m.delta === null ? "No prior week" : `${M.formatDelta(m, m.delta)} vs last week`;
-      tiles.push(`<div class="tile" data-tile="${m.key}"><span class="label">${esc(m.label)}</span><span class="tile-value">${esc(M.formatValue(m, m.value))}</span><span class="tile-note">${trend}${esc(note)}</span>${m.carried ? `<span class="tile-foot">Repeats last figures for ${m.carried} missing</span>` : ""}</div>`);
+      tiles.push(`<button class="tile" type="button" data-tile="${m.key}" data-action="drill" data-key="${m.key}" aria-expanded="${open(m.key)}" aria-controls="drill"><span class="label">${esc(m.label)}</span><span class="tile-value">${esc(M.formatValue(m, m.value))}</span><span class="tile-note">${trend}${esc(note)}</span>${m.carried ? `<span class="tile-foot">Repeats last figures for ${m.carried} missing</span>` : ""}<span class="tile-more">${icon("chevron-down")}By person</span></button>`);
     }
     const asks = s.asks.length
       ? table([{ label: "From" }, { label: "Ask" }], s.asks.map(a => `<tr><td>${esc(a.person.name)}</td><td>${esc(a.text)}</td></tr>`), { caption: "Asks of leadership" })
@@ -1022,8 +1275,8 @@ table.data .sub { display: block; color: var(--ink-muted); }
     const statusRows = s.programs.filter(p => p.changed || M.statusRank(p.status) >= 2)
       .sort((a, b) => Number(b.changed) - Number(a.changed) || M.statusRank(b.status) - M.statusRank(a.status));
     const programs = statusRows.length
-      ? table([{ label: "Program" }, { label: "Owner" }, { label: "Last week" }, { label: "This week" }, { label: "Note" }],
-        statusRows.map(p => `<tr data-program="${p.program.id}"><td class="strong">${esc(p.program.name)}</td><td>${esc(p.owner.name)}</td><td>${p.prevStatus ? statusTag(p.prevStatus) : "None"}</td><td>${statusTag(p.status)}${p.carried ? " (repeated)" : ""}</td><td>${esc(p.note)}</td></tr>`),
+      ? table([{ label: "Program" }, { label: "Type" }, { label: "Owner" }, { label: "Last week" }, { label: "This week" }, { label: "Note" }],
+        statusRows.map(p => `<tr data-program="${p.program.id}"><td class="strong">${esc(p.program.name)}</td><td>${esc(p.kind)}</td><td>${esc(p.owner.name)}</td><td>${p.prevStatus ? statusTag(p.prevStatus) : "None"}</td><td>${statusTag(p.status)}${p.carried ? " (repeated)" : ""}</td><td>${esc(p.note)}</td></tr>`),
         { caption: "Program status" })
       : empty("Every program is on track or on watch, with no change from last week");
     const pastDue = s.actions.pastDue.length
@@ -1031,9 +1284,21 @@ table.data .sub { display: block; color: var(--ink-muted); }
         s.actions.pastDue.map(a => `<tr><td class="mono">${esc(a.id)}</td><td>${esc(a.title)}</td><td>${esc(personName(a.owner))}</td><td class="mono">${esc(M.formatDate(a.due, false))}</td><td class="num">${M.daysBetween(a.due, s.asOf)}</td></tr>`),
         { caption: "Past due action items" })
       : empty("Nothing past due");
+    const decisions = s.decisions.length
+      ? s.decisions.map(d => `<article class="sbar" data-decision>
+          <h3 class="sbar-title">${esc(d.title)}</h3>
+          <span class="label">${esc(d.person.name)}${d.program && M.programById(d.program) ? ` · ${esc(M.programById(d.program).name)}` : ""} · Decision needed by ${esc(M.formatDate(d.neededBy, false))}</span>
+          <dl class="sbar-parts"><dt>Situation</dt><dd>${esc(d.situation)}</dd><dt>Background</dt><dd>${esc(d.background)}</dd><dt>Assessment</dt><dd>${esc(d.assessment)}</dd><dt>Recommendation</dt><dd>${esc(d.recommendation)}</dd></dl>
+        </article>`).join("")
+      : empty("No decisions requested this week");
+    const milestones = s.milestones.length
+      ? table([{ label: "Project" }, { label: "Owner" }, { label: "Next milestone" }, { label: "Date" }, { label: "Change" }],
+        s.milestones.map(p => `<tr data-milestone="${p.program.id}"><td class="strong">${esc(p.program.name)}</td><td>${esc(p.owner.name)}</td><td>${esc(p.milestone)}</td><td class="mono">${esc(M.formatDate(p.milestoneDate, false))}</td><td>${p.milestoneDate < s.asOf ? statusTag("Overdue") : p.milestoneMovedDays ? `Moved ${Math.abs(p.milestoneMovedDays)} days ${p.milestoneMovedDays > 0 ? "later" : "earlier"}` : ""}</td></tr>`),
+        { caption: "Project milestones" })
+      : empty("No project milestone in the next six weeks");
     const list = items => items.length ? `<ul class="plain-list">${items.map(i => `<li><span class="who">${esc(i.person.name)}</span>${esc(i.text)}</li>`).join("")}</ul>` : empty("None this week");
     const subs = table([{ label: "Name" }, { label: "Entry" }],
-      C.people.map(p => {
+      s.people.expected.map(p => {
         const done = s.people.submitted.find(x => x.person.id === p.id);
         return `<tr data-person="${p.id}"><td><span class="strong">${esc(p.name)}</span><span class="sub">${esc(p.role)}</span></td><td>${done ? `${statusTag("Submitted")}<span class="sub">${esc(M.formatStamp(done.submittedAt))}</span>` : statusTag("Missing")}</td></tr>`;
       }), { caption: "Entries" });
@@ -1042,11 +1307,14 @@ table.data .sub { display: block; color: var(--ink-muted); }
       ${s.alert
         ? `<div class="alert" data-region="alert">${icon("status-attention", "icon-20")}<span>${esc(s.alert)}</span></div>`
         : `<div class="alert alert-quiet" data-region="alert">${icon("check", "icon-20")}<span>All entries are in and nothing is past due</span></div>`}
-      <section class="tiles" aria-label="Figures for the week">${tiles.join("")}</section>
+      <section class="tiles" aria-label="Figures for the week. Select one to see it by person">${tiles.join("")}</section>
+      <section class="drill" id="drill" aria-live="polite"${ui.drill ? "" : " hidden"}>${ui.drill ? renderDrill(s) : ""}</section>
       <div class="summary-grid">
         <div>
-          ${block("Asks of leadership", "Decisions or help requested in this week's entries", asks)}
-          ${block("Program status", "Changes since last week, then every program at risk or blocked", programs)}
+          ${block("Decisions requested", "Raised as SBAR items: situation, background, assessment, recommendation", decisions)}
+          ${block("Asks of leadership", "Help requested in this week's entries", asks)}
+          ${block("Program status", "Pursuits and projects: changes since last week, then every one at risk or blocked", programs)}
+          ${block("Project milestones", "Due in the next six weeks, with any that moved since last week", milestones)}
           ${block("Past due action items", `${a.open.length} open · ${a.pastDue.length} past due · ${a.closedThisWeek.length} closed this week · oldest open ${a.oldestDays} days`, pastDue)}
           <div class="pair">
             ${block("Wins", "", list(s.wins))}
@@ -1068,6 +1336,36 @@ table.data .sub { display: block; color: var(--ink-muted); }
       </div>`;
   }
 
+  // ---------- Drill-down ----------
+  function renderDrill(s) {
+    const close = `<button class="btn" type="button" data-action="drill-close">${icon("close")}Close</button>`;
+    if (ui.drill === "entries") {
+      const rows = s.people.expected.map(p => {
+        const done = s.people.submitted.find(x => x.person.id === p.id);
+        const owned = M.programsOf(p.id).map(x => x.name).join(", ") || "None";
+        return `<tr data-drill-row="${p.id}"><td><span class="strong">${esc(p.name)}</span><span class="sub">${esc(p.role)}</span></td><td>${esc(owned)}</td><td>${done ? statusTag("Submitted") : statusTag("Missing")}</td><td class="mono">${done ? esc(M.formatStamp(done.submittedAt)) : ""}</td></tr>`;
+      });
+      return `<header class="drill-head"><div><h2 class="block-title">Entries in · by person</h2><p class="block-sub">${s.people.submitted.length} of ${s.people.total} for the week of ${esc(M.formatDate(s.week, false))}</p></div><div class="panel-actions">${close}</div></header>
+        ${table([{ label: "Name" }, { label: "Pursuits and projects" }, { label: "Entry" }, { label: "Submitted" }], rows, { caption: "Entries by person" })}`;
+    }
+    const b = M.metricBreakdown(state, ui.week, ui.drill);
+    const m = b.metric;
+    const share = r => (m.agg === "sum" && b.total && r.value !== null ? `${Math.round((r.value / b.total) * 100)}%` : "");
+    const rows = b.rows.map(r => `<tr data-drill-row="${r.person.id}"><td><span class="strong">${esc(r.person.name)}</span><span class="sub">${esc(r.person.role)}</span></td>
+      <td>${r.source === "Submitted" ? statusTag("Submitted") : r.source === "Repeated" ? `${statusTag("Missing")}<span class="sub">Last week's figure repeated</span>` : statusTag("Missing")}</td>
+      <td class="num">${r.prev === null ? "" : esc(M.formatValue(m, r.prev))}</td>
+      <td class="num strong">${r.value === null ? "None" : esc(M.formatValue(m, r.value))}</td>
+      <td class="num">${r.delta === null ? "" : esc(M.formatDelta(m, r.delta))}</td>
+      ${m.agg === "sum" ? `<td class="num">${share(r)}</td>` : ""}</tr>`);
+    rows.push(`<tr class="total-row"><td class="strong">${m.agg === "avg" ? "Average" : "Total"}</td><td></td><td class="num">${b.prevTotal === null ? "" : esc(M.formatValue(m, b.prevTotal))}</td><td class="num strong">${esc(M.formatValue(m, b.total))}</td><td class="num">${b.delta === null ? "" : esc(M.formatDelta(m, b.delta))}</td>${m.agg === "sum" ? `<td class="num">${b.total ? "100%" : ""}</td>` : ""}</tr>`);
+    const head = [{ label: "Person" }, { label: "Entry" }, { label: "Last week", num: true }, { label: "This week", num: true }, { label: "Change", num: true }];
+    if (m.agg === "sum") head.push({ label: "Share", num: true });
+    const sub = m.appliesTo ? `Everyone who owns a ${m.appliesTo.toLowerCase()}, week of ${M.formatDate(b.week, false)}` : `Everyone, week of ${M.formatDate(b.week, false)}`;
+    return `<header class="drill-head"><div><h2 class="block-title">${esc(m.label)} · by person</h2><p class="block-sub">${esc(sub)}</p></div>
+        <div class="panel-actions"><button class="btn" type="button" data-action="drill-trend" data-key="${m.key}">${icon("chart-line")}Twelve-week trend</button>${close}</div></header>
+      ${table(head, rows, { caption: `${m.label} by person` })}`;
+  }
+
   // ---------- Entry ----------
   function renderEntry() {
     const person = M.personById(ui.person);
@@ -1075,7 +1373,7 @@ table.data .sub { display: block; color: var(--ink-muted); }
     const draft = M.draftEntry(state, ui.week, person.id);
     const e = draft.entry;
     const last = M.lastEntryBefore(state, ui.week, person.id);
-    const lastFor = key => (last ? Number(last.entry.metrics[key]) : null);
+    const lastFor = key => (last ? M.readMetric(last.entry, key) : null);
     const dis = editable ? "" : " disabled";
     let stateLine;
     if (draft.source === "submitted") stateLine = `${statusTag("Submitted")}<span>${esc(M.formatStamp(e.submittedAt))}</span>`;
@@ -1083,8 +1381,8 @@ table.data .sub { display: block; color: var(--ink-muted); }
     else stateLine = `${statusTag("Missing")}<span>Not submitted</span>`;
     if (!editable) stateLine += `<span class="muted">Past weeks are read only.</span>`;
 
-    const options = C.people.map(p => `<option value="${p.id}"${p.id === person.id ? " selected" : ""}>${esc(p.name)} · ${esc(p.role)}</option>`).join("");
-    const metricRows = C.metrics.map(m => {
+    const options = M.roster().people.map(p => `<option value="${p.id}"${p.id === person.id ? " selected" : ""}>${esc(p.name)} · ${esc(p.role)}</option>`).join("");
+    const metricRows = M.figuresFor(person.id).map(m => {
       const prev = lastFor(m.key);
       const v = e.metrics[m.key];
       const delta = prev === null ? null : Math.round((v - prev) * 10 ** m.decimals) / 10 ** m.decimals;
@@ -1094,14 +1392,24 @@ table.data .sub { display: block; color: var(--ink-muted); }
         <td class="num"><input type="number" inputmode="decimal" id="metric-${m.key}" name="metric-${m.key}" min="0"${m.unit === "%" ? ' max="100"' : ""} step="${step}" value="${esc(v)}" data-prev="${prev === null ? "" : prev}" data-key="${m.key}"${dis}></td>
         <td class="num" data-change-for="${m.key}">${prev === null ? "" : esc(M.formatDelta(m, delta))}</td></tr>`;
     });
-    const programRows = M.programsOf(person.id).map(p => {
+    const statusCells = p => {
       const cur = e.programs[p.id];
       const prev = last && last.entry.programs[p.id];
       const opts = C.programStatuses.map(st => `<option${st === cur.status ? " selected" : ""}>${esc(st)}</option>`).join("");
-      return `<tr><td class="strong">${esc(p.name)}</td><td>${prev ? statusTag(prev.status) : "None"}</td>
-        <td><label class="sr-only" for="status-${p.id}">${esc(p.name)} status this week</label><select id="status-${p.id}"${dis}>${opts}</select></td>
-        <td><label class="sr-only" for="note-${p.id}">${esc(p.name)} note</label><input type="text" id="note-${p.id}" value="${esc(cur.note)}" maxlength="200"${dis}></td></tr>`;
+      return `<td class="strong">${esc(p.name)}</td><td>${prev ? statusTag(prev.status) : "None"}</td>
+        <td><label class="sr-only" for="status-${p.id}">${esc(p.name)} status this week</label><select id="status-${p.id}"${dis}>${opts}</select></td>`;
+    };
+    const noteCell = p => `<td><label class="sr-only" for="note-${p.id}">${esc(p.name)} note</label><input type="text" id="note-${p.id}" value="${esc(e.programs[p.id].note)}" maxlength="200"${dis}></td>`;
+    const owned = M.programsOf(person.id);
+    const pursuitRows = owned.filter(p => p.kind === "Pursuit").map(p => `<tr>${statusCells(p)}${noteCell(p)}</tr>`);
+    const projectRows = owned.filter(p => p.kind !== "Pursuit").map(p => {
+      const cur = e.programs[p.id];
+      return `<tr>${statusCells(p)}
+        <td><label class="sr-only" for="milestone-${p.id}">${esc(p.name)} next milestone</label><input type="text" id="milestone-${p.id}" value="${esc(cur.milestone || "")}" maxlength="80" placeholder="Next milestone"${dis}></td>
+        <td><label class="sr-only" for="milestone-date-${p.id}">${esc(p.name)} milestone date</label><input type="date" id="milestone-date-${p.id}" value="${esc(cur.milestoneDate || "")}"${dis}></td>
+        ${noteCell(p)}</tr>`;
     });
+    const sbarForms = [...e.sbars, null].map((item, i) => sbarFieldset(i, item, owned, dis)).join("");
     const area = (id, label, lines) => `<div class="field"><label class="label" for="entry-${id}">${esc(label)}</label><textarea id="entry-${id}" name="${id}" placeholder="One item per line"${dis}>${esc(lines.join("\n"))}</textarea></div>`;
 
     return `${viewHead(TITLES.entry, `Week of ${M.formatDate(ui.week)} · ${C.dueNote}`, true)}
@@ -1110,10 +1418,14 @@ table.data .sub { display: block; color: var(--ink-muted); }
         <p class="entry-state" data-entry-state="${draft.source}">${stateLine}</p>
       </div>
       <p class="notice">${icon("info")}<span>This demo is on a public address. Enter made-up figures only, never real program, customer or company data.</span></p>
+      <p class="notice"><a class="btn btn-quiet" href="#guide">${icon("help")}How to fill this in</a></p>
       <form id="entry-form" novalidate data-person="${person.id}">
         ${block("Figures", "Running figures carry over from last week; weekly figures start at zero", table([{ label: "Figure" }, { label: "Last week", num: true }, { label: "This week", num: true }, { label: "Change", num: true }], metricRows, { caption: "Figures" }))}
-        ${block("Programs", "A program at risk or blocked needs a note", programRows.length ? table([{ label: "Program" }, { label: "Last week" }, { label: "This week" }, { label: "Note" }], programRows, { caption: "Programs" }) : empty("No programs assigned"))}
+        ${pursuitRows.length ? block("Pursuits", "A pursuit at risk or blocked needs a note", table([{ label: "Pursuit" }, { label: "Last week" }, { label: "This week" }, { label: "Note" }], pursuitRows, { caption: "Pursuits" })) : ""}
+        ${projectRows.length ? block("Projects", "Keep the next milestone and its date current; a project at risk or blocked needs a note", table([{ label: "Project" }, { label: "Last week" }, { label: "This week" }, { label: "Next milestone" }, { label: "Date" }, { label: "Note" }], projectRows, { caption: "Projects" })) : ""}
+        ${owned.length ? "" : block("Programs", "", empty("No pursuits or projects assigned yet. Add them on the Team screen"))}
         ${block("For leadership", "One item per line", `<div class="notes-grid">${area("wins", "Wins", e.wins)}${area("issues", "Issues", e.issues)}${area("asks", "Asks of leadership", e.asks)}</div>`)}
+        ${block("Raise a decision (SBAR)", "For anything a leader has to decide, as situation, background, assessment and recommendation; leave it blank when nothing needs deciding", `<div id="sbar-list">${sbarForms}</div>${dis ? "" : `<button class="btn" type="button" data-action="add-sbar">${icon("add")}Add another decision</button>`}`)}
         <div class="form-foot">
           <button class="btn btn-primary" type="submit"${dis}>${icon("submit")}${draft.source === "submitted" ? "Update entry" : "Submit entry"}</button>
           <div class="errors" id="entry-errors" role="alert"></div>
@@ -1122,11 +1434,27 @@ table.data .sub { display: block; color: var(--ink-muted); }
       <div id="entry-actions">${renderEntryActions(person.id)}</div>`;
   }
 
+  function sbarFieldset(i, item, owned, dis) {
+    const v = field => esc(item && item[field] ? item[field] : "");
+    const programs = [`<option value="">None</option>`, ...owned.map(p => `<option value="${p.id}"${item && item.program === p.id ? " selected" : ""}>${esc(p.name)}</option>`)].join("");
+    const part = (field, label, hint, rows) => `<div class="field wide"><label class="label" for="sbar-${i}-${field}">${label}</label><textarea id="sbar-${i}-${field}" data-field="${field}" rows="${rows}" maxlength="800" placeholder="${hint}"${dis}>${v(field)}</textarea></div>`;
+    return `<fieldset class="sbar-form" data-sbar="${i}"${dis}>
+      <legend class="label">Decision ${i + 1}</legend>
+      <div class="field"><label class="label" for="sbar-${i}-title">Title</label><input type="text" id="sbar-${i}-title" data-field="title" maxlength="100" value="${v("title")}" placeholder="The decision in a few words"></div>
+      <div class="field"><label class="label" for="sbar-${i}-program">Program</label><select id="sbar-${i}-program" data-field="program">${programs}</select></div>
+      <div class="field"><label class="label" for="sbar-${i}-neededBy">Decision needed by</label><input type="date" id="sbar-${i}-neededBy" data-field="neededBy" value="${v("neededBy")}"></div>
+      ${part("situation", "Situation", "What is happening now and why it needs attention now, in one or two sentences", 2)}
+      ${part("background", "Background", "Only the facts a leader needs to judge your assessment", 3)}
+      ${part("assessment", "Assessment", "What it means for cost, schedule, performance or risk. Start judgments with I assess", 3)}
+      ${part("recommendation", "Recommendation", "The decision or action you want, who owns it, the date, and what happens without a decision", 3)}
+    </fieldset>`;
+  }
+
   function renderEntryActions(personId) {
     const mine = state.actions.filter(a => a.owner === personId && (M.isOpenAt(a, today) || (a.closed && a.closed >= currentWeek)))
       .sort((a, b) => (a.due < b.due ? -1 : 1));
     const rows = mine.map(a => actionRow(a, { owner: false }));
-    const programOptions = [`<option value="">None</option>`, ...C.programs.map(p => `<option value="${p.id}"${p.owner === personId ? "" : ""}>${esc(p.name)}</option>`)].join("");
+    const programOptions = [`<option value="">None</option>`, ...M.roster().programs.map(p => `<option value="${p.id}">${esc(p.name)}</option>`)].join("");
     const body = `${rows.length ? table([{ label: "ID" }, { label: "Item" }, { label: "Program" }, { label: "Due" }, { label: "Age", num: true }, { label: "Status" }], rows, { caption: "Your action items" }) : empty("No open action items")}
       <form class="add-row" id="entry-add-action" data-owner="${personId}" novalidate>
         <div class="field"><label class="label" for="new-title-entry">New item</label><input type="text" id="new-title-entry" name="title" maxlength="160" placeholder="What needs to happen"></div>
@@ -1154,7 +1482,7 @@ table.data .sub { display: block; color: var(--ink-muted); }
   function renderTrends() {
     const metric = M.metricByKey(ui.metric);
     const who = ui.trendPerson ? personName(ui.trendPerson) : "Whole team";
-    const people = [`<option value="">Whole team</option>`, ...C.people.map(p => `<option value="${p.id}"${p.id === ui.trendPerson ? " selected" : ""}>${esc(p.name)}</option>`)].join("");
+    const people = [`<option value="">Whole team</option>`, ...M.roster().people.map(p => `<option value="${p.id}"${p.id === ui.trendPerson ? " selected" : ""}>${esc(p.name)}</option>`)].join("");
     const sparks = C.metrics.map(m => {
       const series = M.metricSeries(state, m.key, ui.trendPerson || null, weeks);
       const latest = series[series.length - 1].value;
@@ -1172,7 +1500,7 @@ table.data .sub { display: block; color: var(--ink-muted); }
         <div class="chart-foot"><span class="muted">Hover or use the arrow keys to read each week</span><button class="btn" type="button" data-action="toggle-table" aria-expanded="${ui.showTable}">${icon("table")}${ui.showTable ? "Hide table" : "Show as table"}</button></div>
         <div id="trend-table"${ui.showTable ? "" : " hidden"}>${table([{ label: "Week of" }, { label: metric.label, num: true }, { label: "Repeated", num: true }], rows, { caption: `${metric.label} by week` })}</div>`, 'data-chart-block="main"')}
       <div class="chart-grid">
-        ${block("Entries in", `Out of ${C.people.length} each week`, `<div class="chart" id="chart-entries" tabindex="0"></div>`)}
+        ${block("Entries in", "Out of the people expected each week", `<div class="chart" id="chart-entries" tabindex="0"></div>`)}
         ${block("Action items", "Open and past due at the end of each week", `<div class="legend" aria-hidden="true"><span><svg viewBox="0 0 22 8"><line x1="0" y1="4" x2="22" y2="4" stroke="currentColor" stroke-width="2"/></svg>Open</span><span><svg viewBox="0 0 22 8"><line x1="0" y1="4" x2="22" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4"/></svg>Past due</span></div><div class="chart" id="chart-actions" tabindex="0"></div>`)}
         ${block("Programs at risk or blocked", "Count at the end of each week", `<div class="chart" id="chart-risk" tabindex="0"></div>`)}
       </div>`;
@@ -1201,9 +1529,9 @@ table.data .sub { display: block; color: var(--ink-muted); }
     });
     const subs = M.submissionSeries(state, weeks);
     drawBarChart(document.getElementById("chart-entries"), {
-      labels: weeks, values: subs.map(s => s.submitted), max: C.people.length,
-      format: v => `${v} of ${C.people.length}`,
-      ariaLabel: `Entries in each week, out of ${C.people.length}. This week ${subs[subs.length - 1].submitted}.`,
+      labels: weeks, values: subs.map(s => s.submitted), max: Math.max(...subs.map(s => s.total)),
+      format: (v, i) => `${v} of ${subs[i].total}`,
+      ariaLabel: `Entries in each week. This week ${subs[subs.length - 1].submitted} of ${subs[subs.length - 1].total}.`,
     });
     const acts = M.actionSeries(state, weeks, today);
     drawLineChart(document.getElementById("chart-actions"), {
@@ -1324,7 +1652,7 @@ table.data .sub { display: block; color: var(--ink-muted); }
     svg += `<line class="crosshair" x1="0" x2="0" y1="0" y2="0" visibility="hidden"/>`;
     svg += `<rect class="hit" x="${f.pad.left}" y="${f.pad.top}" width="${f.pw}" height="${f.ph}" fill="transparent"/></svg>`;
     host.innerHTML = `${svg}<div class="tip" hidden></div>`;
-    wireHover(host, f.n, i => xAt(i), i => `<span class="label">Week of ${esc(M.formatDate(cfg.labels[i], false))}</span><div class="tip-row"><span>Entries in</span><strong>${esc(cfg.format(cfg.values[i]))}</strong></div>`, true);
+    wireHover(host, f.n, i => xAt(i), i => `<span class="label">Week of ${esc(M.formatDate(cfg.labels[i], false))}</span><div class="tip-row"><span>Entries in</span><strong>${esc(cfg.format(cfg.values[i], i))}</strong></div>`, true);
   }
 
   function wireHover(host, n, xAt, content, bars) {
@@ -1371,13 +1699,13 @@ table.data .sub { display: block; color: var(--ink-muted); }
   // ---------- Action items ----------
   function renderActions() {
     const stats = M.actionStats(state.actions, M.addDays(today, -6), today);
-    const owners = [`<option value="">Everyone</option>`, ...C.people.map(p => `<option value="${p.id}"${p.id === ui.owner ? " selected" : ""}>${esc(p.name)}</option>`)].join("");
-    const programs = [`<option value="">All programs</option>`, ...C.programs.map(p => `<option value="${p.id}"${p.id === ui.program ? " selected" : ""}>${esc(p.name)}</option>`)].join("");
+    const owners = [`<option value="">Everyone</option>`, ...M.roster().people.map(p => `<option value="${p.id}"${p.id === ui.owner ? " selected" : ""}>${esc(p.name)}</option>`)].join("");
+    const programs = [`<option value="">All programs</option>`, ...M.roster().programs.map(p => `<option value="${p.id}"${p.id === ui.program ? " selected" : ""}>${esc(p.name)}</option>`)].join("");
     const seg = [["open", "Open"], ["late", "Past due"], ["done", "Done"], ["all", "All"]]
       .map(([k, label]) => `<button class="btn" type="button" data-action="action-filter" data-filter="${k}" aria-pressed="${ui.filter === k}">${label}</button>`).join("");
     const tile = (key, label, value, note = "") => `<div class="tile" data-tile="${key}"><span class="label">${label}</span><span class="tile-value">${value}</span>${note ? `<span class="tile-note">${note}</span>` : ""}</div>`;
-    const newOwner = C.people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
-    const newProgram = [`<option value="">None</option>`, ...C.programs.map(p => `<option value="${p.id}">${esc(p.name)}</option>`)].join("");
+    const newOwner = M.roster().people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    const newProgram = [`<option value="">None</option>`, ...M.roster().programs.map(p => `<option value="${p.id}">${esc(p.name)}</option>`)].join("");
     return `${viewHead(TITLES.actions, `As of ${M.formatDate(today)}`, false)}
       <section class="tiles" aria-label="Action item counts">
         ${tile("open", "Open", stats.open.length)}
@@ -1421,8 +1749,96 @@ table.data .sub { display: block; color: var(--ink-muted); }
     return count + table([{ label: "ID" }, { label: "Item" }, { label: "Owner" }, { label: "Program" }, { label: "Due" }, { label: "Age", num: true }, { label: "Status" }], list.map(a => actionRow(a)), { caption: "Action items", id: "action-table" });
   }
 
+  // ---------- Team ----------
+  function renderTeam() {
+    const R = M.roster();
+    const s = M.summarize(state, currentWeek, today);
+    const owners = R.people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    const kinds = C.programKinds.map(k => `<option>${esc(k)}</option>`).join("");
+    const rows = R.people.map(p => {
+      const owned = M.programsOf(p.id);
+      const list = owned.length ? owned.map(x => `${esc(x.name)} <span class="muted">(${esc(x.kind)})</span>`).join("<br>") : "None";
+      const done = s.people.submitted.find(x => x.person.id === p.id);
+      return `<tr data-person="${p.id}"><td><span class="strong">${esc(p.name)}</span><span class="sub">${esc(p.role)}</span></td><td>${list}</td><td>${done ? statusTag("Submitted") : statusTag("Missing")}</td><td>${p.joined ? `Added week of ${esc(M.formatDate(p.joined, false))}` : "Demo team"}</td></tr>`;
+    });
+    return `${viewHead(TITLES.team, `${R.people.length} people · ${R.programs.length} pursuits and projects`, false)}
+      <div class="summary-grid">
+        <div>${block("Everyone", "Who enters a week, what they own, and whether this week is in", table([{ label: "Name" }, { label: "Pursuits and projects" }, { label: "This week" }, { label: "On the team" }], rows, { caption: "Team" }))}</div>
+        <div>
+          ${block("Add a person", "They appear under Entering as and in the summary from this week on", `<form class="stack" id="team-add-person" novalidate>
+              <div class="field"><label class="label" for="team-name">Name</label><input type="text" id="team-name" name="name" maxlength="60" autocomplete="off"></div>
+              <div class="field"><label class="label" for="team-role">Role</label><input type="text" id="team-role" name="role" maxlength="60" placeholder="Program manager, capture lead, engineer"></div>
+              <div class="field"><label class="label" for="team-program">First pursuit or project (optional)</label><input type="text" id="team-program" name="program" maxlength="60"></div>
+              <div class="field"><label class="label" for="team-kind">Type</label><select id="team-kind" name="kind">${kinds}</select></div>
+              <button class="btn btn-primary" type="submit">${icon("add")}Add person</button>
+            </form><div class="errors" id="team-person-errors" role="alert"></div>`)}
+          ${block("Add a pursuit or project", "It appears on its owner's entry form", `<form class="stack" id="team-add-program" novalidate>
+              <div class="field"><label class="label" for="program-name">Name</label><input type="text" id="program-name" name="name" maxlength="60" autocomplete="off"></div>
+              <div class="field"><label class="label" for="program-kind">Type</label><select id="program-kind" name="kind">${kinds}</select></div>
+              <div class="field"><label class="label" for="program-owner">Owner</label><select id="program-owner" name="owner">${owners}</select></div>
+              <button class="btn" type="submit">${icon("add")}Add</button>
+            </form><div class="errors" id="team-program-errors" role="alert"></div>`)}
+          <p class="notice">${icon("info")}<span>In a real version, people sign in with their company account. An administrator adds them here and assigns their pursuits and projects, and each person sees only their own entry form.</span></p>
+        </div>
+      </div>`;
+  }
+
+  // ---------- Guide ----------
+  function renderGuide() {
+    const steps = items => `<ol class="steps">${items.map(t => `<li><span>${t}</span></li>`).join("")}</ol>`;
+    const go = (view, iconName, label) => `<div class="panel-actions"><a class="btn" href="#${view}">${icon(iconName)}${label}</a></div>`;
+    return `${viewHead(TITLES.guide, "For everyone who enters a week and everyone who reads the summary", false)}
+      <div class="guide-grid">
+        <div>
+          ${block("Enter your week", "Due Monday at noon, about ten minutes", steps([
+            "Open <strong>Weekly entry</strong> in the menu.",
+            "Choose your name under <strong>Entering as</strong>. In a real version you sign in and this is set for you.",
+            "Check <strong>Figures</strong>. Running figures such as open requisitions start at last week's number, so change only what moved. People who own a pursuit also see pipeline, proposals in work, and this week's submitted and awarded amounts, in millions of dollars.",
+            "Under <strong>Pursuits</strong>, set each pursuit to On track, Watch, At risk or Blocked.",
+            "Under <strong>Projects</strong>, set the status and keep the next milestone and its date current. If the date moves, change it: the summary shows how far it moved.",
+            "At risk and Blocked need a note that says why.",
+            "Under <strong>For leadership</strong>, add wins, issues and asks for help, one per line.",
+            "Select <strong>Submit entry</strong>. Change anything and select <strong>Update entry</strong> until the meeting; the summary shows the latest version.",
+          ]) + go("entry", "edit", "Open weekly entry"))}
+          ${block("Raise a decision with an SBAR", "When a leader has to decide or act, not just know", steps([
+            "In <strong>Raise a decision (SBAR)</strong> on your entry, give it a short title, the program and the date a decision is needed by.",
+            "<strong>Situation</strong>: what is happening now and why it needs attention now, in one or two sentences. Lead with the headline, not the history.",
+            "<strong>Background</strong>: only the facts a leader needs to judge your assessment.",
+            "<strong>Assessment</strong>: what it means for cost, schedule, performance or risk. Commit to a position, and start judgments with I assess.",
+            "<strong>Recommendation</strong>: the decision or action you want, who owns it, the date, and what happens if no one decides by then.",
+            "Select <strong>Add another decision</strong> for a second one. Each lands at the top of the summary and in the copied email.",
+          ]))}
+          ${block("Keep your action items current", "They stay open week to week until someone marks them done", steps([
+            "Your open items are at the bottom of <strong>Weekly entry</strong>. Change a status or a due date and it saves at once.",
+            "To add one, fill in <strong>New item</strong>, pick a program and a due date, and select <strong>Add item</strong>.",
+            "<strong>Action items</strong> in the menu lists everyone's items. Use <strong>Past due</strong> to see what is late, or download the list as CSV.",
+          ]))}
+        </div>
+        <div>
+          ${block("Read the summary", "For leadership", steps([
+            "The bar at the top lists what needs attention: entries missing, decisions requested and action items past due.",
+            "<strong>Decisions requested</strong> shows each SBAR in full, earliest deadline first.",
+            "Each figure shows the change from last week. When someone has not submitted, their running figures repeat last week's number, and the tile says how many.",
+            "<strong>Program status</strong> covers pursuits and projects that changed or are at risk. <strong>Project milestones</strong> lists what is due in the next six weeks and what moved.",
+            "<strong>Copy as email</strong> puts the summary in plain text; <strong>Print</strong> gives a page for the room. Use the arrows beside the week to open an earlier week.",
+          ]))}
+          ${block("Add a person, a pursuit or a project", "On the Team screen", steps([
+            "Open <strong>Team</strong> in the menu.",
+            "Under <strong>Add a person</strong>, enter a name and role, and their first pursuit or project if they have one. They appear under Entering as and in the summary from this week on, and earlier weeks do not count them as missing.",
+            "Under <strong>Add a pursuit or project</strong>, name it, choose the type and the owner. It appears on the owner's entry form.",
+          ]) + go("team", "team", "Open team"))}
+          ${block("Write entries leadership can act on", "", `<ul class="plain-list">
+            <li>Say what happened, what it affects and what you need, in one line.</li>
+            <li>Use numbers and dates, not adjectives.</li>
+            <li>Put each item on its own line so it reaches the summary on its own.</li>
+            <li>Raise a decision early. One raised on Monday gets an answer on Tuesday.</li></ul>`)}
+          ${block("About this demo", "", `<p class="guide-note">Every name, program and figure is made up. What you enter is saved in this browser only, so another person or another browser sees its own copy. <strong>Reset demo data</strong> in the menu puts everything back.</p>`)}
+        </div>
+      </div>`;
+  }
+
   // ---------- Render and events ----------
-  const VIEWS = { summary: renderSummary, entry: renderEntry, trends: renderTrends, actions: renderActions };
+  const VIEWS = { summary: renderSummary, entry: renderEntry, trends: renderTrends, actions: renderActions, team: renderTeam, guide: renderGuide };
   function render(moveFocus) {
     blockCount = 0;
     document.querySelectorAll("[data-nav]").forEach(b => {
@@ -1468,13 +1884,26 @@ table.data .sub { display: block; color: var(--ink-muted); }
 
   function readEntry(form, personId) {
     const metrics = {};
+    const asked = M.figuresFor(personId);
     for (const m of C.metrics) {
+      if (!asked.includes(m)) { metrics[m.key] = null; continue; }
       const raw = form.querySelector(`#metric-${m.key}`).value.trim();
       metrics[m.key] = raw === "" ? NaN : Number(raw);
     }
     const programs = {};
-    for (const p of M.programsOf(personId)) programs[p.id] = { status: form.querySelector(`#status-${p.id}`).value, note: form.querySelector(`#note-${p.id}`).value.trim() };
-    return { metrics, programs, wins: M.linesFrom(form.querySelector("#entry-wins").value), issues: M.linesFrom(form.querySelector("#entry-issues").value), asks: M.linesFrom(form.querySelector("#entry-asks").value) };
+    for (const p of M.programsOf(personId)) {
+      programs[p.id] = { status: form.querySelector(`#status-${p.id}`).value, note: form.querySelector(`#note-${p.id}`).value.trim() };
+      if (p.kind !== "Pursuit") Object.assign(programs[p.id], { milestone: form.querySelector(`#milestone-${p.id}`).value.trim(), milestoneDate: form.querySelector(`#milestone-date-${p.id}`).value });
+    }
+    const sbars = [];
+    for (const fs of form.querySelectorAll("fieldset[data-sbar]")) {
+      const item = {};
+      for (const el of fs.querySelectorAll("[data-field]")) item[el.dataset.field] = el.value.trim();
+      // Titles take no closing period.
+      item.title = item.title.replace(/[.\s]+$/, "");
+      if (["title", "situation", "background", "assessment", "recommendation"].some(k => item[k])) sbars.push(item);
+    }
+    return { metrics, programs, wins: M.linesFrom(form.querySelector("#entry-wins").value), issues: M.linesFrom(form.querySelector("#entry-issues").value), asks: M.linesFrom(form.querySelector("#entry-asks").value), sbars };
   }
 
   function addFromForm(form, errorsId, after) {
@@ -1517,6 +1946,26 @@ table.data .sub { display: block; color: var(--ink-muted); }
       copyText(text).then(() => toast("Summary copied as plain text"), () => toast("Copy did not work in this browser. Select the narrative and copy it."));
     }
     else if (action === "print") window.print();
+    else if (action === "drill") {
+      ui.drill = ui.drill === el.dataset.key ? "" : el.dataset.key;
+      rerenderKeepingFocus(() => render(false));
+      const b = document.querySelector(`[data-action="drill"][data-key="${el.dataset.key}"]`);
+      if (b) b.focus({ preventScroll: true });
+    }
+    else if (action === "drill-close") {
+      const key = ui.drill;
+      ui.drill = "";
+      render(false);
+      const b = document.querySelector(`[data-action="drill"][data-key="${key}"]`);
+      if (b) b.focus({ preventScroll: true });
+    }
+    else if (action === "drill-trend") { ui.metric = el.dataset.key; ui.trendPerson = ""; location.hash = "trends"; }
+    else if (action === "add-sbar") {
+      const list = document.getElementById("sbar-list");
+      const i = list.querySelectorAll("fieldset[data-sbar]").length;
+      list.insertAdjacentHTML("beforeend", sbarFieldset(i, null, M.programsOf(ui.person), ""));
+      document.getElementById(`sbar-${i}-title`).focus();
+    }
     else if (action === "trend-metric") { ui.metric = el.dataset.key; rerenderKeepingFocus(() => render(false)); const b = document.querySelector(`[data-action="trend-metric"][data-key="${ui.metric}"]`); if (b) b.focus(); }
     else if (action === "toggle-table") { ui.showTable = !ui.showTable; rerenderKeepingFocus(() => render(false)); const b = document.querySelector('[data-action="toggle-table"]'); if (b) b.focus(); }
     else if (action === "action-filter") { ui.filter = el.dataset.filter; document.querySelectorAll('[data-action="action-filter"]').forEach(b => b.setAttribute("aria-pressed", String(b.dataset.filter === ui.filter))); document.getElementById("action-results").innerHTML = renderActionResults(); }
@@ -1568,6 +2017,24 @@ table.data .sub { display: block; color: var(--ink-muted); }
       if (head) head.scrollIntoView({ block: "center" });
     } else if (form.id === "entry-add-action") {
       addFromForm(form, "entry-action-errors", () => rerenderKeepingFocus(() => { document.getElementById("entry-actions").innerHTML = renderEntryActions(ui.person); }));
+    } else if (form.id === "team-add-person") {
+      const data = Object.fromEntries(new FormData(form));
+      const errors = M.validatePerson(state, data);
+      showErrors("team-person-errors", errors, form);
+      if (errors.length) return;
+      const result = M.addPerson(state, data, currentWeek);
+      commit(result.state, `${data.name.trim()} added to the team`);
+      render(false);
+      document.getElementById("team-name").focus();
+    } else if (form.id === "team-add-program") {
+      const data = Object.fromEntries(new FormData(form));
+      const errors = M.validateProgram(state, data);
+      showErrors("team-program-errors", errors, form);
+      if (errors.length) return;
+      const result = M.addProgram(state, data);
+      commit(result.state, `${data.name.trim()} added for ${personName(data.owner)}`);
+      render(false);
+      document.getElementById("program-name").focus();
     } else if (form.id === "actions-add") {
       addFromForm(form, "actions-add-errors", () => { render(false); const t = document.getElementById("new-title"); if (t) t.focus(); });
     }
@@ -1577,8 +2044,9 @@ table.data .sub { display: block; color: var(--ink-muted); }
   document.getElementById("reset-demo").addEventListener("click", () => {
     if (!window.confirm("Reset the demo? Every entry and action item in this browser goes back to the original made-up data.")) return;
     state = M.generateDemo(today);
+    M.useRoster(state);
     ui.week = currentWeek;
-    ui.person = (M.summarize(state, currentWeek, today).people.missing[0] || C.people[0]).id;
+    ui.person = (M.summarize(state, currentWeek, today).people.missing[0] || M.roster().people[0]).id;
     storage.set(STORE_KEY, JSON.stringify(state));
     render(true);
     toast("Demo data reset");

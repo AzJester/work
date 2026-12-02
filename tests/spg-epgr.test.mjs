@@ -79,9 +79,59 @@ test("the demo's current week has two entries missing and tells the scripted sto
   assert.equal(change("Granite Relay").worse, true);
   assert.equal(change("Cobalt Gate").status, "On track");
   assert.equal(change("Cobalt Gate").worse, false);
-  assert.equal(s.asks.length, 2);
+  assert.equal(s.asks.length, 1);
   assert.ok(s.actions.pastDue.length > 0);
-  assert.match(s.alert, /^2 entries missing · \d+ action items? past due$/);
+  assert.match(s.alert, /^2 entries missing · 1 decision requested · \d+ action items? past due$/);
+  // The SBAR item, with its decision date four days into the week.
+  assert.equal(s.decisions.length, 1);
+  assert.equal(s.decisions[0].title, "Expedite the Granite Relay vendor delivery");
+  assert.equal(s.decisions[0].person.name, "Casey Morgan");
+  assert.equal(s.decisions[0].neededBy, "2026-12-04");
+  assert.match(s.decisions[0].assessment, /^I assess /);
+  // The Granite Relay integration test moved out four weeks, and the milestones table keeps it although it is beyond six weeks.
+  const granite = s.milestones.find(p => p.program.id === "granite-relay");
+  assert.equal(granite.milestone, "Integration test");
+  assert.equal(granite.milestoneMovedDays, 28);
+  assert.deepEqual(s.moved.map(p => p.program.id), ["granite-relay"]);
+});
+
+test("pursuit figures are asked only of people who own a pursuit, and projects carry milestones", () => {
+  const state = M.generateDemo(TODAY);
+  M.useRoster(state);
+  const keys = id => M.figuresFor(id).map(m => m.key);
+  assert.deepEqual(keys("p1"), ["pipeline", "inWork", "submitted", "awarded", "openReqs", "utilization"], "a capture lead with pursuits");
+  assert.deepEqual(keys("p2"), ["openReqs", "utilization"], "a program manager with projects only");
+  const entry = state.entries[WEEK].p2;
+  assert.equal(entry.metrics.pipeline, null);
+  for (const p of M.programsOf("p2")) {
+    assert.equal(p.kind, "Project");
+    assert.ok(M.isDateKey(entry.programs[p.id].milestoneDate), `${p.name} has a milestone date`);
+    assert.ok(entry.programs[p.id].milestone, `${p.name} has a milestone`);
+  }
+  for (const p of M.programsOf("p1")) assert.equal(entry.programs[p.id], undefined);
+  assert.equal(state.entries[WEEK].p1.programs["harbor-watch"].milestone, undefined, "pursuits carry no milestone");
+  // Pipeline adds up only the pursuit owners.
+  const owners = M.CONFIG.people.filter(p => M.figuresFor(p.id).some(m => m.key === "pipeline")).map(p => p.id);
+  assert.deepEqual(owners, ["p1", "p4", "p7"]);
+});
+
+test("each summary figure breaks down by person and adds up to the tile", () => {
+  const state = M.generateDemo(TODAY);
+  const s = M.summarize(state, WEEK, TODAY);
+  for (const m of s.metrics) {
+    const b = M.metricBreakdown(state, WEEK, m.key);
+    assert.equal(b.total, m.value, `${m.label} total`);
+    const values = b.rows.map(r => r.value).filter(v => v !== null);
+    const combined = m.agg === "avg" ? values.reduce((a, v) => a + v, 0) / values.length : values.reduce((a, v) => a + v, 0);
+    assert.equal(Math.round(combined * 10 ** m.decimals) / 10 ** m.decimals, m.value, `${m.label} rows add up`);
+  }
+  const pipeline = M.metricBreakdown(state, WEEK, "pipeline");
+  assert.deepEqual(pipeline.rows.map(r => r.person.id).sort(), ["p1", "p4", "p7"]);
+  const reqs = M.metricBreakdown(state, WEEK, "openReqs");
+  assert.equal(reqs.rows.length, 8);
+  assert.deepEqual(reqs.rows.filter(r => r.source === "Repeated").map(r => r.person.name).sort(), ["Riley Brooks", "Sam Okafor"]);
+  const flow = M.metricBreakdown(state, WEEK, "submitted");
+  assert.ok(flow.rows.every(r => r.source === "Submitted"), "a weekly figure repeats nothing");
 });
 
 test("running figures repeat a missing entry's last figure, weekly figures do not", () => {
@@ -134,13 +184,17 @@ test("the draft narrative uses only the figures the summary shows", () => {
   assert.ok(n.includes(`${s.actions.open.length} action items are open and ${s.actions.pastDue.length} are past due.`));
   assert.ok(n.includes("Granite Relay moved from Watch to At risk."));
   assert.ok(n.includes("Running totals repeat the last figures"), "the narrative says when figures are repeated");
+  assert.ok(n.includes("1 decision is requested, needed by Dec 4."));
+  assert.ok(n.includes("Granite Relay moved its integration test later, to "));
   // Every number in the narrative is one the page shows: a figure, a count, or a day count.
   const shown = new Set([
     ...s.metrics.flatMap(m => [M.formatValue(m, m.value), m.delta === null ? "" : M.formatDelta(m, Math.abs(m.delta)).slice(1)]),
-    String(s.people.submitted.length), String(s.people.total), String(s.watch.length), String(s.asks.length),
+    String(s.people.submitted.length), String(s.people.total), String(s.watch.length), String(s.asks.length), String(s.decisions.length),
     String(s.actions.open.length), String(s.actions.pastDue.length), String(s.actions.oldestDays),
   ]);
-  for (const token of n.match(/\$?[\d,.]+[M%]?(?: pts)?/g).map(t => t.replace(/[.,]$/, ""))) {
+  // Dates are checked above; every other number must be one the page shows.
+  const withoutDates = n.replace(/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\b/g, "");
+  for (const token of withoutDates.match(/\$?[\d,.]+[M%]?(?: pts)?/g).map(t => t.replace(/[.,]$/, ""))) {
     assert.ok([...shown].some(v => v === token || v.startsWith(token)), `${token} in the narrative is not a figure the page shows`);
   }
   const quiet = M.summarize(smallState(), WEEK, TODAY);
@@ -152,10 +206,12 @@ test("the email copy carries the summary with headings that have no closing peri
   const text = M.emailText(s);
   assert.ok(text.startsWith("SPG-EPGR: week of Nov 30, 2026\n\n"));
   assert.ok(text.includes(s.narrative));
-  for (const heading of ["Asks of leadership", "Program status", "Past due action items", "Missing entries"]) {
+  for (const heading of ["Asks of leadership", "Program status", "Milestones that moved", "Past due action items", "Missing entries"]) {
     assert.ok(text.includes(`\n${heading}\n- `), `${heading} section`);
   }
-  assert.ok(text.includes("- Casey Morgan: Approve expediting fees for the Granite Relay vendor."));
+  assert.ok(text.includes("\nDecisions requested\n\nDecision needed by Dec 4: Expedite the Granite Relay vendor delivery (Casey Morgan, Granite Relay)\nSituation: The Granite Relay vendor"));
+  for (const part of ["Background: ", "Assessment: I assess", "Recommendation: Approve"]) assert.ok(text.includes(`\n${part}`), part);
+  assert.ok(text.indexOf("Decisions requested") < text.indexOf("Asks of leadership"), "decisions come first");
 });
 
 test("an entry opens with last week's running figures, weekly figures at zero and the same statuses", () => {
@@ -163,9 +219,16 @@ test("an entry opens with last week's running figures, weekly figures at zero an
   const draft = M.draftEntry(state, WEEK, "p2");
   assert.equal(draft.source, "prefill");
   assert.equal(draft.fromWeek, "2026-11-23");
-  assert.equal(draft.entry.metrics.pipeline, 50);
-  assert.equal(draft.entry.metrics.submitted, 0);
-  for (const p of M.programsOf("p2")) assert.equal(draft.entry.programs[p.id].status, "Watch");
+  assert.equal(draft.entry.metrics.openReqs, 1, "a running figure carries over");
+  assert.equal(draft.entry.metrics.pipeline, null, "p2 owns no pursuit, so pursuit figures are not asked");
+  assert.equal(draft.entry.metrics.submitted, null);
+  assert.deepEqual(draft.entry.sbars, []);
+  for (const p of M.programsOf("p2")) {
+    assert.equal(draft.entry.programs[p.id].status, "Watch");
+    assert.equal(draft.entry.programs[p.id].milestone, "", "no milestone last week, so none to carry");
+  }
+  const owner = M.draftEntry(state, WEEK, "p4");
+  assert.equal(owner.entry.metrics.submitted, 0, "a pursuit owner's weekly figures start at zero");
   assert.equal(M.draftEntry(state, WEEK, "p1").source, "submitted");
   assert.equal(M.draftEntry(state, WEEK, "p5").source, "blank");
 });
@@ -176,12 +239,19 @@ test("an entry is checked before it is saved", () => {
   assert.deepEqual(M.validateEntry(entry, "p2"), []);
   const bad = JSON.parse(JSON.stringify(entry));
   bad.metrics.pipeline = -1;
+  bad.metrics.openReqs = Number.NaN;
   bad.metrics.utilization = 120;
-  bad.metrics.inWork = Number.NaN;
   const program = M.programsOf("p2")[0];
-  bad.programs[program.id] = { status: "At risk", note: " " };
+  bad.programs[program.id] = { status: "At risk", note: " ", milestone: "", milestoneDate: "2026-12-40" };
+  bad.sbars = [{ title: "Fund the test", situation: "x", background: "", assessment: "y", recommendation: "z", neededBy: "" }];
   const fields = M.validateEntry(bad, "p2").map(e => e.field);
-  assert.deepEqual(fields, ["metric-pipeline", "metric-inWork", "metric-utilization", `note-${program.id}`]);
+  assert.deepEqual(fields, [
+    "metric-openReqs", "metric-utilization", `note-${program.id}`, `milestone-date-${program.id}`, `milestone-${program.id}`,
+    "sbar-0-background", "sbar-0-neededBy",
+  ], "pipeline is not asked of p2, so its bad value is not checked");
+  const good = JSON.parse(JSON.stringify(entry));
+  good.sbars = [{ title: "Fund the test", situation: "a", background: "b", assessment: "I assess c", recommendation: "d", neededBy: "2026-12-04" }];
+  assert.deepEqual(M.validateEntry(good, "p2"), []);
 
   const saved = M.submitEntry(state, WEEK, "p2", entry, "2026-12-01T10:05");
   assert.equal(state.entries[WEEK].p2, undefined, "the old state is left alone");
@@ -205,6 +275,37 @@ test("action items are added and closed with their dates", () => {
   const csv = M.actionsCsv(reopened).split("\r\n");
   assert.equal(csv[0], "ID,Item,Owner,Program,Opened,Due,Status,Closed");
   assert.equal(csv.at(-2), "A-004,Call the vendor,Riley Brooks,Tidewater,2026-12-01,2026-12-12,In progress,");
+});
+
+test("people and programs are added on the Team screen and counted from the week they join", () => {
+  const state = M.generateDemo(TODAY);
+  assert.deepEqual(M.validatePerson(state, { name: " jordan avery ", role: "" }).map(e => e.field), ["name", "role"], "names are unique, ignoring case");
+  assert.deepEqual(M.validatePerson(state, { name: "Pat Lee", role: "Engineer", program: "Tidewater", kind: "Project" }).map(e => e.field), ["program"]);
+  const { state: one, id, programId } = M.addPerson(state, { name: " Pat Lee ", role: "Systems engineer", program: "Delta Bridge", kind: "Project" }, WEEK);
+  assert.equal(id, "p9");
+  assert.equal(programId, "delta-bridge");
+  assert.equal(state.people, undefined, "the old state is left alone");
+  const s = M.summarize(one, WEEK, TODAY);
+  assert.equal(s.people.total, 9);
+  assert.deepEqual(s.people.missing.map(p => p.name), ["Riley Brooks", "Sam Okafor", "Pat Lee"]);
+  const last = M.summarize(one, "2026-11-23", TODAY);
+  assert.equal(last.people.total, 8, "a person added this week is not missing from last week");
+  assert.deepEqual(M.submissionSeries(one, M.historyWeeks(one)).map(w => w.total).slice(-2), [8, 9]);
+  assert.deepEqual(M.figuresFor("p9").map(m => m.key), ["openReqs", "utilization"]);
+  const draft = M.draftEntry(one, WEEK, "p9");
+  assert.equal(draft.source, "blank");
+  assert.deepEqual({ ...draft.entry.programs["delta-bridge"] }, { status: "On track", note: "", milestone: "", milestoneDate: "" });
+
+  assert.deepEqual(M.validateProgram(one, { name: "Delta bridge", kind: "Pursuit", owner: "p9" }).map(e => e.field), ["name"]);
+  assert.deepEqual(M.validateProgram(one, { name: "Echo Ridge", kind: "Other", owner: "nobody" }).map(e => e.field), ["kind", "owner"]);
+  const { state: two } = M.addProgram(one, { name: "Echo Ridge", kind: "Pursuit", owner: "p9" });
+  M.useRoster(two);
+  assert.deepEqual(M.programsOf("p9").map(p => [p.id, p.kind]), [["delta-bridge", "Project"], ["echo-ridge", "Pursuit"]]);
+  assert.ok(M.figuresFor("p9").some(m => m.key === "pipeline"), "owning a pursuit adds the pursuit figures");
+  assert.ok(M.isValidState(two));
+  // A reset goes back to the demo team.
+  M.generateDemo(TODAY);
+  assert.equal(M.roster().people.length, 8);
 });
 
 test("weeks start on Monday and dates never shift with daylight saving", () => {
@@ -234,7 +335,7 @@ test("the page follows the brand rules it can be checked for in source", () => {
   assert.ok(titles.length > 20);
   for (const t of titles) assert.doesNotMatch(t.replace(/"/g, ""), /\.\s*$|\.\s+\S/, `title or subtitle "${t}" has a period`);
   // Subtitles held in variables.
-  for (const sub of [...html.matchAll(/const sub = ([\s\S]*?);\n/g)].flatMap(m => m[1].match(/"[^"]+"/g))) {
+  for (const sub of [...html.matchAll(/const sub = ([\s\S]*?);\n/g)].flatMap(m => m[1].match(/"[^"]+"/g) || [])) {
     assert.doesNotMatch(sub, /\.\s*"$|\.\s+\S/, `subtitle ${sub} has a period`);
   }
 });

@@ -35,7 +35,13 @@ test("the summary shows who is missing, the week's figures and a narrative built
   await expect(page.locator("h1")).toHaveText("Weekly summary");
   await expect(page.locator(".nav-app")).toHaveText("SPG-EPGR");
   await expect(page).toHaveTitle("Weekly summary · SPG-EPGR demo");
-  await expect(page.locator('[data-region="alert"]')).toContainText(/2 entries missing · \d+ action items? past due/);
+  await expect(page.locator('[data-region="alert"]')).toContainText(/2 entries missing · 1 decision requested · \d+ action items? past due/);
+  const decision = page.locator("[data-decision]");
+  await expect(decision).toHaveCount(1);
+  await expect(decision.locator("h3")).toHaveText("Expedite the Granite Relay vendor delivery");
+  await expect(decision).toContainText("Casey Morgan · Granite Relay · Decision needed by Dec 4");
+  for (const part of ["Situation", "Background", "Assessment", "Recommendation"]) await expect(decision.locator("dt", { hasText: part })).toBeVisible();
+  await expect(page.locator('tr[data-milestone="granite-relay"]')).toContainText("Moved 28 days later");
   await expect(page.locator('[data-tile="entries"] .tile-value')).toHaveText("6 of 8");
   await expect(page.locator('tr[data-person="p3"]')).toContainText("Missing");
   await expect(page.locator('tr[data-person="p1"]')).toContainText("Submitted");
@@ -62,10 +68,13 @@ test("a missing person submits their week and the summary updates", async ({ pag
   await open(page, { view: "entry" });
   await expect(page.locator("#entry-person")).toHaveValue("p3");
   await expect(page.locator('[data-entry-state="prefill"]')).toContainText("Pre-filled from the week of Nov 23");
-  await expect(page.locator("#metric-submitted")).toHaveValue("0");
+  // Riley owns projects only: no pursuit figures, and a milestone for each project.
+  await expect(page.locator("#metric-pipeline")).toHaveCount(0);
+  await expect(page.locator("#milestone-tidewater")).not.toHaveValue("");
 
-  await page.locator("#metric-pipeline").fill("50");
-  await expect(page.locator('[data-change-for="pipeline"]')).not.toBeEmpty();
+  await page.locator("#metric-openReqs").fill("7");
+  await expect(page.locator('[data-change-for="openReqs"]')).toContainText(/[+\u2212]\d|No change/);
+  await page.locator("#milestone-date-tidewater").fill("2027-01-15");
   await page.locator("#status-tidewater").selectOption("At risk");
   await page.locator("#note-tidewater").fill("");
   await page.locator("#entry-asks").fill("Approve the Tidewater staffing plan.");
@@ -75,6 +84,15 @@ test("a missing person submits their week and the summary updates", async ({ pag
   await expect(page.locator("#note-tidewater")).toBeFocused();
 
   await page.locator("#note-tidewater").fill("Two engineers moved to another program.");
+  // A decision item with a part left out is held back until it is complete.
+  await page.locator("#sbar-0-title").fill("Backfill two Tidewater engineers.");
+  await page.locator("#sbar-0-situation").fill("Two engineers moved to another program this week.");
+  await page.getByRole("button", { name: "Submit entry" }).click();
+  await expect(page.locator("#entry-errors")).toContainText("Decision item 1 needs a background.");
+  await page.locator("#sbar-0-background").fill("The customer review is in five weeks.");
+  await page.locator("#sbar-0-assessment").fill("I assess the review date at risk without two engineers.");
+  await page.locator("#sbar-0-recommendation").fill("Approve two contract engineers this week.");
+  await page.locator("#sbar-0-neededBy").fill("2026-12-03");
   await page.getByRole("button", { name: "Submit entry" }).click();
   await expect(page.locator('[data-entry-state="submitted"]')).toContainText("Tue Dec 1");
   await expect(page.locator("#toast")).toContainText("Entry submitted for Riley Brooks");
@@ -84,11 +102,107 @@ test("a missing person submits their week and the summary updates", async ({ pag
   await expect(page.locator('tr[data-person="p3"]')).toContainText("Submitted");
   await expect(page.locator('tr[data-program="tidewater"]')).toContainText("At risk");
   await expect(page.getByText("Approve the Tidewater staffing plan.")).toBeVisible();
-  await expect(page.locator('[data-region="alert"]')).toContainText("1 entry missing");
+  await expect(page.locator('[data-region="alert"]')).toContainText("1 entry missing · 2 decisions requested");
+  // Decisions are ordered by date: Riley's, needed by Dec 3, comes first, and its title lost the closing period.
+  await expect(page.locator("[data-decision] h3").first()).toHaveText("Backfill two Tidewater engineers");
 
   // The entry is kept in this browser.
   await page.reload();
   await expect(page.locator('[data-tile="entries"] .tile-value')).toHaveText("7 of 8");
+});
+
+test("each figure on the summary drills down by person and links to its trend", async ({ page }) => {
+  await open(page);
+  const tile = page.locator('[data-tile="pipeline"]');
+  await expect(tile).toHaveAttribute("aria-expanded", "false");
+  await tile.click();
+  await expect(tile).toHaveAttribute("aria-expanded", "true");
+  const drill = page.locator("#drill");
+  await expect(drill.locator("h2")).toHaveText("Qualified pipeline · by person");
+  await expect(drill.locator("tr[data-drill-row]")).toHaveCount(3);
+  const total = await tile.locator(".tile-value").textContent();
+  await expect(drill.locator("tr.total-row")).toContainText(total);
+
+  // A running figure shows whose number was repeated from last week.
+  await page.locator('[data-tile="openReqs"]').click();
+  await expect(drill.locator("h2")).toHaveText("Open requisitions · by person");
+  await expect(drill.locator("tr[data-drill-row]")).toHaveCount(8);
+  await expect(drill.locator('tr[data-drill-row="p3"]')).toContainText("Last week's figure repeated");
+
+  await page.locator('[data-tile="entries"]').click();
+  await expect(drill.locator('tr[data-drill-row="p6"]')).toContainText("Missing");
+
+  // The drill-down follows the week.
+  await page.locator('[data-tile="openReqs"]').click();
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(drill.locator(".block-sub")).toContainText("week of Nov 23");
+
+  await drill.getByRole("button", { name: "Twelve-week trend" }).click();
+  await expect(page.locator("h1")).toHaveText("Trends");
+  await expect(page.locator('[data-action="trend-metric"][data-key="openReqs"]')).toHaveAttribute("aria-pressed", "true");
+
+  await page.locator('[data-nav="summary"]').click();
+  await page.locator("#drill").getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("#drill")).toBeHidden();
+  await expect(page.locator('[data-tile="openReqs"]')).toBeFocused();
+});
+
+test("a new person and a new project are added on the Team screen and appear everywhere", async ({ page }) => {
+  await open(page, { view: "team" });
+  await expect(page.locator(".view-head .label")).toHaveText("8 people · 13 pursuits and projects");
+  await page.getByRole("button", { name: "Add person" }).click();
+  await expect(page.locator("#team-person-errors")).toContainText("Enter the person's name.");
+  await page.locator("#team-name").fill("Jordan Avery");
+  await page.locator("#team-role").fill("Engineer");
+  await page.getByRole("button", { name: "Add person" }).click();
+  await expect(page.locator("#team-person-errors")).toContainText("Jordan Avery is already on the team.");
+
+  await page.locator("#team-name").fill("Pat Lee");
+  await page.locator("#team-role").fill("Systems engineer");
+  await page.locator("#team-program").fill("Delta Bridge");
+  await page.locator("#team-kind").selectOption("Project");
+  await page.getByRole("button", { name: "Add person" }).click();
+  await expect(page.locator("#toast")).toContainText("Pat Lee added to the team");
+  await expect(page.locator('tr[data-person="p9"]')).toContainText("Delta Bridge (Project)");
+  await expect(page.locator('tr[data-person="p9"]')).toContainText("Missing");
+
+  await page.locator("#program-name").fill("Echo Ridge");
+  await page.locator("#program-kind").selectOption("Pursuit");
+  await page.locator("#program-owner").selectOption("p9");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.locator('tr[data-person="p9"]')).toContainText("Echo Ridge (Pursuit)");
+
+  await page.locator('[data-nav="summary"]').click();
+  await expect(page.locator('[data-tile="entries"] .tile-value')).toHaveText("6 of 9");
+  await page.locator('[data-nav="entry"]').click();
+  await page.locator("#entry-person").selectOption("p9");
+  await expect(page.locator('[data-entry-state="blank"]')).toBeVisible();
+  await expect(page.locator("#status-delta-bridge")).toBeVisible();
+  await expect(page.locator("#milestone-delta-bridge")).toBeVisible();
+  await expect(page.locator("#status-echo-ridge")).toBeVisible();
+  await expect(page.locator("#metric-pipeline")).toBeVisible();
+  await page.locator('[data-nav="trends"]').click();
+  await expect(page.locator("#chart-entries .bar")).toHaveCount(12);
+
+  await page.reload();
+  await page.locator('[data-nav="team"]').click();
+  await expect(page.locator('tr[data-person="p9"]')).toBeVisible();
+  page.once("dialog", d => d.accept());
+  await page.getByRole("button", { name: "Reset demo data" }).click();
+  await page.locator('[data-nav="team"]').click();
+  await expect(page.locator('tr[data-person="p9"]')).toHaveCount(0);
+});
+
+test("the How to screen walks through entering a week, an SBAR and adding people", async ({ page }) => {
+  await open(page, { view: "entry" });
+  await page.getByRole("link", { name: "How to fill this in" }).click();
+  await expect(page.locator("h1")).toHaveText("How to use SPG-EPGR");
+  for (const title of ["Enter your week", "Raise a decision with an SBAR", "Keep your action items current", "Read the summary", "Add a person, a pursuit or a project"]) {
+    await expect(page.locator("h2", { hasText: title })).toBeVisible();
+  }
+  await expect(page.locator(".steps li", { hasText: "Recommendation" })).toContainText("what happens if no one decides by then");
+  await page.getByRole("link", { name: "Open team" }).click();
+  await expect(page.locator("h1")).toHaveText("Team");
 });
 
 test("action items are added, closed and filtered, and carry forward", async ({ page }) => {
@@ -171,9 +285,10 @@ test("reset puts the demo back", async ({ page }) => {
 for (const theme of ["light", "dark"]) {
   test(`brand rules hold on every screen in the ${theme} theme`, async ({ page }) => {
     await open(page, { theme });
-    for (const view of ["summary", "entry", "trends", "actions"]) {
+    for (const view of ["summary", "entry", "trends", "actions", "team", "guide"]) {
       await page.locator(`[data-nav="${view}"]`).click();
       await expect(page.locator(`[data-region="view"][data-view="${view}"]`)).toBeVisible();
+      if (view === "summary") await page.locator('[data-tile="openReqs"]').click();
       const report = await page.evaluate(ion => {
         const problems = [];
         const all = [...document.querySelectorAll("body *")].filter(el => el.getClientRects().length);
@@ -218,9 +333,10 @@ for (const theme of ["light", "dark"]) {
 
 test("a phone shows every screen without sideways page scrolling", async ({ page }) => {
   await open(page, { width: 390 });
-  for (const view of ["summary", "entry", "trends", "actions"]) {
+  for (const view of ["summary", "entry", "trends", "actions", "team", "guide"]) {
     await page.locator(`[data-nav="${view}"]`).click();
     await expect(page.locator(`[data-region="view"][data-view="${view}"]`)).toBeVisible();
+    if (view === "summary") await page.locator('[data-tile="pipeline"]').click();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, view).toBeLessThanOrEqual(0);
   }
