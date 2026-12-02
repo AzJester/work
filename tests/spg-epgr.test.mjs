@@ -391,6 +391,26 @@ test("titles and subtitles take no closing period, and the copy has no em dashes
   for (const t of titles) assert.doesNotMatch(t.replace(/"/g, ""), /\.\s*$|\.\s+\S/, `title or subtitle "${t}" has a period`);
 });
 
+test("the walkthrough is silent, shows the app itself and leaves the visitor's data alone", () => {
+  // No sound: no audio or video element, no audio interface, no media file.
+  assert.doesNotMatch(html, /<audio|<video|AudioContext|speechSynthesis|new Audio\(|\.(?:mp3|mp4|webm|wav|ogg)\b/i);
+  // No picture files either. The stage shows this same page in a frame, so a picture cannot go out of date.
+  assert.doesNotMatch(html, /<img\b/);
+  assert.match(html, /frame\.src = `\$\{location\.pathname\}\?tour=1#summary`/);
+  // In that frame the page starts from fresh demo data and saves nothing.
+  assert.match(html, /get\(key\) \{ if \(TOUR && key === STORE_KEY\) return null;/);
+  assert.match(html, /set\(key, value\) \{ if \(TOUR\) return true;/);
+  const steps = html.slice(html.indexOf("const TOUR_STEPS = ["), html.indexOf("// Inside the frame: plays one step"));
+  const found = [...steps.matchAll(/\{ part: (\d), title: "([^"]+)",\s+text: "([^"]+)",\s+run: async t =>/g)];
+  assert.equal(found.length, 20, "twenty steps, each with a title, a caption and a part");
+  assert.deepEqual([...new Set(found.map(m => Number(m[1])))], [0, 1, 2], "the parts come in order");
+  for (const [, , title, text] of found) {
+    assert.doesNotMatch(title, /\.$|\.\s+\S|—|!/, `a step title is a title: ${title}`);
+    assert.match(text, /\.$/, `a caption is a sentence: ${text}`);
+    assert.doesNotMatch(text, /—|!/);
+  }
+});
+
 test("the page is self-contained, in the Classic style alone", () => {
   assert.doesNotMatch(html, /<script[^>]+src=|<link[^>]+stylesheet|@import|fetch\(|XMLHttpRequest/);
   assert.doesNotMatch(html, /url\((?!data:)/);

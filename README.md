@@ -145,6 +145,11 @@ deck, trends and a running list of actions. Unit names are real. Every lead, pur
 - **Units and How to:** add a unit with one of the three templates, change a lead, and step-by-step instructions
   for leads and for leadership. The How to screen covers every screen in the menu and is updated with any change
   to what a screen shows or asks for.
+- **Walkthrough:** at the top of the How to screen, a silent presentation plays twenty steps in about three
+  minutes, from a lead's weekly entry to the meeting. A camera moves over each screen, a ring marks what the step is
+  about and a pointer shows where to select, beside a caption for each step. The pictures are the app itself, shown
+  live in a frame with fresh demo data, so they cannot go out of date and nothing in them changes a visitor's
+  entries. Play, Pause, Previous, Next and the list of steps control it. There is no audio or video element.
 
 What the app does that the deck cannot: a unit that has not reported shows no colors, where a blank slide and
 "nothing to report" look the same; text carried forward word for word is marked "unchanged since" its week; an
