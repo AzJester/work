@@ -114,58 +114,62 @@ and runs no build of its own. Rules, storage, development and tests are in
 
 ## SPG-EPGR (demo)
 
-A demo of the SPG-EPGR weekly report as an app: each person enters their week, leadership gets a summary, figures trend over
-time, and action items carry forward until someone closes them. Every name, program and figure in it is made up.
+A demo of the weekly SPG-EPGR review as an app. It reports on the topics of the weekly slide deck and nothing else:
+one slide per unit, each a table of topic rows with a stoplight, progress and metrics, and actions with an owner and
+a due date, plus a help needed box. Unit leads fill in a form with the same rows, and leadership gets a summary, the
+deck, trends and a running list of actions. Unit names are real. Every lead, pursuit, figure and status is made up.
 
 ### [Open SPG-EPGR](https://azjester.github.io/work/spg-epgr.html)
 
-- **Weekly entry:** each person's form opens with last week's running figures, statuses, milestones and notes
-  already filled in, and the weekly figures at zero. A person can own any number of pursuits (capture and
-  proposals), projects (development and delivery) and activities (other ongoing work). Pursuits take a status and a
-  note; projects and activities also take their next milestone or next step and its date. Anyone can add more from
-  their own entry, and what they have typed stays. Pipeline, proposals, submitted and
-  awarded are asked only of people who own a pursuit. Anything at risk or blocked needs a note before the entry saves.
-  Wins, issues and asks of leadership are one item per line.
-- **Decisions (SBAR):** anyone can raise an item for a leadership decision as situation, background, assessment and
-  recommendation, with the date the decision is needed by. Items lead the summary and the copied email, earliest
-  date first.
-- **Summary:** who has and has not submitted, every figure against last week, decisions requested, asks of
-  leadership, status changes for pursuits and projects, project milestones due in six weeks or moved since last week,
-  past due action items, wins and issues. Each figure opens a by-person breakdown that adds up to the tile, with a
-  link to its twelve-week trend. A draft narrative is written from those figures, and the summary copies as plain
-  text for an email or prints.
-- **Trends:** twelve weeks of each figure for the whole team or one person, with a hover and keyboard readout and a
-  table view, plus entries in, open and past due action items, and programs at risk or blocked.
-- **Action items:** owner, program, due date, age and status, filtered and searched, with a CSV download. An item
-  stays open week to week until it is marked done.
-- **Team:** add a person with every pursuit, project and activity they own, one per line, or add several of one
-  type to anyone. Closed items are listed with how they ended, and any of them can be reopened.
-- **Closing finished work:** a pursuit closes as won, lost, no bid or cancelled, and a project or activity as
-  complete or cancelled, from its row on the weekly entry. It leaves the forms from that week on, keeps its history,
-  and shows under Closed this week on the summary. A person
-  added this week is expected from this week on and never counted missing from earlier weeks.
-- **How to:** step-by-step instructions for entering a week, raising an SBAR, keeping action items current, reading
-  the summary and adding people.
+- **Three templates, twenty units:** the deck's three sets of topic rows. Functions: action status, operating
+  cadence and governance, pipeline data quality and forecast discipline, tools, reporting and processes, top
+  priorities. Mission areas and accounts: action status, growth scorecard, pipeline and pursuits, customer, market
+  and partners, risks and issues, top priorities. Weekly short form: weekly action status, weekly risks and issues,
+  weekly top priorities. A unit can keep rows of its own, the fuller scorecard, or a must wins and lily pads table.
+- **Weekly entry:** a lead picks the unit and gets its slide's rows in order, filled in from last week. Each row
+  takes a stoplight (On Plan, Mitigate, Critical Action Needed), progress and metrics with the template's own
+  prompts as labeled boxes, and actions. Mitigate and Critical Action Needed need a line that says why. The
+  scorecard takes this week's qualified pipeline and YTD bookings; last week and the change fill themselves in.
+- **Help needed and decisions (SBAR):** help needed is one line per ask. A decision is raised as situation,
+  background, assessment and recommendation with the date it is needed by, and leads the summary and the copied
+  email, earliest date first.
+- **Summary:** which units have not reported, a grid of every unit's stoplights by topic with changes since last
+  week marked, decisions, help needed, the scorecard by unit, key dates from the must wins tables and past due
+  actions. Seven tiles each open what is behind their number. A draft narrative is written from those figures.
+- **Deck:** each unit's slide laid out like the slide it replaces, one unit at a time or all of them, and printed
+  one slide to a page. A unit that has not reported shows its last report, labeled with its week, and no stoplights.
+- **Trends:** twelve weeks of the scorecard for a unit or a kind of unit, units reported, topics at Mitigate and at
+  Critical Action Needed, open and past due actions, and one unit's stoplights week by week.
+- **Action items:** every unit's actions with topic, owner, due date, age and status, filtered and searched, with a
+  CSV download. An action stays on its unit's slide until it is marked done.
+- **Units and How to:** add a unit with one of the three templates, change a lead, and step-by-step instructions
+  for leads and for leadership.
 
-How the figures add up: a running figure (pipeline, proposals in work, open requisitions, utilization) repeats a
-missing person's last submission and says so; a weekly figure (submitted, awarded) counts only the entries that came
-in. The narrative uses only figures the page shows.
+What the app does that the deck cannot: a unit that has not reported shows no colors, where a blank slide and
+"nothing to report" look the same; text carried forward word for word is marked "unchanged since" its week; an
+action keeps its status and is flagged once it is past due; and the scorecard computes the change from last week.
+Mission areas and accounts can count the same opportunity, so the scorecard totals them apart and never adds them
+together.
+
+The deck is company proprietary and this page is on a public address. Only the template's headings, the unit and
+section names and the review's name are taken from it. Leads, pursuits, figures, statuses and every line of progress are invented, and nothing
+from a real deck is committed to this repository. A production version needs sign-in and shared storage on a system
+approved for the data, the scorecard read from the CRM, and Claude drafting the narrative from a server-side route;
+none of that is in the demo.
 
 It is one self-contained file with its icons embedded, in a light theme by default with a dark theme a visitor can
 choose. The owner set the Astrion brand aside for this app on 2026-12-02 and chose the Classic style, its only style:
 system font, white cards on a light gray page, a blue accent, and green, amber and red status labels that keep their
-words and icons. The summary's seven figures sit in one row on a wide screen and in full rows of four or two when
-narrower. A browser holding demo data saved by an earlier version starts fresh, because the data's shape changed. Entries are saved in the visitor's own browser and nothing is sent
-anywhere, so every visitor sees their own copy of the demo. **Reset demo data** puts it back. The demo always shows
-the twelve weeks up to the visitor's current week.
+words and icons. Entries are saved in the visitor's own browser and nothing is sent anywhere, so every visitor sees
+their own copy of the demo. **Reset demo data** puts it back. A browser holding demo data saved by an earlier
+version starts fresh. The demo always shows the twelve weeks up to the visitor's current week.
 
-To fit a real weekly report, change `CONFIG` at the top of the model script in `spg-epgr.html`: the figures, the
-status words, and the starting team with its pursuits and projects. The screens read everything from it. A production version would also
-need sign-in, shared storage on a system approved for the data, and Claude drafting the narrative from a
-server-side route; none of that is in the demo.
+To change the template, edit `TEMPLATES` and `CONFIG` at the top of the model script in `spg-epgr.html`: the topic
+rows and their prompts, the scorecard figures, and the units with their section, template and lead. The screens
+read everything from them.
 
-Tests: `tests/spg-epgr.test.mjs` (the model) and `tests/browser/spg-epgr.spec.mjs` (the screens and the
-brand rules in both themes).
+Tests: `tests/spg-epgr.test.mjs` (the model) and `tests/browser/spg-epgr.spec.mjs` (the screens in both themes and at
+phone width).
 
 ## Map Builder
 
@@ -1118,7 +1122,7 @@ page above. Frequencies, sample rates, and the range estimate are illustrative/e
 | `dashboard.html` | A **read-only shared dashboard** — opens a secret share link (no login) to KPIs + weekly reports for leadership. |
 | `roadmap.html` | The **Roadmap Builder** — build project roadmaps from templates, a form, or a plain-language description; edit lanes/milestones/statuses on a timeline; export JSON/PNG/PDF; optional cloud sync + read-only share links. |
 | `budget-planner.html` | The **Roadmap &amp; Budget Planner** · day-level work blocks per engine with labor hours and materials (estimate, dated log entries, worked or spent, forecast), a monthly load row, an unscheduled backlog, and Hours, Materials and Cost by year and by engine at plan or per-engine rates, pro-rated by calendar day or weekday against an as-of date, with calendar or fiscal years. Neutral design, system fonts, no brand. |
-| `spg-epgr.html` | **SPG-EPGR (demo)**: weekly entries per person, a leadership summary with a draft narrative, twelve weeks of trends, and action items that carry forward, on made-up data saved in the visitor's browser. One self-contained file in the Classic display style, light by default. |
+| `spg-epgr.html` | **SPG-EPGR (demo)**: the weekly review deck as an app. Each unit reports its slide's topic rows with a stoplight, progress and metrics, actions, help needed and SBAR decisions; leadership gets the summary, the deck, trends and a running list of actions. Made-up leads and content, saved in the visitor's browser. One self-contained file in the Classic style, light by default. |
 | `hours-planner.html` | Redirects to `budget-planner.html`. The separate hours edition is merged into the planner, which now tracks labor hours and materials together and carries a saved hours plan over on first open. |
 | `index.html` | The standalone LDAWIF site (the whole app). |
 | `radar-signal-chain.html` | **How a Radar Measures Distance** — a guided, 9-stage interactive explainer that follows one pulse through a real (toy-scale) radar DSP chain (chirp → up/down conversion → matched filter → range), with an animated correlation scrubber and a full Explore dashboard mode. |

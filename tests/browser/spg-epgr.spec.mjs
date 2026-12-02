@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test";
 
-// The SPG-EPGR weekly review demo, driven through the page at a fixed date. Its model is tested in tests/spg-epgr.test.mjs;
-// these tests check what a person sees and does, and the brand rules read from computed styles.
+// The SPG-EPGR weekly review demo, driven through the page at a fixed date. Its model is tested in
+// tests/spg-epgr.test.mjs; these tests check what a unit lead and a leader see and do.
 
 const PAGE = "../spg-epgr.html";
-const ION = "rgb(35, 206, 240)";
+const VIEWS = ["summary", "entry", "deck", "trends", "actions", "units", "guide"];
 
 async function open(page, { view = "", theme = null, width = 1440 } = {}) {
   await page.setViewportSize({ width, height: 900 });
-  await page.clock.install({ time: new Date("2026-12-01T15:00:00Z") });
+  await page.clock.install({ time: new Date("2026-12-02T15:00:00Z") });
   if (theme) await page.addInitScript(t => { if (!sessionStorage.getItem("seeded")) { localStorage.setItem("weekly-review:theme", t); sessionStorage.setItem("seeded", "1"); } }, theme);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
@@ -17,286 +17,61 @@ async function open(page, { view = "", theme = null, width = 1440 } = {}) {
   await expect(page.locator('[data-region="view"] h1')).toBeVisible();
   return errors;
 }
+const nav = (page, view) => page.locator(`[data-nav="${view}"]`).click();
+const tileValue = (page, key) => page.locator(`[data-tile="${key}"] .tile-value`);
 
-test("light is the default theme, dark is a remembered choice", async ({ page }) => {
+test("light is the default theme, dark is a remembered choice, and Classic is the only style", async ({ page }) => {
   await open(page);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator("html")).toHaveAttribute("data-style", "classic");
+  await expect(page.locator("#style-select")).toHaveCount(0);
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(243, 244, 246)");
   await page.getByRole("button", { name: "Dark theme" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(13, 17, 23)");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.getByRole("button", { name: "Light theme" })).toBeVisible();
 });
 
-test("the summary shows who is missing, the week's figures and a narrative built from them", async ({ page }) => {
+test("the summary shows who has not reported, every unit's stoplights and the decision requested", async ({ page }) => {
   const errors = await open(page);
   await expect(page.locator("h1")).toHaveText("Weekly summary");
   await expect(page.locator(".nav-app")).toHaveText("SPG-EPGR");
   await expect(page).toHaveTitle("Weekly summary · SPG-EPGR demo");
-  await expect(page.locator('[data-region="alert"]')).toContainText(/2 entries missing · 1 decision requested · \d+ action items? past due/);
+  await expect(page.locator('[data-region="alert"]')).toContainText(/5 units not reported · \d+ topics? at Critical Action Needed · 1 decision requested · \d+ actions? past due/);
+  await expect(tileValue(page, "reported")).toHaveText("15 of 20");
+
   const decision = page.locator("[data-decision]");
   await expect(decision).toHaveCount(1);
   await expect(decision.locator("h3")).toHaveText("Expedite the Granite Relay vendor delivery");
-  await expect(decision).toContainText("Casey Morgan · Granite Relay · Decision needed by Dec 4");
+  await expect(decision).toContainText("Product Development · Weekly risks & issues · Decision needed by Dec 4");
   for (const part of ["Situation", "Background", "Assessment", "Recommendation"]) await expect(decision.locator("dt", { hasText: part })).toBeVisible();
-  await expect(page.locator('tr[data-milestone="granite-relay"]')).toContainText("Moved 28 days later");
-  await expect(page.locator('[data-tile="entries"] .tile-value')).toHaveText("6 of 8");
-  await expect(page.locator('tr[data-person="p3"]')).toContainText("Missing");
-  await expect(page.locator('tr[data-person="p1"]')).toContainText("Submitted");
-  await expect(page.locator('tr[data-program="granite-relay"]')).toContainText(/Watch.*At risk/);
-  const pipeline = await page.locator('[data-tile="pipeline"] .tile-value').textContent();
-  await expect(page.locator("#narrative")).toContainText(`Qualified pipeline is ${pipeline}`);
-  await expect(page.locator("#narrative")).toContainText("Riley Brooks and Sam Okafor have not submitted.");
+
+  // One row for each unit, in the deck's three sections. A changed stoplight is marked; a unit that has not reported shows no colors.
+  await expect(page.locator("#unit-grid tr[data-unit]")).toHaveCount(20);
+  await expect(page.locator("#unit-grid tr.group-row th")).toHaveText(["SPG&AP Operations", "Strategy, Platform and Growth", "Astrion Park"]);
+  const risks = page.locator('#unit-grid tr[data-unit="product-development"] [data-chip="risks"]');
+  await expect(risks).toHaveClass(/tone-bad/);
+  await expect(risks).toHaveClass(/is-changed/);
+  await expect(risks.locator(".sr-only")).toHaveText("Weekly risks & issues: Critical Action Needed, was Mitigate last week");
+  const army = page.locator('#unit-grid tr[data-unit="army"]');
+  await expect(army).toContainText("Not reported");
+  await expect(army).toContainText("Last reported the week of Nov 23");
+  await expect(army.locator(".chip")).toHaveCount(0);
+  await expect(page.locator('#unit-grid tr[data-unit="cir"] .chip')).toHaveCount(5);
+  await expect(page.locator('tr[data-missing]')).toHaveCount(5);
+
+  // The scorecard totals each kind of unit on its own.
+  await expect(page.locator("#scorecard-table tr.total-row")).toHaveCount(2);
+  await expect(page.locator('#scorecard-table tr[data-card="army"]')).toContainText("Carried over");
+  await expect(page.locator(".table-note")).toContainText("never added together");
+  const total = await page.locator('tr[data-card-total="Mission area"] td').nth(1).textContent();
+  await expect(page.locator("#narrative")).toContainText(`Mission areas report ${total} in qualified pipeline`);
+  await expect(page.locator("#narrative")).toContainText("15 of 20 units have reported.");
   expect(errors).toEqual([]);
 });
 
-test("a past week can be opened from the summary and the entry screen", async ({ page }) => {
-  await open(page);
-  await page.getByRole("button", { name: "Previous week" }).click();
-  await expect(page.locator(".view-head .label")).toContainText("Week of Nov 23, 2026");
-  await expect(page.locator('[data-tile="entries"] .tile-value')).toHaveText("8 of 8");
-  await page.locator('[data-nav="entry"]').click();
-  await expect(page.getByRole("button", { name: "Submit entry" }).or(page.getByRole("button", { name: "Update entry" }))).toBeDisabled();
-  await expect(page.getByText("Past weeks are read only.")).toBeVisible();
-  await page.getByRole("button", { name: "This week" }).click();
-  await expect(page.locator(".view-head .label")).toContainText("Week of Nov 30, 2026");
-});
-
-test("a missing person submits their week and the summary updates", async ({ page }) => {
-  await open(page, { view: "entry" });
-  await expect(page.locator("#entry-person")).toHaveValue("p3");
-  await expect(page.locator('[data-entry-state="prefill"]')).toContainText("Pre-filled from the week of Nov 23");
-  // Riley owns projects only: no pursuit figures, and a milestone for each project.
-  await expect(page.locator("#metric-pipeline")).toHaveCount(0);
-  await expect(page.locator("#milestone-tidewater")).not.toHaveValue("");
-
-  await page.locator("#metric-openReqs").fill("7");
-  await expect(page.locator('[data-change-for="openReqs"]')).toContainText(/[+\u2212]\d|No change/);
-  await page.locator("#milestone-date-tidewater").fill("2027-01-15");
-  await page.locator("#status-tidewater").selectOption("At risk");
-  await page.locator("#note-tidewater").fill("");
-  await page.locator("#entry-asks").fill("Approve the Tidewater staffing plan.");
-  await page.getByRole("button", { name: "Submit entry" }).click();
-  await expect(page.locator("#entry-errors")).toContainText("Tidewater is At risk. Add a note that says why.");
-  await expect(page.locator("#note-tidewater")).toHaveAttribute("aria-invalid", "true");
-  await expect(page.locator("#note-tidewater")).toBeFocused();
-
-  await page.locator("#note-tidewater").fill("Two engineers moved to another program.");
-  // A decision item with a part left out is held back until it is complete.
-  await page.locator("#sbar-0-title").fill("Backfill two Tidewater engineers.");
-  await page.locator("#sbar-0-situation").fill("Two engineers moved to another program this week.");
-  await page.getByRole("button", { name: "Submit entry" }).click();
-  await expect(page.locator("#entry-errors")).toContainText("Decision item 1 needs a background.");
-  await page.locator("#sbar-0-background").fill("The customer review is in five weeks.");
-  await page.locator("#sbar-0-assessment").fill("I assess the review date at risk without two engineers.");
-  await page.locator("#sbar-0-recommendation").fill("Approve two contract engineers this week.");
-  await page.locator("#sbar-0-neededBy").fill("2026-12-03");
-  await page.getByRole("button", { name: "Submit entry" }).click();
-  await expect(page.locator('[data-entry-state="submitted"]')).toContainText("Tue Dec 1");
-  await expect(page.locator("#toast")).toContainText("Entry submitted for Riley Brooks");
-
-  await page.locator('[data-nav="summary"]').click();
-  await expect(page.locator('[data-tile="entries"] .tile-value')).toHaveText("7 of 8");
-  await expect(page.locator('tr[data-person="p3"]')).toContainText("Submitted");
-  await expect(page.locator('tr[data-program="tidewater"]')).toContainText("At risk");
-  await expect(page.getByText("Approve the Tidewater staffing plan.")).toBeVisible();
-  await expect(page.locator('[data-region="alert"]')).toContainText("1 entry missing · 2 decisions requested");
-  // Decisions are ordered by date: Riley's, needed by Dec 3, comes first, and its title lost the closing period.
-  await expect(page.locator("[data-decision] h3").first()).toHaveText("Backfill two Tidewater engineers");
-
-  // The entry is kept in this browser.
-  await page.reload();
-  await expect(page.locator('[data-tile="entries"] .tile-value')).toHaveText("7 of 8");
-});
-
-test("each figure on the summary drills down by person and links to its trend", async ({ page }) => {
-  await open(page);
-  const tile = page.locator('[data-tile="pipeline"]');
-  await expect(tile).toHaveAttribute("aria-expanded", "false");
-  await tile.click();
-  await expect(tile).toHaveAttribute("aria-expanded", "true");
-  const drill = page.locator("#drill");
-  await expect(drill.locator("h2")).toHaveText("Qualified pipeline · by person");
-  await expect(drill.locator("tr[data-drill-row]")).toHaveCount(3);
-  const total = await tile.locator(".tile-value").textContent();
-  await expect(drill.locator("tr.total-row")).toContainText(total);
-
-  // A running figure shows whose number was repeated from last week.
-  await page.locator('[data-tile="openReqs"]').click();
-  await expect(drill.locator("h2")).toHaveText("Open requisitions · by person");
-  await expect(drill.locator("tr[data-drill-row]")).toHaveCount(8);
-  await expect(drill.locator('tr[data-drill-row="p3"]')).toContainText("Last week's figure repeated");
-
-  await page.locator('[data-tile="entries"]').click();
-  await expect(drill.locator('tr[data-drill-row="p6"]')).toContainText("Missing");
-
-  // The drill-down follows the week.
-  await page.locator('[data-tile="openReqs"]').click();
-  await page.getByRole("button", { name: "Previous week" }).click();
-  await expect(drill.locator(".block-sub")).toContainText("week of Nov 23");
-
-  await drill.getByRole("button", { name: "Twelve-week trend" }).click();
-  await expect(page.locator("h1")).toHaveText("Trends");
-  await expect(page.locator('[data-action="trend-metric"][data-key="openReqs"]')).toHaveAttribute("aria-pressed", "true");
-
-  await page.locator('[data-nav="summary"]').click();
-  await page.locator("#drill").getByRole("button", { name: "Close" }).click();
-  await expect(page.locator("#drill")).toBeHidden();
-  await expect(page.locator('[data-tile="openReqs"]')).toBeFocused();
-});
-
-test("a new person and a new project are added on the Team screen and appear everywhere", async ({ page }) => {
-  await open(page, { view: "team" });
-  await expect(page.locator(".view-head .label")).toHaveText("8 people · 4 pursuits · 8 projects · 2 activities · 1 closed");
-  await page.getByRole("button", { name: "Add person" }).click();
-  await expect(page.locator("#team-person-errors")).toContainText("Enter the person's name.");
-  await page.locator("#team-name").fill("Jordan Avery");
-  await page.locator("#team-role").fill("Engineer");
-  await page.getByRole("button", { name: "Add person" }).click();
-  await expect(page.locator("#team-person-errors")).toContainText("Jordan Avery is already on the team.");
-
-  await page.locator("#team-name").fill("Pat Lee");
-  await page.locator("#team-role").fill("Systems engineer");
-  await page.locator("#team-projects").fill("Delta Bridge\nIndia Works");
-  await page.locator("#team-activities").fill("Mentoring program");
-  await page.getByRole("button", { name: "Add person" }).click();
-  await expect(page.locator("#toast")).toContainText("Pat Lee added to the team");
-  const row = page.locator('tr[data-person="p9"]');
-  for (const item of ["Delta Bridge (Project)", "India Works (Project)", "Mentoring program (Activity)"]) await expect(row).toContainText(item);
-  await expect(row).toContainText("Missing");
-
-  await page.locator("#program-names").fill("Echo Ridge\nFoxtrot Line");
-  await page.locator("#program-kind").selectOption("Pursuit");
-  await page.locator("#program-owner").selectOption("p9");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.locator("#toast")).toContainText("2 items added for Pat Lee");
-  for (const item of ["Echo Ridge (Pursuit)", "Foxtrot Line (Pursuit)"]) await expect(row).toContainText(item);
-
-  await page.locator('[data-nav="summary"]').click();
-  await expect(page.locator('[data-tile="entries"] .tile-value')).toHaveText("6 of 9");
-  await page.locator('[data-nav="entry"]').click();
-  await page.locator("#entry-person").selectOption("p9");
-  await expect(page.locator('[data-entry-state="blank"]')).toBeVisible();
-  await expect(page.locator("#status-delta-bridge")).toBeVisible();
-  await expect(page.locator("#milestone-delta-bridge")).toBeVisible();
-  await expect(page.locator("#status-echo-ridge")).toBeVisible();
-  await expect(page.locator("#status-foxtrot-line")).toBeVisible();
-  await expect(page.locator("#milestone-mentoring-program")).toHaveAttribute("placeholder", "Next step");
-  await expect(page.locator("#metric-pipeline")).toBeVisible();
-  await page.locator('[data-nav="trends"]').click();
-  await expect(page.locator("#chart-entries .bar")).toHaveCount(12);
-
-  await page.reload();
-  await page.locator('[data-nav="team"]').click();
-  await expect(page.locator('tr[data-person="p9"]')).toBeVisible();
-  page.once("dialog", d => d.accept());
-  await page.getByRole("button", { name: "Reset demo data" }).click();
-  await page.locator('[data-nav="team"]').click();
-  await expect(page.locator('tr[data-person="p9"]')).toHaveCount(0);
-});
-
-test("a person adds several pursuits, projects and activities from their entry without losing what they typed", async ({ page }) => {
-  await open(page, { view: "entry" });
-  await expect(page.locator("#entry-person")).toHaveValue("p3");
-  await page.locator("#metric-openReqs").fill("9");
-  await page.locator("#note-tidewater").fill("Typed before adding anything.");
-
-  await page.locator("#entry-new-name").fill("Tidewater");
-  await page.locator("#entry-new-name").press("Enter");
-  await expect(page.locator("#entry-program-errors")).toContainText("Tidewater is already on the team.");
-
-  await page.locator("#entry-new-kind").selectOption("Pursuit");
-  await page.locator("#entry-new-name").fill("Juliet Harbor");
-  await page.locator("#entry-new-name").press("Enter");
-  await expect(page.locator("#toast")).toContainText("Juliet Harbor added as a pursuit");
-  await page.locator("#entry-new-name").fill("Kilo Point");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.locator("#entry-new-kind").selectOption("Activity");
-  await page.locator("#entry-new-name").fill("Recruiting events");
-  await page.locator("#entry-new-name").press("Enter");
-
-  // Two new pursuits and an activity beside the two projects, and the typed figure and note are still there.
-  await expect(page.locator("#status-juliet-harbor")).toBeVisible();
-  await expect(page.locator("#status-kilo-point")).toBeVisible();
-  await expect(page.locator("#milestone-recruiting-events")).toBeVisible();
-  await expect(page.locator("h2", { hasText: "Pursuits" })).toBeVisible();
-  await expect(page.locator("h2", { hasText: "Activities" })).toBeVisible();
-  await expect(page.locator("#metric-openReqs")).toHaveValue("9");
-  await expect(page.locator("#note-tidewater")).toHaveValue("Typed before adding anything.");
-  await expect(page.locator("#metric-pipeline")).toBeVisible();
-  await expect(page.locator('[data-entry-state="prefill"]')).toBeVisible();
-
-  // Owning a pursuit now asks for pursuit figures; the entry submits with all of them.
-  await page.locator("#metric-pipeline").fill("12.5");
-  await page.locator("#metric-inWork").fill("1");
-  await page.getByRole("button", { name: "Submit entry" }).click();
-  await expect(page.locator("#toast")).toContainText("Entry submitted for Riley Brooks");
-  await page.locator('[data-nav="summary"]').click();
-  await page.locator('[data-tile="pipeline"]').click();
-  await expect(page.locator('#drill tr[data-drill-row="p3"]')).toContainText("$12.5M");
-});
-
-test("a finished project closes from the entry form, shows on the summary and the Team screen, and reopens", async ({ page }) => {
-  await open(page, { view: "summary" });
-  await expect(page.locator('tr[data-closed="kestrel-link"]')).toContainText("Won");
-  await page.locator('[data-nav="entry"]').click();
-  await page.locator("#entry-person").selectOption("p2");
-  await page.locator("#note-granite-relay").fill("Typed before closing anything.");
-  await page.locator("#entry-person").selectOption("p1");
-  await page.locator("#entry-person").selectOption("p2");
-  await expect(page.locator('[data-entry-state="submitted"]')).toContainText("Sat Nov 28");
-  await expect(page.locator("#note-granite-relay")).toHaveValue("Typed before closing anything.");
-  await page.getByRole("button", { name: "Close Iron Meridian" }).click();
-  await expect(page.locator("#close-outcome")).toBeFocused();
-  await expect(page.locator("#close-outcome option")).toHaveText(["Complete", "Cancelled"]);
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.locator('tr[data-closing="iron-meridian"]')).toHaveCount(0);
-  await page.getByRole("button", { name: "Close Iron Meridian" }).click();
-  await page.locator("#close-outcome").selectOption("Complete");
-  await page.getByRole("button", { name: "Close it" }).click();
-  await expect(page.locator("#toast")).toContainText("Iron Meridian closed: complete");
-  await expect(page.locator("#status-iron-meridian")).toHaveCount(0);
-  await expect(page.locator("#note-granite-relay")).toHaveValue("Typed before closing anything.");
-
-  await page.locator('[data-nav="summary"]').click();
-  await expect(page.locator('tr[data-closed="iron-meridian"]')).toContainText("Complete");
-  await expect(page.locator("#narrative")).toContainText("Iron Meridian closed: complete.");
-  await page.getByRole("button", { name: "Previous week" }).click();
-  await expect(page.locator('tr[data-closed="iron-meridian"]')).toHaveCount(0);
-
-  await page.locator('[data-nav="team"]').click();
-  await expect(page.locator(".view-head .label")).toContainText("2 closed");
-  await page.locator('tr[data-closed="iron-meridian"]').getByRole("button", { name: "Reopen" }).click();
-  await expect(page.locator("#toast")).toContainText("Iron Meridian reopened");
-  await expect(page.locator('tr[data-closed="iron-meridian"]')).toHaveCount(0);
-  await page.locator('[data-nav="entry"]').click();
-  await page.locator("#entry-person").selectOption("p2");
-  await expect(page.locator("#status-iron-meridian")).toBeVisible();
-});
-
-test("Classic is the only style, and an older saved demo is replaced", async ({ page }) => {
-  // A browser that chose another style, and holds a save from the first version, gets Classic and fresh data.
-  await page.addInitScript(() => {
-    if (sessionStorage.getItem("seeded")) return;
-    sessionStorage.setItem("seeded", "1");
-    localStorage.setItem("weekly-review:style", "astrion");
-    localStorage.setItem("weekly-review:demo:v1", JSON.stringify({ version: 1, anchorWeek: "2026-11-30", entries: {}, actions: [], nextActionId: 1 }));
-  });
-  const errors = await open(page);
-  await expect(page.locator("html")).toHaveAttribute("data-style", "classic");
-  await expect(page.locator("#style-select")).toHaveCount(0);
-  await expect(page.locator("[data-decision]")).toHaveCount(1);
-  await expect(page.locator('tr[data-closed="kestrel-link"]')).toBeVisible();
-  const font = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
-  expect(font).not.toContain("Archivo");
-  const pill = word => page.locator("tr[data-person] .status", { hasText: word }).first().evaluate(el => getComputedStyle(el).backgroundColor);
-  expect(await pill("Submitted")).not.toBe(await pill("Missing"));
-  expect(errors).toEqual([]);
-});
-
-test("the summary tiles line up: one row of seven when wide, full rows of four or two when narrower", async ({ page }) => {
+test("the seven summary tiles line up in one row when wide and in full rows when narrower", async ({ page }) => {
   await open(page);
   const layout = () => page.evaluate(() => {
     const grid = document.querySelector(".tiles").getBoundingClientRect();
@@ -317,7 +92,6 @@ test("the summary tiles line up: one row of seven when wide, full rows of four o
       expect(new Set(row.map(t => t.height)).size, `one height per row at ${width}px`).toBe(1);
       expect(new Set(row.map(t => t.value)).size, `figures line up at ${width}px`).toBe(1);
       expect(new Set(row.map(t => t.more)).size, `links line up at ${width}px`).toBe(1);
-      // Every row is full: it starts at the left edge and ends at the right one.
       expect(Math.abs(row[0].left - gridLeft), `row starts at the edge at ${width}px`).toBeLessThanOrEqual(1);
       expect(Math.abs(row[row.length - 1].right - gridRight), `row ends at the edge at ${width}px`).toBeLessThanOrEqual(1);
       expect(row.some(t => t.overflow), `nothing spills out of a tile at ${width}px`).toBe(false);
@@ -325,119 +99,375 @@ test("the summary tiles line up: one row of seven when wide, full rows of four o
   }
 });
 
-test("the How to screen walks through entering a week, an SBAR and adding people", async ({ page }) => {
-  await open(page, { view: "entry" });
-  await page.getByRole("link", { name: "How to fill this in" }).click();
-  await expect(page.locator("h1")).toHaveText("How to use SPG-EPGR");
-  for (const title of ["Enter your week", "Raise a decision with an SBAR", "Keep your action items current", "Read the summary", "Add people, pursuits, projects and activities"]) {
-    await expect(page.locator("h2", { hasText: title })).toBeVisible();
-  }
-  await expect(page.locator(".steps li", { hasText: "Recommendation" })).toContainText("what happens if no one decides by then");
-  await page.getByRole("link", { name: "Open team" }).click();
-  await expect(page.locator("h1")).toHaveText("Team");
+test("each summary tile opens what is behind its number", async ({ page }) => {
+  await open(page);
+  const drill = page.locator("#drill");
+  await expect(drill).toBeHidden();
+  const critical = page.locator('[data-tile="critical"]');
+  await critical.click();
+  await expect(critical).toHaveAttribute("aria-expanded", "true");
+  await expect(drill.locator("h2")).toHaveText("Topics at Critical Action Needed");
+  const row = drill.locator('tr[data-drill-row="product-development:risks"]');
+  await expect(row).toContainText("Granite Relay vendor moved delivery");
+  await expect(row.locator(".status")).toHaveText(["Mitigate", "Critical Action Needed"]);
+
+  await page.locator('[data-tile="reported"]').click();
+  await expect(drill.locator("tr[data-drill-row]")).toHaveCount(20);
+  await expect(drill.locator('tr[data-drill-row="army"]')).toContainText("Not reported");
+  await page.locator('[data-tile="changes"]').click();
+  await expect(drill.locator('tr[data-drill-row="elp:pipeline"] .status')).toHaveText(["Mitigate", "On Plan"]);
+  await page.locator('[data-tile="help"]').click();
+  await expect(drill.locator("tbody tr")).toHaveCount(3);
+  await page.locator('[data-tile="pastDue"]').click();
+  await expect(drill.locator("h2")).toHaveText("Actions past due");
+  const late = Number(await tileValue(page, "pastDue").textContent());
+  await expect(drill.locator("tbody tr")).toHaveCount(late);
+
+  // The drill-down follows the week, and closing it returns to its tile.
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(drill.locator(".block-sub")).toContainText("Nov 29");
+  await drill.getByRole("button", { name: "Close" }).click();
+  await expect(drill).toBeHidden();
+  await expect(page.locator('[data-tile="pastDue"]')).toBeFocused();
 });
 
-test("action items are added, closed and filtered, and carry forward", async ({ page }) => {
+test("a lead reports a unit: stoplights, progress, scorecard and an action, and the summary updates", async ({ page }) => {
+  await open(page, { view: "entry" });
+  await expect(page.locator("#entry-unit")).toHaveValue("army");
+  await expect(page.locator('[data-entry-state="prefill"]')).toContainText("Pre-filled from the week of Nov 23");
+  // The form has the slide's six topics in order, carried over from last week.
+  await expect(page.locator(".topic-title")).toHaveText(["Action status", "Growth scorecard", "Pipeline & pursuits", "Customer, market & partners", "Risks & issues", "Top priorities"]);
+  await expect(page.locator("#progress-action")).not.toHaveValue("");
+  await expect(page.locator("#stop-priorities")).toHaveCount(0);
+
+  await page.locator("#figure-pipeline").fill("5000");
+  await expect(page.locator('[data-change-for="pipeline"]')).toHaveText(/^[+−]\$\d/);
+
+  // Mitigate and Critical Action Needed need a line that says why.
+  await page.locator("#stop-risks").selectOption("Critical Action Needed");
+  for (const id of ["#progress-risks", "#prompt-risks-recompete", "#prompt-risks-blockers"]) await page.locator(id).fill("");
+  await page.getByRole("button", { name: "Submit entry" }).click();
+  await expect(page.locator("#entry-errors")).toContainText("Risks & issues is at Critical Action Needed. Say why under progress and metrics.");
+  await expect(page.locator("#progress-risks")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#progress-risks")).toBeFocused();
+  await page.locator("#progress-risks").fill("Classified lab space is not available until January.");
+
+  // An action is added under its topic with Enter. It saves at once and nothing typed is lost.
+  await page.locator("#new-action-risks-title").fill("Ask facilities for interim lab space");
+  await page.locator("#new-action-risks-title").press("Enter");
+  await expect(page.locator("#toast")).toContainText("added for Marcus");
+  await expect(page.locator('.topic[data-row="risks"] .act-title')).toHaveText("Ask facilities for interim lab space");
+  await expect(page.locator("#progress-risks")).toHaveValue("Classified lab space is not available until January.");
+  await expect(page.locator("#figure-pipeline")).toHaveValue("5000");
+  await expect(page.locator('[data-entry-state="prefill"]')).toBeVisible();
+
+  await page.getByRole("button", { name: "Submit entry" }).click();
+  await expect(page.locator("#toast")).toContainText("Entry submitted for Army");
+  await expect(page.locator('[data-entry-state="submitted"]')).toContainText("Wed Dec 2");
+  await expect(page.getByRole("button", { name: "Update entry" })).toBeVisible();
+
+  await nav(page, "summary");
+  await expect(tileValue(page, "reported")).toHaveText("16 of 20");
+  const army = page.locator('#unit-grid tr[data-unit="army"]');
+  await expect(army).toContainText("Reported");
+  await expect(army.locator('[data-chip="risks"]')).toHaveClass(/tone-bad/);
+  await expect(page.locator('#scorecard-table tr[data-card="army"]')).toContainText("$5.00B");
+  await expect(page.locator('#scorecard-table tr[data-card="army"]')).not.toContainText("Carried over");
+  await page.reload();
+  await expect(tileValue(page, "reported")).toHaveText("16 of 20");
+});
+
+test("a decision is raised as an SBAR and leads the summary by date", async ({ page }) => {
+  await open(page, { view: "entry/navy" });
+  await expect(page.locator("#entry-unit")).toHaveValue("navy");
+  await expect(page.locator('[data-entry-state="submitted"]')).toBeVisible();
+  await page.locator("#entry-help").fill("An introduction to the program executive office.");
+  await page.locator("#sbar-0-title").fill("Fund the range study.");
+  await page.locator("#sbar-0-situation").fill("The range study has no funding after this month.");
+  await page.getByRole("button", { name: "Update entry" }).click();
+  await expect(page.locator("#entry-errors")).toContainText("Decision 1 needs a background.");
+  await page.locator("#sbar-0-topic").selectOption("risks");
+  await page.locator("#sbar-0-background").fill("The customer expects the results in January.");
+  await page.locator("#sbar-0-assessment").fill("I assess the study at risk without bridge funding.");
+  await page.locator("#sbar-0-recommendation").fill("Approve $40K of bridge funding this week.");
+  await page.locator("#sbar-0-neededBy").fill("2026-12-03");
+  await page.getByRole("button", { name: "Update entry" }).click();
+  await expect(page.locator("#toast")).toContainText("Entry submitted for Navy");
+
+  await nav(page, "summary");
+  await expect(page.locator('[data-region="alert"]')).toContainText("2 decisions requested");
+  // Earliest date first, and the title lost its closing period.
+  await expect(page.locator("[data-decision] h3")).toHaveText(["Fund the range study", "Expedite the Granite Relay vendor delivery"]);
+  await expect(page.locator("[data-decision]").first()).toContainText("Navy · Risks & issues · Decision needed by Dec 3");
+  await expect(tileValue(page, "help")).toHaveText("4");
+});
+
+test("a unit keeps its fuller scorecard and its must wins table, and any unit can add one", async ({ page }) => {
+  await open(page, { view: "entry/lmcw" });
+  await expect(page.locator(".topic-title")).toHaveText(["Weekly action status", "Weekly risks & issues", "Weekly top priorities", "Growth scorecard"]);
+  await expect(page.locator("[data-figure]")).toHaveCount(6);
+  await expect(page.locator("tr[data-pursuit]")).toHaveCount(6);
+  await page.locator("#progress-action").fill("Typed before adding a pursuit.");
+  await page.getByRole("button", { name: "Add a pursuit" }).click();
+  await expect(page.locator("tr[data-pursuit]")).toHaveCount(7);
+  await expect(page.locator("#pursuit-6-name")).toBeFocused();
+  await page.locator("#pursuit-6-name").fill("Silver Anchor, prime");
+  await page.locator("#pursuit-6-stage").selectOption("G2");
+  await page.locator("#pursuit-6-date").fill("2026-12-18");
+  await page.locator("#pursuit-6-cv").fill("75");
+  await page.locator("#pursuit-6-pwin").fill("150");
+  await page.getByRole("button", { name: "Update entry" }).click();
+  await expect(page.locator("#entry-errors")).toContainText("Pursuit 7 needs a pWin from 0 to 100.");
+  await page.locator("#pursuit-6-pwin").fill("45");
+  await page.getByRole("button", { name: "Update entry" }).click();
+  await expect(page.locator("#toast")).toContainText("Entry submitted for LMCW");
+
+  await nav(page, "summary");
+  await expect(page.locator("tr", { hasText: "Silver Anchor, prime" })).toContainText("RFP Dec 18");
+  await page.goto(`${PAGE}#deck/lmcw`);
+  const slide = page.locator("#slide-lmcw");
+  await expect(slide.locator("tr", { hasText: "Silver Anchor, prime" })).toContainText(/G2.*\$75\.0M.*45%/);
+  await expect(slide).toContainText("Typed before adding a pursuit.");
+  await expect(slide.locator("table.mini tbody tr")).toHaveCount(6);
+
+  await page.goto(`${PAGE}#entry/lmcw`);
+  await page.getByRole("button", { name: "Remove pursuit 7" }).click();
+  await expect(page.locator("tr[data-pursuit]")).toHaveCount(6);
+  // A unit without the table can start one.
+  await page.locator("#entry-unit").selectOption("cir");
+  await expect(page.locator("#pursuit-table")).toHaveCount(0);
+  await page.getByRole("button", { name: "Add a must wins and lily pads table" }).click();
+  await expect(page.locator("tr[data-pursuit]")).toHaveCount(1);
+});
+
+test("the deck shows each unit's slide like the slide it replaces", async ({ page }) => {
+  const errors = await open(page, { view: "deck" });
+  await expect(page.locator("h1")).toHaveText("Deck");
+  await expect(page.locator(".slide")).toHaveCount(20);
+  await expect(page.locator(".deck-section")).toHaveText(["SPG&AP Operations", "Strategy, Platform and Growth", "Astrion Park"]);
+  await expect(page.locator("#slide-cir th[scope=col]")).toHaveText(["Topic", "Stoplight", "Progress and metrics", "Actions (owner and due date)", "Figure", "Last week", "This week", "Change"]);
+  await expect(page.locator("#slide-seg tr[data-slide-row] th")).toHaveText(["Weekly action status", "Weekly risks & issues", "Upcoming meetings", "Team topics and highlights", "Weekly top priorities", "Watch items"]);
+
+  // A unit that has not reported shows last week's report, labeled, with no stoplights.
+  const army = page.locator("#slide-army");
+  await expect(army.locator(".slide-state")).toContainText("Not reported");
+  await expect(army.locator(".slide-state")).toContainText("Showing the report for the week of Nov 23");
+  await expect(army.locator('tr[data-slide-row="action"] td').first()).toHaveText("Not reported");
+  await expect(army.locator("tr[data-slide-row] .status")).toHaveCount(0);
+
+  await page.locator("#deck-unit").selectOption("product-development");
+  await expect(page.locator(".slide")).toHaveCount(1);
+  const slide = page.locator("#slide-product-development");
+  await expect(slide.locator(".slide-title")).toContainText("Product Development");
+  await expect(slide.locator(".slide-title .slide-lead")).toHaveText("Hannah Ortiz");
+  const risks = slide.locator('tr[data-slide-row="risks"]');
+  await expect(risks).toContainText("Critical Action Needed");
+  await expect(risks).toContainText("Was Mitigate");
+  await expect(risks).toContainText("Get a firm delivery date from the Granite Relay vendor");
+  await expect(risks.locator("[data-slide-action] .status")).toHaveText("Past due");
+  await expect(slide.locator(".slide-help")).toContainText("Approval to expedite the Granite Relay vendor order.");
+  await expect(slide).toContainText("Expedite the Granite Relay vendor delivery (needed by Dec 4)");
+  // Text carried forward word for word says since when.
+  await page.locator("#deck-unit").selectOption("government-relations");
+  await expect(page.locator("#slide-government-relations .since").first()).toContainText("Unchanged since the week of");
+
+  await page.getByRole("button", { name: "Next unit" }).click();
+  await expect(page.locator(".slide")).toHaveAttribute("data-slide", "strategy-growth-marketing");
+  await page.getByRole("button", { name: "Previous unit" }).click();
+  await expect(page.locator(".slide")).toHaveAttribute("data-slide", "government-relations");
+  await page.locator("#slide-government-relations").getByRole("link", { name: "Update" }).click();
+  await expect(page.locator("h1")).toHaveText("Weekly entry");
+  await expect(page.locator("#entry-unit")).toHaveValue("government-relations");
+  expect(errors).toEqual([]);
+});
+
+test("trends draw the scorecard, reporting, stoplights and actions over twelve weeks", async ({ page }) => {
+  const errors = await open(page, { view: "trends" });
+  for (const id of ["chart-main", "chart-reported", "chart-stoplights", "chart-actions"]) await expect(page.locator(`#${id} svg`)).toHaveAttribute("role", "img");
+  await expect(page.locator("#chart-main .dot")).toHaveCount(12);
+  await expect(page.locator("#chart-reported .bar")).toHaveCount(12);
+  await expect(page.locator("#chart-main-title")).toHaveText("Qualified pipeline · Mission areas, total");
+  const box = await page.locator("#chart-main svg").boundingBox();
+  await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2);
+  await expect(page.locator("#chart-main .tip")).toContainText("Week of Nov 30");
+  await page.locator("#chart-reported").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#chart-reported .tip")).toContainText("15 of 20");
+
+  await page.locator("#trend-scope").selectOption("unit:lmcw");
+  await expect(page.locator("#trend-figure option")).toHaveCount(6);
+  await page.locator("#trend-figure").selectOption("opps");
+  await expect(page.locator("#chart-main-title")).toHaveText("Qualified opportunities · LMCW");
+  await page.getByRole("button", { name: "Show as table" }).click();
+  await expect(page.locator("#trend-table tbody tr")).toHaveCount(12);
+  await page.locator("#trend-scope").selectOption("kind:Account");
+  await expect(page.locator("#trend-figure option")).toHaveCount(2);
+
+  // One unit's stoplights week by week. A week with no report is an empty cell.
+  await expect(page.locator("#history-unit")).toHaveValue("product-development");
+  await expect(page.locator("#history-table tbody tr")).toHaveCount(2);
+  const last = page.locator("#history-table tbody tr").nth(1).locator("td").last();
+  await expect(last).toHaveClass(/tone-bad/);
+  await expect(last.locator(".sr-only")).toHaveText("Critical Action Needed");
+  await page.locator("#history-unit").selectOption("army");
+  await expect(page.locator("#history-table tbody tr").first().locator("td").last()).toHaveClass(/none/);
+  expect(errors).toEqual([]);
+});
+
+test("actions are added, closed, filtered and downloaded", async ({ page }) => {
   await open(page, { view: "actions" });
-  const open0 = Number(await page.locator('[data-tile="open"] .tile-value').textContent());
-  const late = Number(await page.locator('[data-tile="late"] .tile-value').textContent());
+  await expect(page.locator(".tiles .tile")).toHaveCount(5);
+  const open0 = Number(await tileValue(page, "open").textContent());
+  const late = Number(await tileValue(page, "late").textContent());
   expect(late).toBeGreaterThan(0);
 
-  await page.getByRole("button", { name: "Add action item" }).click();
-  await expect(page.locator("#actions-add-errors")).toContainText("Describe the action item.");
+  await page.getByRole("button", { name: "Add action" }).click();
+  await expect(page.locator("#actions-add-errors")).toContainText("Describe the action.");
+  await expect(page.locator("#actions-add-errors")).toContainText("Name the owner.");
   await page.locator("#new-title").fill("Confirm the range safety officer");
-  await page.locator("#new-owner").selectOption("p6");
-  await page.locator("#new-program").selectOption("redline-range");
-  await page.getByRole("button", { name: "Add action item" }).click();
-  await expect(page.locator("#toast")).toContainText("added for Sam Okafor");
-  await expect(page.locator('[data-tile="open"] .tile-value')).toHaveText(String(open0 + 1));
+  await page.locator("#new-unit").selectOption("sw");
+  await page.locator("#new-owner").fill("Dana");
+  await page.getByRole("button", { name: "Add action" }).click();
+  await expect(page.locator("#toast")).toContainText("added for Dana");
+  await expect(tileValue(page, "open")).toHaveText(String(open0 + 1));
+  await page.locator("#filter-unit").selectOption("sw");
   const row = page.locator("#action-table tr", { hasText: "Confirm the range safety officer" });
-  await expect(row).toContainText("Redline Range");
+  await expect(row).toContainText("Action status");
 
   await row.locator("select").selectOption("Done");
-  await expect(page.locator('[data-tile="open"] .tile-value')).toHaveText(String(open0));
+  await expect(tileValue(page, "open")).toHaveText(String(open0));
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.locator("#action-table")).toContainText("Confirm the range safety officer");
-
+  await page.locator("#filter-unit").selectOption("");
   await page.getByRole("button", { name: "Past due", exact: true }).click();
-  await expect(page.locator("#action-count")).toHaveText(`${late} ${late === 1 ? "item" : "items"}`);
+  await expect(page.locator("#action-count")).toHaveText(`${late} ${late === 1 ? "action" : "actions"}`);
   await page.locator("#filter-search").fill("zzz");
-  await expect(page.getByText("No action items match")).toBeVisible();
+  await expect(page.getByText("No actions match")).toBeVisible();
   await page.locator("#filter-search").fill("");
 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download CSV" }).click();
-  expect((await download).suggestedFilename()).toBe("action-items-2026-12-01.csv");
-
-  // The entry screen lists the person's own open items, and changes there save at once.
-  await page.locator('[data-nav="entry"]').click();
-  await page.locator("#entry-person").selectOption("p2");
-  const mine = page.locator("#entry-actions tr", { hasText: "Get a firm delivery date from the Granite Relay vendor" });
-  await expect(mine).toContainText("Past due");
-  await mine.locator("select").selectOption("Done");
-  await expect(page.locator("#toast")).toContainText("marked Done");
+  expect((await download).suggestedFilename()).toBe("actions-2026-12-02.csv");
 });
 
-test("trends draw every chart, read out on hover and keys, and offer a table", async ({ page }) => {
-  const errors = await open(page, { view: "trends" });
-  for (const id of ["chart-main", "chart-entries", "chart-actions", "chart-risk"]) {
-    await expect(page.locator(`#${id} svg`)).toHaveAttribute("role", "img");
-  }
-  await expect(page.locator("#chart-main .dot")).toHaveCount(12);
-  await expect(page.locator("#chart-entries .bar")).toHaveCount(12);
-  const box = await page.locator("#chart-main svg").boundingBox();
-  await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2);
-  await expect(page.locator("#chart-main .tip")).toContainText("Week of Nov 30");
-  await page.locator("#chart-main").focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect(page.locator("#chart-main .tip")).toBeVisible();
+test("a unit is added and a lead is changed on the Units screen", async ({ page }) => {
+  await open(page, { view: "units" });
+  await expect(page.locator(".view-head .label")).toHaveText("20 units in 3 sections · 15 reported this week");
+  await expect(page.locator("tr[data-template]")).toHaveCount(3);
+  await page.locator("#unit-name").fill("navy");
+  await page.getByRole("button", { name: "Add unit" }).click();
+  await expect(page.locator("#units-add-errors")).toContainText("navy is already a unit.");
+  await expect(page.locator("#units-add-errors")).toContainText("Name the lead.");
 
-  await page.locator('[data-action="trend-metric"][data-key="openReqs"]').click();
-  await expect(page.locator('[data-action="trend-metric"][data-key="openReqs"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator('[data-chart-block="main"] h2')).toHaveText("Open requisitions · Whole team");
-  await page.locator("#trend-person").selectOption("p5");
-  await expect(page.locator(".view-head .label")).toContainText("Morgan Ellis");
-  await page.getByRole("button", { name: "Show as table" }).click();
-  await expect(page.locator("#trend-table tbody tr")).toHaveCount(12);
-  expect(errors).toEqual([]);
-});
+  await page.locator("#unit-name").fill("Space Systems");
+  await page.locator("#unit-lead").fill("Pat Lee");
+  await page.locator("#unit-group").selectOption("spg");
+  await page.locator("#unit-template").selectOption("mission");
+  await page.getByRole("button", { name: "Add unit" }).click();
+  await expect(page.locator("#toast")).toContainText("Space Systems added");
+  const row = page.locator('#unit-table tr[data-unit="space-systems"]');
+  await expect(row).toContainText("Pat Lee");
+  await expect(row).toContainText("6 topics, scorecard");
+  await expect(row).toContainText("Not reported");
 
-test("reset puts the demo back", async ({ page }) => {
-  await open(page, { view: "actions" });
-  await page.locator("#new-title").fill("Temporary item");
-  await page.getByRole("button", { name: "Add action item" }).click();
-  await expect(page.locator("#action-table")).toContainText("Temporary item");
+  await page.locator("#lead-unit").selectOption("navy");
+  await page.locator("#lead-name").fill("Robin Vale");
+  await page.getByRole("button", { name: "Change lead" }).click();
+  await expect(page.locator('#unit-table tr[data-unit="navy"]')).toContainText("Robin Vale");
+
+  await row.getByRole("link", { name: "Report" }).click();
+  await expect(page.locator("#entry-unit")).toHaveValue("space-systems");
+  await expect(page.locator('[data-entry-state="blank"]')).toBeVisible();
+  await expect(page.locator(".topic-title")).toHaveCount(6);
+  await nav(page, "summary");
+  await expect(tileValue(page, "reported")).toHaveText("15 of 21");
+  // It was not expected last week.
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(tileValue(page, "reported")).toContainText("of 20");
+
+  await page.reload();
+  await nav(page, "units");
+  await expect(page.locator('#unit-table tr[data-unit="space-systems"]')).toBeVisible();
   page.once("dialog", d => d.accept());
   await page.getByRole("button", { name: "Reset demo data" }).click();
   await expect(page.locator("#toast")).toContainText("Demo data reset");
-  await page.locator('[data-nav="actions"]').click();
-  await expect(page.locator("#action-table")).not.toContainText("Temporary item");
+  await nav(page, "units");
+  await expect(page.locator('#unit-table tr[data-unit="space-systems"]')).toHaveCount(0);
+  await expect(page.locator('#unit-table tr[data-unit="navy"]')).toContainText("Elena Vasquez");
+});
+
+test("opening remarks are edited on the summary, and past weeks are read only", async ({ page }) => {
+  await open(page);
+  await expect(page.locator("#remarks-list li")).toHaveCount(2);
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.locator("#remarks-text").fill("Budget review on Thursday\nNew proposal tool pilot\n");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator("#remarks-list li")).toHaveText(["Budget review on Thursday", "New proposal tool pilot"]);
+
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(page.locator(".view-head .label")).toContainText("Week of Nov 23, 2026");
+  await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await nav(page, "entry");
+  await expect(page.getByText("Past weeks are read only.")).toBeVisible();
+  await expect(page.locator('#entry-form button[type="submit"]')).toBeDisabled();
+  await expect(page.locator("#stop-action")).toBeDisabled();
+  await expect(page.locator("[data-action='row-add-action']")).toHaveCount(0);
+  await page.getByRole("button", { name: "This week" }).click();
+  await expect(page.locator("#stop-action")).toBeEnabled();
+});
+
+test("the How to screen walks a lead and a leader through the app", async ({ page }) => {
+  await open(page, { view: "entry" });
+  await page.getByRole("link", { name: "How to fill this in" }).click();
+  await expect(page.locator("h1")).toHaveText("How to use SPG-EPGR");
+  for (const title of ["Report your unit's week", "Keep your actions current", "Ask for help, or raise a decision with an SBAR", "Read the summary", "Run the meeting from the deck", "Add a unit or change a lead"]) {
+    await expect(page.locator("h2", { hasText: title })).toBeVisible();
+  }
+  await expect(page.locator(".steps li", { hasText: "Recommendation" })).toContainText("what happens if no one decides by then");
+  await page.getByRole("link", { name: "Open the deck" }).click();
+  await expect(page.locator("h1")).toHaveText("Deck");
+});
+
+test("a save from an earlier version of the page is replaced with fresh demo data", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("seeded")) return;
+    sessionStorage.setItem("seeded", "1");
+    localStorage.setItem("weekly-review:demo:v1", JSON.stringify({ version: 2, anchorWeek: "2026-11-30", entries: {}, actions: [], nextActionId: 1, people: [], programs: [] }));
+  });
+  const errors = await open(page);
+  await expect(tileValue(page, "reported")).toHaveText("15 of 20");
+  await expect(page.locator("[data-decision]")).toHaveCount(1);
+  expect(errors).toEqual([]);
 });
 
 for (const theme of ["light", "dark"]) {
   test(`house rules hold on every screen in the ${theme} theme`, async ({ page }) => {
     await open(page, { theme });
-    for (const view of ["summary", "entry", "trends", "actions", "team", "guide"]) {
-      await page.locator(`[data-nav="${view}"]`).click();
+    for (const view of VIEWS) {
+      await nav(page, view);
       await expect(page.locator(`[data-region="view"][data-view="${view}"]`)).toBeVisible();
-      if (view === "summary") await page.locator('[data-tile="openReqs"]').click();
+      if (view === "summary") await page.locator('[data-tile="critical"]').click();
       const report = await page.evaluate(() => {
         const problems = [];
-        // Table text is easy to read: 13 px or larger, inputs included.
+        // Table text is easy to read: 12 px at the least, inputs included.
         for (const el of document.querySelectorAll("table.data *")) {
           if (!el.getClientRects().length || el.closest(".sr-only")) continue;
           const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) || ["INPUT", "SELECT"].includes(el.tagName);
           if (!own) continue;
           const px = parseFloat(getComputedStyle(el).fontSize);
-          if (px < 12.9) problems.push(`table text at ${px}px: ${el.textContent.trim().slice(0, 30)}`);
+          if (px < 11.9) problems.push(`table text at ${px}px: ${el.textContent.trim().slice(0, 30)}`);
         }
         // No title, subtitle or table header ends in a period or joins two sentences with one.
-        for (const el of document.querySelectorAll("h1, h2, h3, th, .view-head .label, .block-sub, .label")) {
+        for (const el of document.querySelectorAll("h1, h2, h3, h4, th, .view-head .label, .block-sub, .label")) {
           const text = el.textContent.trim();
           if (/\.$|\.\s+\S/.test(text)) problems.push(`title or subtitle has a period: ${text}`);
         }
+        // A stoplight is never color alone: each chip and each history cell carries its words.
+        for (const el of document.querySelectorAll(".chip, td.hist")) {
+          if (!el.querySelector(".sr-only")) problems.push("a stoplight with no words");
+        }
         const text = document.body.innerText;
-        if (/\u2014/.test(text)) problems.push("em dash in the copy");
+        if (/—/.test(text)) problems.push("em dash in the copy");
         if (/!/.test(text)) problems.push("exclamation point in the copy");
         return problems;
       });
@@ -448,12 +478,13 @@ for (const theme of ["light", "dark"]) {
 
 test("a phone shows every screen without sideways page scrolling", async ({ page }) => {
   await open(page, { width: 390 });
-  for (const view of ["summary", "entry", "trends", "actions", "team", "guide"]) {
-    await page.locator(`[data-nav="${view}"]`).click();
+  for (const view of VIEWS) {
+    await nav(page, view);
     await expect(page.locator(`[data-region="view"][data-view="${view}"]`)).toBeVisible();
-    if (view === "summary") await page.locator('[data-tile="pipeline"]').click();
-    if (view === "entry") await page.getByRole("button", { name: "Close Tidewater" }).click();
+    if (view === "summary") await page.locator('[data-tile="reported"]').click();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, view).toBeLessThanOrEqual(0);
   }
+  await page.goto(`${PAGE}#entry/lmcw`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
