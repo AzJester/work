@@ -206,10 +206,10 @@ test("a unit keeps its fuller scorecard and its must wins table, and any unit ca
   await open(page, { view: "entry/lmcw" });
   await expect(page.locator(".topic-title")).toHaveText(["Weekly action status", "Weekly risks & issues", "Weekly top priorities", "Growth scorecard"]);
   await expect(page.locator("[data-figure]")).toHaveCount(6);
-  await expect(page.locator("tr[data-pursuit]")).toHaveCount(6);
+  await expect(page.locator("[data-pursuit]")).toHaveCount(6);
   await page.locator("#progress-action").fill("Typed before adding a pursuit.");
   await page.getByRole("button", { name: "Add a pursuit" }).click();
-  await expect(page.locator("tr[data-pursuit]")).toHaveCount(7);
+  await expect(page.locator("[data-pursuit]")).toHaveCount(7);
   await expect(page.locator("#pursuit-6-name")).toBeFocused();
   await page.locator("#pursuit-6-name").fill("Silver Anchor, prime");
   await page.locator("#pursuit-6-stage").selectOption("G2");
@@ -232,12 +232,12 @@ test("a unit keeps its fuller scorecard and its must wins table, and any unit ca
 
   await page.goto(`${PAGE}#entry/lmcw`);
   await page.getByRole("button", { name: "Remove pursuit 7" }).click();
-  await expect(page.locator("tr[data-pursuit]")).toHaveCount(6);
+  await expect(page.locator("[data-pursuit]")).toHaveCount(6);
   // A unit without the table can start one.
   await page.locator("#entry-unit").selectOption("cir");
-  await expect(page.locator("#pursuit-table")).toHaveCount(0);
+  await expect(page.locator("#pursuit-list")).toHaveCount(0);
   await page.getByRole("button", { name: "Add a must wins and lily pads table" }).click();
-  await expect(page.locator("tr[data-pursuit]")).toHaveCount(1);
+  await expect(page.locator("[data-pursuit]")).toHaveCount(1);
 });
 
 test("the deck shows each unit's slide like the slide it replaces", async ({ page }) => {
@@ -245,7 +245,9 @@ test("the deck shows each unit's slide like the slide it replaces", async ({ pag
   await expect(page.locator("h1")).toHaveText("Deck");
   await expect(page.locator(".slide")).toHaveCount(20);
   await expect(page.locator(".deck-section")).toHaveText(["SPG&AP Operations", "Strategy, Platform and Growth", "Astrion Park"]);
-  await expect(page.locator("#slide-cir th[scope=col]")).toHaveText(["Topic", "Stoplight", "Progress and metrics", "Actions (owner and due date)", "Figure", "Last week", "This week", "Change"]);
+  await expect(page.locator("#slide-cir th[scope=col]")).toHaveText(["Topic", "Stoplight", "Progress and metrics", "Actions (owner and due date)"]);
+  // The scorecard row gives each figure with its change from last week.
+  await expect(page.locator("#slide-cir [data-slide-figures] li")).toHaveText([/^Qualified pipeline: \$[\d.]+B \(.+ vs last week\)$/, /^YTD bookings: \$158\.3M \(\+\$12\.4M vs last week\)$/]);
   await expect(page.locator("#slide-seg tr[data-slide-row] th")).toHaveText(["Weekly action status", "Weekly risks & issues", "Upcoming meetings", "Team topics and highlights", "Weekly top priorities", "Watch items"]);
 
   // A unit that has not reported shows last week's report, labeled, with no stoplights.
@@ -308,7 +310,8 @@ test("trends draw the scorecard, reporting, stoplights and actions over twelve w
   await expect(page.locator("#history-table tbody tr")).toHaveCount(2);
   const last = page.locator("#history-table tbody tr").nth(1).locator("td").last();
   await expect(last).toHaveClass(/tone-bad/);
-  await expect(last.locator(".sr-only")).toHaveText("Critical Action Needed");
+  await expect(last.locator(".sr-only")).toHaveText("Nov 30: Critical Action Needed");
+  await expect(page.locator(".hist-range")).toHaveText("Weeks run left to right, from Sep 14 to Nov 30");
   await page.locator("#history-unit").selectOption("army");
   await expect(page.locator("#history-table tbody tr").first().locator("td").last()).toHaveClass(/none/);
   expect(errors).toEqual([]);
@@ -437,6 +440,68 @@ test("a save from an earlier version of the page is replaced with fresh demo dat
   const errors = await open(page);
   await expect(tileValue(page, "reported")).toHaveText("15 of 20");
   await expect(page.locator("[data-decision]")).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test("no table needs sideways scrolling: tables fit on a desktop and become stacked rows on a narrow screen", async ({ page }) => {
+  const errors = await open(page);
+  const showTrendTable = async () => {
+    const toggle = page.locator('[data-action="toggle-table"]');
+    if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+  };
+  const states = [
+    ["summary", () => page.locator('[data-tile="critical"]').click()], ["summary", () => page.locator('[data-tile="pastDue"]').click()],
+    ["entry/army", null], ["entry/lmcw", null], ["deck", null], ["trends", showTrendTable], ["actions", null], ["units", null],
+  ];
+  const measure = () => page.evaluate(() => {
+    const wraps = [...document.querySelectorAll(".table-wrap")].filter(el => el.getClientRects().length);
+    const name = el => (el.querySelector("caption") || {}).textContent || "table";
+    return {
+      tables: wraps.length,
+      overflowing: wraps.filter(el => el.scrollWidth - el.clientWidth > 1).map(name),
+      stacked: wraps.filter(el => el.querySelector("table.is-stacked")).map(name),
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      cards: [...document.querySelectorAll(".pursuit, .topic, .slide, .card")].filter(el => el.scrollWidth > el.clientWidth + 1).length,
+      // A next action is read in full: its field wraps and grows instead of scrolling.
+      clipped: [...document.querySelectorAll(".pursuit textarea")].filter(el => el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 1).map(el => el.id),
+    };
+  });
+  for (const width of [1920, 1440, 1280, 1024, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${PAGE}#guide`);
+    for (const [view, act] of states) {
+      await page.goto(`${PAGE}#${view}`);
+      await expect(page.locator(`[data-region="view"][data-view="${view.split("/")[0]}"]`)).toBeVisible();
+      if (act) await act();
+      const m = await measure();
+      if (!view.startsWith("entry")) expect(m.tables, `tables to measure on ${view} at ${width}px`).toBeGreaterThan(0);
+      expect(m.overflowing, `tables wider than their card on ${view} at ${width}px`).toEqual([]);
+      expect(m.page, `sideways page scroll on ${view} at ${width}px`).toBeLessThanOrEqual(0);
+      expect(m.cards, `cards with content wider than they are on ${view} at ${width}px`).toBe(0);
+      expect(m.clipped, `next actions cut off on ${view} at ${width}px`).toEqual([]);
+      if (view === "entry/lmcw") await expect(page.locator(".pursuit textarea")).toHaveCount(6);
+      // On a desktop every table stays a table.
+      if (width >= 1280) expect(m.stacked, `stacked tables on ${view} at ${width}px`).toEqual([]);
+    }
+  }
+
+  // On a phone the unit grid is stacked: each value sits beside the heading of its column, and it is still a table to a screen reader.
+  await page.goto(`${PAGE}#summary`);
+  const grid = page.locator("#unit-grid");
+  await expect(grid).toHaveClass(/is-stacked/);
+  await expect(grid).toHaveAttribute("role", "table");
+  const cell = grid.locator('tr[data-unit="cir"] td').first();
+  const label = await cell.getAttribute("data-label");
+  expect(await grid.locator("thead th").allTextContents()).toContain(label);
+  await expect(cell).toHaveAttribute("role", "cell");
+  expect(await cell.evaluate(el => getComputedStyle(el, "::before").content)).toBe(JSON.stringify(label));
+  // Widening the window turns it back into a table, and narrowing it stacks it again.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.runFor(300);
+  await expect(grid).not.toHaveClass(/is-stacked/);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.clock.runFor(300);
+  await expect(grid).toHaveClass(/is-stacked/);
   expect(errors).toEqual([]);
 });
 
