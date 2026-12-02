@@ -135,3 +135,13 @@ Interpretation, not stated by the owner:
 - The parser prompt was tried against Claude on the specification's sample excerpt, and the reply is recorded in `proposal-war-room/fixtures/`. Tests use that recording. Change the prompt in `supabase/functions/proposal-assist/contract.mjs` only with a new trial and a new recording.
 - `tests/proposal-war-room-brand.test.mjs` holds the brand rules in the sources, and `tests/browser/proposal-war-room.spec.mjs` reads them from computed styles on every screen in both themes.
 - The site is on a public address. The app says so where text is entered: released solicitation text and planning data only.
+
+## SPG-EPGR uses the Classic style, not the Astrion brand
+
+Standing instruction from the repository owner, given 2026-12-02 while reviewing `spg-epgr.html`: use the Classic colors and do not worry about the Astrion brand for this app.
+
+Interpretation, not stated by the owner:
+
+- Classic is the default display style: system font, white cards on a light gray page, a blue accent, rounded fields, and green, amber and red status labels that keep their words and icons. The two Astrion styles stay on the Display switch, and the browser spec checks the Astrion brand rules only when one of them is chosen.
+- The repository-wide rule that titles and subtitles take no closing period still applies here.
+- Every name, program and figure in the demo is made up, and the page says so. It is on a public address.

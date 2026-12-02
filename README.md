@@ -139,7 +139,10 @@ time, and action items carry forward until someone closes them. Every name, prog
 - **Action items:** owner, program, due date, age and status, filtered and searched, with a CSV download. An item
   stays open week to week until it is marked done.
 - **Team:** add a person with every pursuit, project and activity they own, one per line, or add several of one
-  type to anyone. A person
+  type to anyone. Closed items are listed with how they ended, and any of them can be reopened.
+- **Closing finished work:** a pursuit closes as won, lost, no bid or cancelled, and a project or activity as
+  complete or cancelled, from its row on the weekly entry. It leaves the forms from that week on, keeps its history,
+  and shows under Closed this week on the summary. A person
   added this week is expected from this week on and never counted missing from earlier weeks.
 - **How to:** step-by-step instructions for entering a week, raising an SBAR, keeping action items current, reading
   the summary and adding people.
@@ -148,8 +151,11 @@ How the figures add up: a running figure (pipeline, proposals in work, open requ
 missing person's last submission and says so; a weekly figure (submitted, awarded) counts only the entries that came
 in. The narrative uses only figures the page shows.
 
-It is one self-contained file with its fonts and icons embedded, on the Astrion 2026 brand, in a light theme by
-default with a dark theme a visitor can choose. Entries are saved in the visitor's own browser and nothing is sent
+It is one self-contained file with its fonts and icons embedded, in a light theme by default with a dark theme a
+visitor can choose. The owner set the Astrion brand aside for this app on 2026-12-02 and chose the Classic display
+style: system font, white cards on a light gray page, a blue accent, and green, amber and red status labels that keep
+their words and icons. Two Astrion styles stay on the Display switch: the strict brand, and the brand with
+easier-to-read labels and larger fields. Entries are saved in the visitor's own browser and nothing is sent
 anywhere, so every visitor sees their own copy of the demo. **Reset demo data** puts it back. The demo always shows
 the twelve weeks up to the visitor's current week.
 
@@ -1112,7 +1118,7 @@ page above. Frequencies, sample rates, and the range estimate are illustrative/e
 | `dashboard.html` | A **read-only shared dashboard** — opens a secret share link (no login) to KPIs + weekly reports for leadership. |
 | `roadmap.html` | The **Roadmap Builder** — build project roadmaps from templates, a form, or a plain-language description; edit lanes/milestones/statuses on a timeline; export JSON/PNG/PDF; optional cloud sync + read-only share links. |
 | `budget-planner.html` | The **Roadmap &amp; Budget Planner** · day-level work blocks per engine with labor hours and materials (estimate, dated log entries, worked or spent, forecast), a monthly load row, an unscheduled backlog, and Hours, Materials and Cost by year and by engine at plan or per-engine rates, pro-rated by calendar day or weekday against an as-of date, with calendar or fiscal years. Neutral design, system fonts, no brand. |
-| `spg-epgr.html` | **SPG-EPGR (demo)**: weekly entries per person, a leadership summary with a draft narrative, twelve weeks of trends, and action items that carry forward, on made-up data saved in the visitor's browser. One self-contained file on the Astrion 2026 brand, light by default. |
+| `spg-epgr.html` | **SPG-EPGR (demo)**: weekly entries per person, a leadership summary with a draft narrative, twelve weeks of trends, and action items that carry forward, on made-up data saved in the visitor's browser. One self-contained file in the Classic display style, light by default. |
 | `hours-planner.html` | Redirects to `budget-planner.html`. The separate hours edition is merged into the planner, which now tracks labor hours and materials together and carries a saved hours plan over on first open. |
 | `index.html` | The standalone LDAWIF site (the whole app). |
 | `radar-signal-chain.html` | **How a Radar Measures Distance** — a guided, 9-stage interactive explainer that follows one pulse through a real (toy-scale) radar DSP chain (chirp → up/down conversion → matched filter → range), with an animated correlation scrubber and a full Explore dashboard mode. |
