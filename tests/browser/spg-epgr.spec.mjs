@@ -459,6 +459,139 @@ test("a save from an earlier version of the page is replaced with fresh demo dat
   expect(errors).toEqual([]);
 });
 
+test("the walkthrough on the How to screen plays every step on the app itself, with no sound", async ({ page }) => {
+  // With motion turned off each step is a cut, so every step can be checked at once.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const errors = await open(page, { view: "guide" });
+  const stage = page.locator("#tour-stage");
+  const frame = page.frameLocator("#tour-frame");
+  await expect(page.locator("h2", { hasText: "Watch how it works" })).toBeVisible();
+  await expect(page.locator(".block-sub", { hasText: "walkthrough" })).toHaveText("A walkthrough of every screen in 20 steps, about three minutes, with no sound");
+  await expect(stage).toHaveAttribute("data-state", "idle");
+  await expect(page.getByRole("button", { name: "Play the walkthrough" })).toBeVisible();
+  await expect(page.locator("#tour-count")).toHaveText("20 steps in 3 parts");
+
+  // The picture is this same page in a frame, drawn live from fresh demo data. Nobody can tab into it or select in it.
+  const holder = page.locator("#tour-frame");
+  await expect(holder).toHaveAttribute("src", /spg-epgr\.html\?tour=1#summary$/);
+  await expect(holder).toHaveAttribute("inert", "");
+  await expect(holder).toHaveAttribute("aria-hidden", "true");
+  await expect(holder).toHaveCSS("pointer-events", "none");
+  await expect(frame.locator("h1")).toHaveText("Weekly summary");
+  await expect(frame.locator('[data-region="alert"]')).toContainText("5 units not reported");
+  await expect(frame.locator("html")).toHaveClass(/is-tour/);
+
+  // Nothing here can make a sound: no audio or video element on the page or in the frame.
+  await expect(page.locator("audio, video")).toHaveCount(0);
+  await expect(frame.locator("audio, video")).toHaveCount(0);
+
+  const jumps = page.locator(".tour-jump");
+  await expect(jumps).toHaveCount(20);
+  await expect(page.locator(".tour-parts h3")).toHaveText(["Report your unit's week", "Read the summary", "Run the meeting and follow through"]);
+  const titles = await jumps.locator("span:last-child").allTextContents();
+  for (let i = 0; i < 20; i++) {
+    await (i === 0 ? jumps.first() : page.locator('[data-action="tour-next"]')).click();
+    await expect(stage).toHaveAttribute("data-step", String(i));
+    await expect(stage, `step ${i + 1} plays to its end`).toHaveAttribute("data-done", "true");
+    await expect(page.locator("#tour-count")).toHaveText(new RegExp(`^Step ${i + 1} of 20 · `));
+    await expect(page.locator("#tour-step-title")).toHaveText(titles[i]);
+    await expect(jumps.nth(i)).toHaveAttribute("aria-current", "step");
+    // The ring marks what the step is about, and the camera has it in the picture.
+    const ring = frame.locator(".tour-ring");
+    await expect(ring).toBeVisible();
+    expect(await ring.evaluate(el => { const r = el.getBoundingClientRect(); return r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight; }), `step ${i + 1} shows its subject`).toBe(true);
+    // The steps build on one another: the entry written in the first part is the one the summary and the deck show.
+    if (i === 6) await expect(frame.locator('.topic[data-row="risks"] .act-title').last()).toHaveText("Get a quote for a second test stand");
+    if (i === 9) await expect(frame.locator("[data-entry-state]")).toContainText("Reported");
+    if (i === 10) await expect(frame.locator('[data-region="alert"]')).toContainText("4 units not reported");
+    if (i === 12) await expect(frame.locator(".block", { hasText: "Decisions requested" }).first()).toContainText("Lease a second test stand");
+    if (i === 13) await expect(frame.locator('#unit-grid tr[data-unit="army"]')).toContainText("Reported");
+    if (i === 16) await expect(frame.locator(".slide").first()).toContainText("Navy");
+  }
+  await expect(page.locator('[data-action="tour-next"]')).toBeDisabled();
+  await expect(page.locator("#tour-progress")).toHaveAttribute("aria-valuenow", "20");
+
+  // A step chosen out of order starts from fresh demo data and applies the steps before it.
+  await jumps.nth(2).click();
+  await expect(stage).toHaveAttribute("data-step", "2");
+  await expect(stage).toHaveAttribute("data-done", "true");
+  await expect(frame.locator("h1")).toHaveText("Weekly entry");
+  await expect(frame.locator("#stop-risks")).toHaveValue("Mitigate");
+  await expect(frame.locator("[data-entry-state]")).toContainText("Not reported");
+  await page.locator('[data-action="tour-prev"]').click();
+  await expect(stage).toHaveAttribute("data-step", "1");
+  await expect(stage).toHaveAttribute("data-done", "true");
+
+  // The frame follows the theme.
+  await page.getByRole("button", { name: "Dark theme" }).click();
+  await expect(frame.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Light theme" }).click();
+  await expect(frame.locator("html")).toHaveAttribute("data-theme", "light");
+
+  // What the walkthrough did stayed in the frame: the visitor's own demo data is as it was.
+  await nav(page, "summary");
+  await expect(page.locator('[data-region="alert"]')).toContainText("5 units not reported");
+  await expect(page.locator('#unit-grid tr[data-unit="army"]')).toContainText("Not reported");
+  expect(errors).toEqual([]);
+});
+
+test("the walkthrough plays by itself with motion, pauses, and starts over", async ({ page }) => {
+  const errors = await open(page, { view: "guide" });
+  const stage = page.locator("#tour-stage");
+  const frame = page.frameLocator("#tour-frame");
+  const toggle = page.locator("#tour-toggle");
+  // The player and the page in the frame hand over to each other as a step plays, so the test's clock moves in
+  // half seconds, as real time does, and not in one jump.
+  const tick = async seconds => { for (let k = 0; k < seconds * 2; k++) await page.clock.runFor(500); };
+  await expect(frame.locator("h1")).toHaveText("Weekly summary");
+  await page.getByRole("button", { name: "Play the walkthrough" }).click();
+  await expect(toggle).toHaveText("Pause");
+  await expect(stage).toHaveAttribute("data-state", "on");
+  await expect(stage).toHaveAttribute("data-step", "0");
+  // The pointer and the camera move: the page in the frame is zoomed and shifted, and the pointer is shown.
+  await tick(4);
+  await expect(frame.locator(".tour-pointer")).toBeVisible();
+  expect(await frame.locator(".shell").evaluate(el => el.style.transform)).toMatch(/^translate\(-?\d+px, -?\d+px\) scale\(1\.\d+\)$/);
+  // It moves on by itself.
+  await tick(26);
+  const reached = Number(await stage.getAttribute("data-step"));
+  expect(reached).toBeGreaterThanOrEqual(2);
+  expect(reached).toBeLessThanOrEqual(4);
+  // Pause holds the step it is on.
+  await toggle.click();
+  await expect(toggle).toHaveText("Play");
+  const held = await stage.getAttribute("data-step");
+  await tick(20);
+  await expect(stage).toHaveAttribute("data-step", held);
+  // Play goes on from there.
+  await toggle.click();
+  await expect(toggle).toHaveText("Pause");
+  await tick(30);
+  expect(Number(await stage.getAttribute("data-step"))).toBeGreaterThan(Number(held));
+  // Start over returns to the opening picture and its caption.
+  await page.getByRole("button", { name: "Start over" }).click();
+  await expect(stage).toHaveAttribute("data-state", "idle");
+  await expect(toggle).toHaveText("Play");
+  await expect(page.locator("#tour-count")).toHaveText("20 steps in 3 parts");
+  await expect(page.locator("#tour-step-title")).toHaveText("From the weekly entry to the meeting");
+  await expect(frame.locator("h1")).toHaveText("Weekly summary");
+  await expect(frame.locator('[data-region="alert"]')).toContainText("5 units not reported");
+  await expect(frame.locator(".tour-ring")).toBeHidden();
+  await tick(8);
+  await expect(stage).toHaveAttribute("data-state", "idle");
+
+  // On a phone the stage shows the phone layout, and the page still has no sideways scroll.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await tick(1);
+  await expect(page.locator("#tour-frame")).toHaveCSS("width", "400px");
+  await page.locator(".tour-jump").nth(11).click();
+  await tick(20);
+  await expect(stage).toHaveAttribute("data-done", "true");
+  await expect(frame.locator("#drill")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
 // Fonts differ from one machine to the next, and a table that only just fits in a narrow font overflows or stacks in
 // a wide one. So everything is measured twice: in the machine's own font, and with its text spaced out to the width
 // of a font 5% wider than the widest common system font. WIDE is the sample's width at 100px in such a font.

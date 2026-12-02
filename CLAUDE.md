@@ -179,3 +179,16 @@ Interpretation, not stated by the owner:
 
 - A change to what a screen of `spg-epgr.html` shows or asks for updates the How to screen in the same change, and the report on that change says whether the How to needed one.
 - The How to covers every screen in the menu and names buttons as the screens label them. The browser test "the How to screen walks a lead and a leader through the app" holds both.
+
+## SPG-EPGR's walkthrough is drawn from the app itself and has no sound
+
+Standing instruction from the repository owner, given 2026-12-02: in the How to section, make a detailed step-by-step motion presentation with screenshots on how to use the application, and do not include sound.
+
+Interpretation, not stated by the owner:
+
+- The pictures are not image files. The stage shows `spg-epgr.html?tour=1` in a frame and plays each step on it, so a picture cannot fall behind the screen it shows. The owner had asked the same day whether the How to was up to date, and image files would need retaking after every change. If the owner asks for image files or a video file by name, make them as well.
+- In that frame the page starts from fresh demo data, saves nothing and reads none of the visitor's entries. `TOUR` guards the two storage calls.
+- The steps are `TOUR_STEPS`, in the order a week runs, and they build on one another: the entry written in the first part is the one the summary and the deck show. A step shown out of order starts from fresh data and applies the steps before it without motion. Everything a step types is made up, under the same rule as the rest of the demo.
+- A step whose target is no longer on the screen stops the walkthrough with an error, and the browser test "the walkthrough on the How to screen plays every step on the app itself, with no sound" fails. A change to a screen updates its steps in the same change.
+- No audio or video element, no audio interface and no media file. `tests/spg-epgr.test.mjs` holds that.
+- With motion turned off in the visitor's system settings each step is a cut. Nothing plays until the visitor selects Play or a step.

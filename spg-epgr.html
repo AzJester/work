@@ -452,6 +452,43 @@ table.data.history.is-stacked td.hist::before { content: none; }
 .pursuit textarea { display: block; resize: none; overflow: hidden; padding: 8px; line-height: 1.4; }
 .pursuit .btn { flex: 0 0 auto; }
 
+/* ---------- How to: the walkthrough ----------
+   The stage shows this same page in a frame and plays the steps on it, so its pictures are always the app as it is.
+   It is pictures and captions only: there is no audio or video element, and nothing in it makes a sound. */
+.tour-player { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 24px; }
+.tour-stage { position: relative; flex: 6 1 520px; min-width: 0; overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid var(--control-line); border-radius: 10px; background: var(--ground); }
+.tour-frame { position: absolute; left: 0; top: 0; width: 1366px; height: 768px; border: 0; transform-origin: 0 0; pointer-events: none; }
+.tour-start { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; width: 100%; padding: 0; border: 0; background: rgb(15 23 42 / .4); cursor: pointer; }
+.tour-start span { display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 999px; background: var(--signal); color: var(--on-signal); font: 700 17px/1.2 var(--font-sans); }
+.tour-stage:not([data-state="idle"]) .tour-start { display: none; }
+.tour-side { flex: 1 1 280px; min-width: 0; }
+.tour-title { font: 700 20px/1.3 var(--font-sans); margin-top: 4px; }
+.tour-text { margin-top: 8px; font-size: 15px; line-height: 1.5; }
+.tour-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.tour-progress { height: 6px; margin-top: 14px; border-radius: 3px; background: var(--hairline); overflow: hidden; }
+.tour-progress span { display: block; width: 0; height: 100%; background: var(--signal); transition: width .3s; }
+.tour-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px 32px; margin-top: 24px; }
+.tour-parts ol { list-style: none; margin: 6px 0 0; padding: 0; }
+.tour-jump { display: flex; gap: 10px; width: 100%; min-height: 34px; padding: 7px 8px; border: 0; border-left: 3px solid transparent; border-radius: 4px; background: transparent; color: var(--ink); font: 400 14px/1.4 var(--font-sans); text-align: left; cursor: pointer; }
+.tour-jump:hover { background: var(--ground); }
+.tour-jump[aria-current="step"] { border-left-color: var(--signal); background: var(--ground); font-weight: 600; }
+.tour-jump .n { flex: 0 0 22px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+/* Inside the frame: the page does not scroll. A camera moves and zooms the whole screen, a ring marks what the step is about, and a pointer shows where to select. */
+.is-tour, .is-tour body { height: 100%; overflow: hidden; }
+.is-tour .shell { position: relative; transform-origin: 0 0; transition: transform .8s cubic-bezier(.4, 0, .2, 1); }
+.tour-layer { position: absolute; inset: 0; z-index: 40; pointer-events: none; }
+.tour-ring { position: absolute; border: 3px solid var(--signal); border-radius: 10px; box-shadow: 0 0 0 4000px rgb(15 23 42 / .3); transition: left .5s, top .5s, width .5s, height .5s; }
+.tour-pointer { position: absolute; width: 26px; height: 26px; margin: -3px 0 0 -5px; transition: left .6s cubic-bezier(.4, 0, .2, 1), top .6s cubic-bezier(.4, 0, .2, 1); filter: drop-shadow(0 1px 2px rgb(0 0 0 / .45)); }
+.tour-pointer svg { display: block; width: 26px; height: 26px; }
+.tour-pointer.is-click::after { content: ""; position: absolute; left: -10px; top: -10px; width: 30px; height: 30px; border: 3px solid var(--signal); border-radius: 50%; animation: tour-click .45s ease-out both; }
+@keyframes tour-click { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+.is-tour .shell.is-cut, .is-cut .tour-ring, .is-cut .tour-pointer { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .is-tour .shell, .tour-ring, .tour-pointer, .tour-progress span { transition: none; }
+  .tour-pointer.is-click::after { animation: none; opacity: 0; }
+}
+@media print { .tour-player, .tour-parts { display: none; } }
+
 /* ---------- Toast ---------- */
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10; max-width: min(560px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--hairline); padding: 10px 16px; font-size: 14px; display: flex; gap: 10px; align-items: center; }
 
@@ -556,6 +593,8 @@ table.data.history.is-stacked td.hist::before { content: none; }
 <symbol id="ast-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
 <symbol id="ast-chevron-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
 <symbol id="ast-chevron-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="ast-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+<symbol id="ast-pause" viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></symbol>
 <symbol id="ast-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 <symbol id="ast-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/></symbol>
 <symbol id="ast-deadline" viewBox="0 0 24 24"><path d="M11 19.5H3.5V5h15v4.5M3.5 9.5h15M7.5 3v4M14.5 3v4"/><circle cx="16.5" cy="16.5" r="4.5"/><path d="M16.5 14.2V16.5l1.5 1"/></symbol>
@@ -1456,9 +1495,13 @@ table.data.history.is-stacked td.hist::before { content: none; }
   const C = M.CONFIG;
   const STORE_KEY = "weekly-review:demo:v1";
   const THEME_KEY = "weekly-review:theme";
+  // The walkthrough on the How to screen shows this same page in a frame, opened with ?tour. In that frame the page
+  // starts from fresh demo data every time and saves nothing, so the visitor's own entries are never read or changed.
+  const TOUR = new URLSearchParams(location.search).has("tour");
+  if (TOUR) document.documentElement.classList.add("is-tour");
   const storage = {
-    get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
-    set(key, value) { try { localStorage.setItem(key, value); return true; } catch (e) { return false; } },
+    get(key) { if (TOUR && key === STORE_KEY) return null; try { return localStorage.getItem(key); } catch (e) { return null; } },
+    set(key, value) { if (TOUR) return true; try { localStorage.setItem(key, value); return true; } catch (e) { return false; } },
   };
 
   const today = M.todayKey(new Date());
@@ -1466,11 +1509,12 @@ table.data.history.is-stacked td.hist::before { content: none; }
   let state = loadState();
   const weeks = M.historyWeeks(state);
   const drafts = {};
-  const ui = {
+  const UI_START = {
     view: "summary", week: currentWeek, unit: "", deckUnit: "", drill: "", editRemarks: false, pursuitsOpen: "",
     trendScope: "kind:Mission area", trendFigure: "pipeline", historyUnit: "", showTable: false,
     filter: "open", actionUnit: "", search: "",
   };
+  const ui = { ...UI_START };
   resetChoices();
 
   const TITLES = { summary: "Weekly summary", entry: "Weekly entry", deck: "Deck", trends: "Trends", actions: "Action items", units: "Units", guide: "How to use SPG-EPGR" };
@@ -2282,10 +2326,342 @@ table.data.history.is-stacked td.hist::before { content: none; }
   }
 
   // ---------- Guide ----------
+  // ---------- How to: the walkthrough ----------
+  // The steps, in the order a week runs: a lead reports, leadership reads the summary, the meeting runs from the deck.
+  // Each step says what it shows and plays it on the page in the frame. Everything typed here is made up.
+  const TOUR_PARTS = ["Report your unit's week", "Read the summary", "Run the meeting and follow through"];
+  const TOUR_STEPS = [
+    { part: 0, title: "Open Weekly entry and choose your unit",
+      text: "Weekly entry is where a unit lead reports. Choose your unit under Reporting for. A real version signs you in and sets this for you.",
+      run: async t => { t.go("summary"); await t.show('[data-nav="entry"]'); await t.press('[data-nav="entry"]'); t.go("entry/army"); await t.show("#entry-unit"); await t.choose("#entry-unit", "army"); await t.show("#entry-unit"); } },
+    { part: 0, title: "Your slide's topics are already filled in from last week",
+      text: "The form has the same topic rows as your slide, in the same order. Bring every line up to date, and do not leave last week's text standing if it is no longer true.",
+      run: async t => { t.go("entry/army"); await t.show('.topic[data-row="action"]'); await t.pause(900); await t.show('.topic[data-row="pipeline"]'); await t.pause(900); await t.show('.topic[data-row="risks"]'); } },
+    { part: 0, title: "Set the stoplight on each topic",
+      text: "Choose On Plan, Mitigate or Critical Action Needed. Last week's stoplight is shown beside it, so a change is deliberate.",
+      run: async t => { t.go("entry/army"); await t.show('.topic[data-row="risks"] .topic-head'); await t.choose("#stop-risks", "Mitigate"); await t.show('.topic[data-row="risks"] .topic-head'); } },
+    { part: 0, title: "Write progress and metrics, one item per line",
+      text: "Say what moved this week. A topic at Mitigate or Critical Action Needed needs a line that says why.",
+      run: async t => { t.go("entry/army"); await t.show("#progress-risks"); await t.type("#progress-risks", "\nTest stand is booked twice in the week of the two deliveries.", true); } },
+    { part: 0, title: "Answer the questions the template asks",
+      text: "Where the slide asks about pWin changes, date changes, customer engagements or recompete risks, each question has its own box.",
+      run: async t => { t.go("entry/army"); await t.show('.topic[data-row="pipeline"] .prompt-grid'); await t.type("#prompt-pipeline-pwinUp", "North Fork, after the site visit"); } },
+    { part: 0, title: "Enter this week's scorecard figures",
+      text: "Qualified pipeline and YTD bookings go in as millions of dollars. Last week's figure and the change fill themselves in.",
+      run: async t => {
+        t.go("entry/army"); await t.show('.topic[data-row="scorecard"]');
+        for (const [key, add] of [["pipeline", 6.4], ["bookings", 2.1]]) await t.type(`#figure-${key}`, ((Number(t.q(`#figure-${key}`).dataset.prev) || 100) + add).toFixed(1));
+        await t.show('.topic[data-row="scorecard"]');
+      } },
+    { part: 0, title: "Add an action with an owner and a due date",
+      text: "Type the action under its topic, name the owner, pick the due date and select Add. It stays on your slide every week until someone marks it done.",
+      run: async t => {
+        t.go("entry/army"); await t.show('.topic[data-row="risks"] .topic-actions');
+        await t.type("#new-action-risks-title", "Get a quote for a second test stand");
+        await t.choose("#new-action-risks-due", M.addDays(today, 9));
+        await t.click('[data-action="row-add-action"][data-row="risks"]');
+        await t.show('.topic[data-row="risks"] .topic-actions');
+      } },
+    { part: 0, title: "Ask for help",
+      text: "Write one line for each ask. It shows in the Help needed box on your slide and in one list on the summary.",
+      run: async t => { t.go("entry/army"); await t.show(t.q("#entry-help").closest(".block")); await t.type("#entry-help", "Priority on the shared test range for one week"); } },
+    { part: 0, title: "Raise a decision with an SBAR",
+      text: "Use it for anything a leader has to decide. Give the situation, the background, your assessment and your recommendation, with the date the decision is needed by.",
+      run: async t => {
+        t.go("entry/army");
+        await t.show(t.block("Raise a decision (SBAR)"));
+        if (!document.getElementById("sbar-0-title")) await t.click('[data-action="add-sbar"]');
+        await t.show("#sbar-list");
+        await t.type("#sbar-0-title", "Lease a second test stand");
+        await t.choose("#sbar-0-neededBy", M.addDays(today, 8));
+        await t.type("#sbar-0-situation", "One test stand is booked for two deliveries in the same week.");
+        await t.type("#sbar-0-background", "The stand was sized for one program. A second one joined the schedule this quarter.");
+        await t.type("#sbar-0-assessment", "I assess that one delivery slips three weeks unless a second stand is in place.");
+        await t.type("#sbar-0-recommendation", "Approve the lease by the date above. The unit lead owns it. With no decision, the later delivery slips.");
+        await t.show("#sbar-list");
+      } },
+    { part: 0, title: "Submit your entry",
+      text: "Select Submit entry. Until the meeting you can change anything and select Update entry. The summary and the deck always show the latest version.",
+      run: async t => { t.go("entry/army"); await t.show('#entry-form button[type="submit"]'); await t.click('#entry-form button[type="submit"]'); await t.show("[data-entry-state]"); } },
+    { part: 1, title: "The summary opens on what needs attention",
+      text: "The bar and the tiles count the units not reported, the topics at Critical Action Needed, the decisions requested and the actions past due.",
+      run: async t => { t.go("summary"); await t.show(['[data-region="alert"]', ".tiles"]); } },
+    { part: 1, title: "Select any number to see what is behind it",
+      text: "Each tile opens the list behind its number. Here it is the topics at Critical Action Needed, with what each unit wrote.",
+      run: async t => { t.go("summary"); await t.show('[data-tile="critical"]'); await t.click('[data-tile="critical"]'); await t.show("#drill"); } },
+    { part: 1, title: "Decisions requested shows each SBAR in full",
+      text: "They are listed with the earliest deadline first. The decision raised a moment ago is here with the rest.",
+      run: async t => { t.go("summary"); await t.show(t.block("Decisions requested")); } },
+    { part: 1, title: "Stoplights by unit shows every topic on one screen",
+      text: "An arrow marks a stoplight that changed since last week. A unit that has not reported shows no colors at all, so an old slide cannot pass for a new one.",
+      run: async t => { t.go("summary"); await t.show("#unit-grid"); await t.pause(1200); await t.show('#unit-grid tr[data-unit="army"]'); } },
+    { part: 1, title: "The scorecard totals mission areas and accounts apart",
+      text: "A mission area and an account can count the same opportunity, so the two totals are never added together.",
+      run: async t => { t.go("summary"); await t.show("#scorecard-table"); } },
+    { part: 1, title: "Copy the draft narrative as an email",
+      text: "The narrative is written from the figures on the page. Copy as email puts the whole summary in plain text.",
+      run: async t => { t.go("summary"); await t.show(t.q("#narrative").closest(".block")); await t.press('[data-action="copy-email"]'); } },
+    { part: 2, title: "Run the meeting from the deck",
+      text: "Each unit has a slide laid out like the one it replaces. Choose a unit or step through with Next unit. Print gives one slide to a page.",
+      run: async t => { t.go("deck/army"); await t.show("#slide-army"); await t.pause(1400); await t.show('[data-action="deck-step"][data-step="1"]'); await t.click('[data-action="deck-step"][data-step="1"]'); await t.show(".slide"); } },
+    { part: 2, title: "Follow the trends over twelve weeks",
+      text: "Choose a total or one unit, and the figure to chart. Stoplight history shows one unit's topics week by week.",
+      run: async t => { t.go("trends"); await t.show(t.block("Growth scorecard over time")); await t.choose("#trend-scope", "kind:Account"); await t.show(t.block("Growth scorecard over time")); await t.pause(900); await t.show(t.block("Stoplight history")); } },
+    { part: 2, title: "Keep every action current",
+      text: "Action items lists every unit's actions. Change a status or a due date and it saves at once. Download gives the list as CSV.",
+      run: async t => { t.go("actions"); await t.show("#action-table"); await t.choose('#action-table select[data-action="action-status"]', "Done"); await t.show("#action-table"); } },
+    { part: 2, title: "Add a unit or change a lead",
+      text: "On the Units screen, a new unit takes a name, a lead, a section of the deck and one of the three templates. It gets a slide and is expected to report from that week on.",
+      run: async t => { t.go("units"); await t.show("#units-add"); await t.type("#unit-name", "Range Operations"); await t.type("#unit-lead", "Avery Lindholm"); } },
+  ];
+
+  // Inside the frame: plays one step on the page. A step that is replaced while it plays stops at its next move.
+  function createPerformer() {
+    const root = document.querySelector(".shell");
+    const layer = document.createElement("div");
+    layer.className = "tour-layer";
+    layer.setAttribute("aria-hidden", "true");
+    layer.innerHTML = '<div class="tour-ring" hidden></div><div class="tour-pointer" hidden><svg viewBox="0 0 26 26"><path d="M5 3l15 9.2-6.6 1.5 4 7.3-2.9 1.6-4-7.4L5 20z" fill="#fff" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round"/></svg></div>';
+    root.append(layer);
+    const ringEl = layer.firstElementChild, pointer = layer.lastElementChild;
+    const STOP = {};
+    let run = 0, shown = null;
+    // Where an element sits on the page, whatever the camera is doing.
+    const box = el => { let x = 0, y = 0; for (let n = el; n && n !== root; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; } return { x, y, w: el.offsetWidth, h: el.offsetHeight }; };
+    const around = boxes => { const x = Math.min(...boxes.map(b => b.x)), y = Math.min(...boxes.map(b => b.y)); return { x, y, w: Math.max(...boxes.map(b => b.x + b.w)) - x, h: Math.max(...boxes.map(b => b.y + b.h)) - y }; };
+    const cut = on => { root.classList.toggle("is-cut", on); void root.offsetWidth; };
+    function clear() { cut(true); ringEl.hidden = true; pointer.hidden = true; root.style.transform = ""; shown = null; }
+    function context(id, instant, zoom) {
+      const live = () => { if (id !== run) throw STOP; };
+      const pause = ms => { live(); return instant ? Promise.resolve() : new Promise(done => setTimeout(done, ms)).then(live); };
+      const q = target => { const el = typeof target === "string" ? document.querySelector(target) : target; if (!el) throw new Error(`The walkthrough cannot find ${target}`); return el; };
+      const t = {
+        q, pause,
+        block: title => q([...document.querySelectorAll(".block-title")].find(h => h.textContent.trim() === title) || `the block "${title}"`).closest(".block"),
+        // A change of screen is a cut to the top of the new one. On the screen already showing, the camera stays where it is.
+        go(path) { live(); if (path === shown) return; clear(); document.getElementById("toast").hidden = true; routeTo(path, false); shown = path; cut(instant); },
+        async show(target) {
+          live();
+          const b = around((Array.isArray(target) ? target : [target]).map(x => box(q(x))));
+          const W = window.innerWidth, H = window.innerHeight, pad = 26;
+          const z = Math.max(1, Math.min(zoom, (W - pad * 2) / b.w, (H - pad * 2) / b.h));
+          let x = W / 2 - (b.x + b.w / 2) * z, y = H / 2 - (b.y + b.h / 2) * z;
+          if (b.h * z > H - pad * 2) y = pad - b.y * z;
+          x = Math.min(0, Math.max(W - root.offsetWidth * z, x));
+          y = Math.min(0, Math.max(H - root.offsetHeight * z, y));
+          cut(instant);
+          root.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) scale(${z.toFixed(3)})`;
+          ringEl.hidden = false;
+          Object.assign(ringEl.style, { left: `${b.x - 6}px`, top: `${b.y - 6}px`, width: `${b.w + 12}px`, height: `${b.h + 12}px` });
+          await pause(900);
+        },
+        async press(target) {
+          const b = box(q(target));
+          pointer.hidden = false;
+          pointer.style.left = `${b.x + Math.min(b.w / 2, 90)}px`;
+          pointer.style.top = `${b.y + b.h / 2}px`;
+          await pause(650);
+          pointer.classList.remove("is-click"); void pointer.offsetWidth; pointer.classList.add("is-click");
+          await pause(280);
+        },
+        async click(target) { await t.press(target); q(target).click(); await pause(380); },
+        async choose(target, value) {
+          await t.press(target);
+          const el = q(target);
+          el.value = value;
+          for (const type of ["input", "change"]) el.dispatchEvent(new Event(type, { bubbles: true }));
+          await pause(450);
+        },
+        async type(target, text, add) {
+          await t.press(target);
+          const el = q(target), start = add ? el.value : "", stride = instant ? text.length : Math.max(1, Math.ceil(text.length / 44));
+          for (let n = stride; ; n += stride) {
+            el.value = start + text.slice(0, n);
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+            if (n >= text.length) break;
+            await pause(28);
+          }
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          await pause(350);
+        },
+      };
+      return t;
+    }
+    return {
+      count: TOUR_STEPS.length,
+      // Steps build on one another, so showing a step out of order starts from fresh demo data and applies the steps before it without motion.
+      async perform(i, { instant = false, replay = false, zoom = 1.45 } = {}) {
+        const id = ++run;
+        try {
+          if (replay) { clear(); tourReset(); for (let k = 0; k < i; k++) await TOUR_STEPS[k].run(context(id, true, zoom)); document.getElementById("toast").hidden = true; }
+          await TOUR_STEPS[i].run(context(id, instant, zoom));
+          return true;
+        } catch (e) { if (e === STOP) return false; throw e; }
+      },
+      halt() { run++; },
+      reset() { run++; clear(); tourReset(); },
+      theme(theme) { setTheme(theme); },
+      reported: unitId => Boolean(M.entryFor(state, currentWeek, unitId)),
+    };
+  }
+  // Fresh demo data and the choices a first visit starts with. Only the frame uses this, and it saves nothing.
+  function tourReset() {
+    state = M.generateDemo(today);
+    for (const key of Object.keys(drafts)) delete drafts[key];
+    Object.assign(ui, UI_START);
+    resetChoices();
+    render(false);
+  }
+
+  // On the How to screen: the player around the frame.
+  const player = { i: -1, done: false, playing: false, token: 0, api: null, ready: Promise.resolve(null) };
+  const TOUR_INTRO = {
+    title: "From the weekly entry to the meeting",
+    text: "Select Play, or pick any step below. The pictures are this app, drawn live with its own demo data, so they always match what you see. Nothing in the walkthrough changes your entries.",
+  };
+  const tourCalm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function renderTour() {
+    const n = TOUR_STEPS.length;
+    const parts = TOUR_PARTS.map((part, p) => `<div><h3 class="label">${esc(part)}</h3><ol>${TOUR_STEPS.map((s, i) => s.part === p
+      ? `<li><button class="tour-jump" type="button" data-action="tour-step" data-i="${i}"><span class="n">${i + 1}</span><span>${esc(s.title)}</span></button></li>` : "").join("")}</ol></div>`).join("");
+    return block("Watch how it works", `A walkthrough of every screen in ${n} steps, about three minutes, with no sound`, `
+      <div class="tour-player">
+        <div class="tour-stage" id="tour-stage" data-state="idle" data-step="-1" data-done="false">
+          <iframe class="tour-frame" id="tour-frame" title="Pictures of the app for the walkthrough" tabindex="-1" aria-hidden="true" inert></iframe>
+          <button class="tour-start" type="button" data-action="tour-play" aria-label="Play the walkthrough"><span>${icon("play", "icon-20")}Play the walkthrough</span></button>
+        </div>
+        <div class="tour-side">
+          <div aria-live="polite">
+            <p class="label" id="tour-count">${n} steps in ${TOUR_PARTS.length} parts</p>
+            <h3 class="tour-title" id="tour-step-title">${esc(TOUR_INTRO.title)}</h3>
+            <p class="tour-text" id="tour-step-text">${esc(TOUR_INTRO.text)}</p>
+          </div>
+          <div class="tour-controls">
+            <button class="btn" type="button" data-action="tour-prev" disabled>${icon("chevron-left")}Previous</button>
+            <button class="btn btn-primary" type="button" data-action="tour-play" id="tour-toggle">${icon("play")}Play</button>
+            <button class="btn" type="button" data-action="tour-next">Next${icon("chevron-right")}</button>
+            <button class="btn btn-quiet" type="button" data-action="tour-restart">${icon("refresh")}Start over</button>
+          </div>
+          <div class="tour-progress" id="tour-progress" role="progressbar" aria-label="Walkthrough progress" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="0"><span></span></div>
+        </div>
+      </div>
+      <div class="tour-parts">${parts}</div>`);
+  }
+  function initTour() {
+    const frame = document.getElementById("tour-frame");
+    if (!frame) return;
+    Object.assign(player, { i: -1, done: false, playing: false, api: null });
+    player.token++;
+    player.ready = new Promise(resolve => {
+      const loaded = () => {
+        let api = null, mine = true;
+        // A page opened from a file cannot look inside its frame, and then the steps are shown as text alone.
+        try { mine = frame.contentWindow.location.search.includes("tour"); api = frame.contentWindow.SPGTour || null; } catch (e) { api = null; }
+        if (!mine) return;   // the empty document every frame starts with
+        frame.removeEventListener("load", loaded);
+        player.api = api;
+        if (!api && frame.isConnected) {
+          document.getElementById("tour-stage").dataset.state = "off";
+          document.getElementById("tour-step-text").textContent = "The pictures play when this page is opened from a web address. The steps are listed below.";
+        }
+        resolve(api);
+      };
+      frame.addEventListener("load", loaded);
+    });
+    frame.src = `${location.pathname}?tour=1#summary`;
+    fitTour();
+  }
+  // The frame is a whole screen, scaled to the stage. A stage too narrow for a desktop screen shows the phone layout.
+  function fitTour() {
+    const stage = document.getElementById("tour-stage"), frame = document.getElementById("tour-frame");
+    if (!stage || !frame) return;
+    const [w, h] = stage.clientWidth >= 500 ? [1366, 768] : [400, 520];
+    const changed = frame.style.width !== `${w}px`;
+    frame.style.width = `${w}px`;
+    frame.style.height = `${h}px`;
+    stage.style.aspectRatio = `${w} / ${h}`;
+    frame.style.transform = `scale(${(stage.clientWidth / w).toFixed(4)})`;
+    if (changed && player.i >= 0 && !player.playing) { player.done = false; tourShow(player.i, true); }
+  }
+  function tourPaint() {
+    const stage = document.getElementById("tour-stage");
+    if (!stage) return;
+    const n = TOUR_STEPS.length, i = player.i, step = TOUR_STEPS[i];
+    if (stage.dataset.state !== "off") stage.dataset.state = i < 0 ? "idle" : "on";
+    stage.dataset.step = i;
+    stage.dataset.done = player.done;
+    if (stage.dataset.state !== "off") {
+      document.getElementById("tour-count").textContent = step ? `Step ${i + 1} of ${n} · ${TOUR_PARTS[step.part]}` : `${n} steps in ${TOUR_PARTS.length} parts`;
+      document.getElementById("tour-step-title").textContent = (step || TOUR_INTRO).title;
+      document.getElementById("tour-step-text").textContent = (step || TOUR_INTRO).text;
+    }
+    const bar = document.getElementById("tour-progress");
+    bar.setAttribute("aria-valuenow", i + 1);
+    bar.firstElementChild.style.width = `${((i + 1) / n) * 100}%`;
+    document.querySelector('[data-action="tour-prev"]').disabled = i <= 0;
+    document.querySelector('[data-action="tour-next"]').disabled = i >= n - 1;
+    document.getElementById("tour-toggle").innerHTML = player.playing ? `${icon("pause")}Pause` : `${icon("play")}Play`;
+    for (const b of document.querySelectorAll(".tour-jump")) { if (Number(b.dataset.i) === i) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); }
+  }
+  async function tourShow(i, instant) {
+    const token = ++player.token;
+    const replay = !(player.done && i === player.i + 1);
+    player.i = i;
+    player.done = false;
+    tourPaint();
+    const api = await player.ready;
+    const stage = document.getElementById("tour-stage"), frame = document.getElementById("tour-frame");
+    if (token !== player.token || !api || !stage || !frame) return false;
+    const scale = stage.clientWidth / parseFloat(frame.style.width);
+    const done = await api.perform(i, { instant: instant || tourCalm(), replay, zoom: Math.min(2.2, Math.max(1.3, 0.9 / scale)) });
+    if (token !== player.token) return false;
+    player.done = done;
+    tourPaint();
+    return done;
+  }
+  function tourStop() {
+    player.playing = false;
+    player.token++;
+    if (player.api) player.api.halt();
+  }
+  async function tourPlay() {
+    if (player.playing) { tourStop(); tourPaint(); return; }
+    player.playing = true;
+    let i = player.i < 0 ? 0 : player.done ? player.i + 1 : player.i;
+    if (i >= TOUR_STEPS.length) i = 0;
+    for (;;) {
+      const started = Date.now(), step = TOUR_STEPS[i];
+      if (!await tourShow(i, false) || !player.playing) break;
+      const token = player.token;
+      // Long enough to read the caption, counted from when the step began.
+      const read = Math.min(11000, 2600 + 42 * (step.title.length + step.text.length));
+      await new Promise(done => setTimeout(done, Math.max(1600, read - (Date.now() - started))));
+      if (token !== player.token || !player.playing) return;
+      if (i === TOUR_STEPS.length - 1) break;
+      i++;
+    }
+    player.playing = false;
+    tourPaint();
+  }
+  function tourAction(action, el) {
+    if (action === "tour-play") { tourPlay(); return true; }
+    if (action === "tour-restart") { tourStop(); player.i = -1; player.done = false; if (player.api) player.api.reset(); tourPaint(); return true; }
+    if (action === "tour-next" || action === "tour-prev" || action === "tour-step") {
+      const i = action === "tour-step" ? Number(el.dataset.i) : player.i + (action === "tour-next" ? 1 : -1);
+      const done = player.done;
+      tourStop();
+      player.done = done;
+      tourShow(Math.max(0, Math.min(TOUR_STEPS.length - 1, i)), false);
+      return true;
+    }
+    return false;
+  }
+
   function renderGuide() {
     const steps = items => `<ol class="steps">${items.map(t => `<li><span>${t}</span></li>`).join("")}</ol>`;
     const go = (view, iconName, label) => `<div class="panel-actions"><a class="btn" href="#${view}">${icon(iconName)}${label}</a></div>`;
     return `${viewHead(TITLES.guide, "For every unit lead who reports a week and everyone who reads the summary", false)}
+      ${TOUR ? "" : renderTour()}
       <div class="guide-grid">
         <div>
           ${block("Report your unit's week", "Due Monday at noon, about ten minutes", steps([
@@ -2355,8 +2731,9 @@ table.data.history.is-stacked td.hist::before { content: none; }
     host.innerHTML = VIEWS[ui.view]();
     if (ui.view === "trends") drawTrendCharts();
     fitTables();
+    if (ui.view === "guide") initTour();
     document.title = `${TITLES[ui.view]} · ${C.appName} demo`;
-    if (moveFocus) { const h = host.querySelector("h1"); if (h) h.focus({ preventScroll: true }); window.scrollTo(0, 0); }
+    if (moveFocus && !TOUR) { const h = host.querySelector("h1"); if (h) h.focus({ preventScroll: true }); window.scrollTo(0, 0); }
   }
   /**
    * Makes sure no table needs sideways scrolling. Each cell is labeled with its column heading, and a table too wide
@@ -2412,20 +2789,22 @@ table.data.history.is-stacked td.hist::before { content: none; }
     if (id) { const el = document.getElementById(id); if (el) el.focus({ preventScroll: true }); }
   }
   /** The address is "#view" or "#view/unit": the deck and the entry open on the unit named. */
-  function route() {
-    const [v, arg] = location.hash.replace("#", "").split("/");
+  function routeTo(path, moveFocus) {
+    const [v, arg] = path.split("/");
     keepDraft();
     ui.view = VIEWS[v] ? v : "summary";
     if (ui.view === "deck") ui.deckUnit = arg && unitOf(arg) ? arg : "";
     if (ui.view === "entry" && arg && unitOf(arg)) ui.unit = arg;
-    render(true);
+    render(moveFocus);
   }
+  function route() { routeTo(location.hash.replace("#", ""), true); }
 
   function setTheme(theme) {
     document.documentElement.dataset.theme = theme;
     storage.set(THEME_KEY, theme);
     document.getElementById("theme-toggle").textContent = theme === "light" ? "Dark theme" : "Light theme";
     if (ui.view === "trends") drawTrendCharts();
+    if (!TOUR && player.api) { try { player.api.theme(theme); } catch (e) { /* the frame has gone */ } }
   }
 
   function showErrors(target, errors, form) {
@@ -2481,6 +2860,7 @@ table.data.history.is-stacked td.hist::before { content: none; }
     const el = ev.target.closest("[data-action]");
     if (!el || el.tagName === "SELECT" || el.tagName === "INPUT") return;
     const action = el.dataset.action;
+    if (action.startsWith("tour-") && tourAction(action, el)) return;
     if (action === "week-step") { keepDraft(); ui.week = M.addDays(ui.week, 7 * Number(el.dataset.step)); ui.editRemarks = false; rerenderKeepingFocus(() => render(false)); }
     else if (action === "week-current") { ui.week = currentWeek; render(false); }
     else if (action === "copy-email") {
@@ -2638,11 +3018,12 @@ table.data.history.is-stacked td.hist::before { content: none; }
     toast("Demo data reset");
   });
   let resizeTimer = 0;
-  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (ui.view === "trends") drawTrendCharts(); fitTables(); }, 120); });
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (ui.view === "trends") drawTrendCharts(); fitTables(); fitTour(); }, 120); });
   window.addEventListener("hashchange", route);
 
   setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
   route();
+  if (TOUR) window.SPGTour = createPerformer();
 })();
 </script>
 </body>
