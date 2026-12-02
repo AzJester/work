@@ -145,3 +145,15 @@ Interpretation, not stated by the owner:
 - Classic is the app's only style: system font, white cards on a light gray page, a blue accent, rounded fields, and green, amber and red status labels that keep their words and icons. The owner had the Display switch and the two Astrion styles removed the same day.
 - The repository-wide rule that titles and subtitles take no closing period still applies here.
 - Every name, program and figure in the demo is made up, and the page says so. It is on a public address.
+
+## SPG-EPGR reports on the topics of the slide deck, and keeps SBAR
+
+Standing instruction from the repository owner, given 2026-12-02 after sending the weekly deck: revamp the app to just report on the topics in the slide deck template, and keep the SBAR for anything a user wants to put in for a decision. The owner approved the rebuild the same day with real unit names and made-up leads and content.
+
+Interpretation, not stated by the owner:
+
+- The app holds the deck's three sets of topic rows and its three-level stoplight (On Plan, Mitigate, Critical Action Needed). Each row takes progress and metrics and actions with an owner and a due date, and each unit has a help needed box. Topics the deck does not have stay out.
+- The deck is marked company proprietary and this repository is public. Only the template's headings, the unit names, the three section names and the review's name come from the deck. No lead, pursuit, customer, partner, tool, figure or line of progress from a real deck goes into the page, the tests, the README or a commit message. Made-up content must not mirror a real line with the names changed.
+- Units keep their real names but carry made-up leads, and no unit is shown with an acting lead or a lead shared with another unit, because the real ones say who is acting where.
+- Mission areas and accounts can count the same opportunity, so the scorecard totals each kind apart and never adds them together.
+- `tests/spg-epgr.test.mjs` holds the template in "the template is the deck's" and the leads in "every lead in the demo is made up".
