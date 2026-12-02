@@ -151,11 +151,11 @@ How the figures add up: a running figure (pipeline, proposals in work, open requ
 missing person's last submission and says so; a weekly figure (submitted, awarded) counts only the entries that came
 in. The narrative uses only figures the page shows.
 
-It is one self-contained file with its fonts and icons embedded, in a light theme by default with a dark theme a
-visitor can choose. The owner set the Astrion brand aside for this app on 2026-12-02 and chose the Classic display
-style: system font, white cards on a light gray page, a blue accent, and green, amber and red status labels that keep
-their words and icons. Two Astrion styles stay on the Display switch: the strict brand, and the brand with
-easier-to-read labels and larger fields. Entries are saved in the visitor's own browser and nothing is sent
+It is one self-contained file with its icons embedded, in a light theme by default with a dark theme a visitor can
+choose. The owner set the Astrion brand aside for this app on 2026-12-02 and chose the Classic style, its only style:
+system font, white cards on a light gray page, a blue accent, and green, amber and red status labels that keep their
+words and icons. The summary's seven figures sit in one row on a wide screen and in full rows of four or two when
+narrower. A browser holding demo data saved by an earlier version starts fresh, because the data's shape changed. Entries are saved in the visitor's own browser and nothing is sent
 anywhere, so every visitor sees their own copy of the demo. **Reset demo data** puts it back. The demo always shows
 the twelve weeks up to the visitor's current week.
 
