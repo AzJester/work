@@ -30,6 +30,11 @@ const last = id => String(id).split("::").pop();
 test("the page says it is a demo with made-up content, and it calls nothing", () => {
   assert.match(html, /<title>Model Review Workbench · Demo<\/title>/);
   assert.match(html, /<meta name="robots" content="noindex">/);
+  // The name and the version at the top of the page come from one place in the logic.
+  assert.equal(W.NAME, "Model Review Workbench");
+  assert.match(W.VERSION, /^\d+\.\d+\.\d+$/);
+  assert.match(html, /<span class="brand-name" data-region="app-name">Model Review Workbench<\/span>/);
+  assert.match(html, /<span class="version" data-region="version"><\/span>/);
   assert.match(html, /every figure here are made up/);
   assert.match(html, /this page calls no model and sends nothing anywhere/);
   assert.match(html, /do not paste a program model or controlled data/);
