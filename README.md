@@ -181,6 +181,46 @@ read everything from them.
 Tests: `tests/spg-epgr.test.mjs` (the model) and `tests/browser/spg-epgr.spec.mjs` (the screens in both themes and at
 phone width).
 
+## Model Review Workbench (demo)
+
+A demo of how a language model can help with model-based systems engineering without being trusted with the model. It
+reads a SysML v2 model and a requirements document, and splits the work three ways: rules written in code find the
+defects, a language model proposes requirements, trace links, explanations and queries, and a person accepts or
+rejects each proposal. The counter-UAS system, its requirements and every figure are made up.
+
+### [Open Model Review Workbench](https://azjester.github.io/work/mbse-workbench.html)
+
+- **System model:** the model text is on the page and can be changed. A reader written for the page turns a subset of
+  the SysML v2 textual notation into elements and relationships each time the text is checked: packages, part, port,
+  attribute, requirement and verification definitions and usages, doc, connect, satisfy and verify.
+- **Model checks:** eight rules find the ten defects planted in the model, such as a requirement nothing satisfies, a
+  statement that names an element that is not there, and a requirement ID used twice. Fix the text and the finding
+  goes away. Each finding carries a recorded explanation, marked as a language model's.
+- **Requirement proposals:** requirements taken from the document, each with its source sentence and the quoted words
+  marked. Code refuses a record whose sentence is not in the document, whose quote is not in the sentence word for
+  word, or whose text holds a number the sentence does not.
+- **Trace links:** each document requirement against a model requirement, chosen from a shortlist that code built, with
+  a note where the two differ. The screen lists what the document asks for that the model lacks.
+- **Ask the model:** a question becomes a query that the visitor can read and change. Code checks it and runs it, so an
+  answer is a list of element IDs, or a statement that the model does not hold the answer.
+- **Review log, evaluation and exports:** every decision is logged with a name and a time. The evaluation scores the
+  replies against an answer key, before and after review, and reports whether the faults the demo plants were caught.
+  The traceability matrix, the defect report and the log download as files.
+
+The page calls no language model. The four replies were recorded once from Claude, given the prompts the page builds,
+and are stored in the page as they were written with a fingerprint of each prompt. Live calls, sign-in, a connection
+to a model repository and writing back to a model are not built, and the How it works screen says so.
+
+The scores on the Evaluation screen describe one made-up document of 21 sentences that was written from the same
+wording as the model. They show the method and say nothing about a real specification.
+
+Everything is in `mbse-workbench.html`: the two texts, the recorded replies, the planted faults, the answer key, the
+logic in the script block `mbse-workbench-core`, and the screens. To change a prompt, the model or the document, record
+the four replies again, because `tests/mbse-workbench.test.mjs` compares each recording with the prompt of the day.
+
+Tests: `tests/mbse-workbench.test.mjs` (the reader, the rules, the checks on replies, the queries, the scores and the
+exports) and `tests/browser/mbse-workbench.spec.mjs` (every screen, the review flow, both themes and four widths).
+
 ## Map Builder
 
 A browser application for building a branded geographic U.S. location map and exporting it as PNG or SVG. Version **4.0.0**, created by **Dr. Shane Turner**:
@@ -1133,6 +1173,7 @@ page above. Frequencies, sample rates, and the range estimate are illustrative/e
 | `roadmap.html` | The **Roadmap Builder** — build project roadmaps from templates, a form, or a plain-language description; edit lanes/milestones/statuses on a timeline; export JSON/PNG/PDF; optional cloud sync + read-only share links. |
 | `budget-planner.html` | The **Roadmap &amp; Budget Planner** · day-level work blocks per engine with labor hours and materials (estimate, dated log entries, worked or spent, forecast), a monthly load row, an unscheduled backlog, and Hours, Materials and Cost by year and by engine at plan or per-engine rates, pro-rated by calendar day or weekday against an as-of date, with calendar or fiscal years. Neutral design, system fonts, no brand. |
 | `spg-epgr.html` | **SPG-EPGR (demo)**: the weekly review deck as an app. Each unit reports its slide's topic rows with a stoplight, progress and metrics, actions, help needed and SBAR decisions; leadership gets the summary, the deck, trends and a running list of actions. Made-up leads and content, saved in the visitor's browser. One self-contained file in the Classic style, light by default. |
+| `mbse-workbench.html` | **Model Review Workbench (demo)**: rules check a SysML v2 model, a language model proposes requirements, trace links, explanations and queries, and a person accepts or rejects each one. A made-up counter-UAS model and requirements document, recorded replies, and no call to any model. One self-contained file, light by default. |
 | `hours-planner.html` | Redirects to `budget-planner.html`. The separate hours edition is merged into the planner, which now tracks labor hours and materials together and carries a saved hours plan over on first open. |
 | `index.html` | The standalone LDAWIF site (the whole app). |
 | `radar-signal-chain.html` | **How a Radar Measures Distance** — a guided, 9-stage interactive explainer that follows one pulse through a real (toy-scale) radar DSP chain (chirp → up/down conversion → matched filter → range), with an animated correlation scrubber and a full Explore dashboard mode. |

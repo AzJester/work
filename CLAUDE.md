@@ -192,3 +192,26 @@ Interpretation, not stated by the owner:
 - A step whose target is no longer on the screen stops the walkthrough with an error, and the browser test "the walkthrough on the How to screen plays every step on the app itself, with no sound" fails. A change to a screen updates its steps in the same change.
 - No audio or video element, no audio interface and no media file. `tests/spg-epgr.test.mjs` holds that.
 - With motion turned off in the visitor's system settings each step is a cut. Nothing plays until the visitor selects Play or a step.
+
+## The Model Review Workbench is a demo with made-up content and recorded replies
+
+Request from the repository owner, given 2026-12-07: build the demo here with a made-up counter-UAS model. It followed
+a conversation about how a language model can be used on model-based systems engineering, where the owner had asked for
+a plan with no pilot program and no roadmap.
+
+Interpretation, not stated by the owner:
+
+- `mbse-workbench.html` is one self-contained file, like SPG-EPGR, so the deploy copies it with no workflow change. It
+  is not listed in the Application Library.
+- The site is public. The system, the site, the requirements and every figure are made up, and the page says so. No
+  real program, product or performance value goes into the page, the tests, the README or a commit message.
+- The page calls no language model. The four replies were recorded once from Claude in a session, given the prompts the
+  page builds, and are stored as written. Do not edit a recorded reply. Change a prompt, the model or the document only
+  with a new recording: the test "each recorded reply answers the prompt the page builds today" fails otherwise.
+- Wrong proposals that test the checks and the reviewer are kept apart in the `seeded-faults` block and are marked on
+  the page as planted by the demo. They are never mixed into a recording.
+- The answer key was written before the replies were recorded. Do not change it to fit a reply.
+- The page describes each part as working, recorded, not built or left out. Keep that table true when a part changes.
+- No owner instruction covers its look. The session chose a plain style close to SPG-EPGR's Classic, not the Astrion
+  brand. The rule that titles and subtitles take no closing period applies, and the browser spec holds it on every
+  screen.

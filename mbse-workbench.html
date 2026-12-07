@@ -1,0 +1,2118 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model Review Workbench · Demo</title>
+<meta name="description" content="Demo of a model review workbench for systems engineering: rules check a SysML v2 model, a language model proposes requirements, trace links and explanations, and a person accepts or rejects each one. The counter-UAS system, its requirements and every figure are made up.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2212%22%20fill%3D%22%230969DA%22/%3E%3Cpath%20d%3D%22M18%2020h28M18%2032h28M18%2044h16%22%20stroke%3D%22%23fff%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E">
+<script>
+  // Light is the default. A saved choice of dark is applied before the page paints. Storage can be blocked; the page then stays light.
+  try { if (localStorage.getItem("mbse-workbench:theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
+</script>
+<style>
+/* Model review workbench demo. A plain office-software look: system font, white cards on a light gray page, a blue accent.
+   Every status is a word with a mark beside it, so nothing depends on color alone. */
+:root {
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --ground: #F3F4F6; --card: #FFFFFF; --ink: #1F2328; --ink-muted: #57606A; --control-line: #8C959F; --hairline: #D0D7DE;
+  --signal: #0969DA; --on-signal: #FFFFFF; --table-head: #F6F8FA; --mark: #FFF1A8;
+  --good-ink: #1A7F37; --good-bg: #DAFBE1; --warn-ink: #7D4E00; --warn-bg: #FFF8C5; --bad-ink: #CF222E; --bad-bg: #FFEBE9;
+  --info-ink: #0969DA; --info-bg: #DDF4FF; --neutral-ink: #57606A; --neutral-bg: #EAEEF2;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --ground: #0D1117; --card: #161B22; --ink: #E6EDF3; --ink-muted: #9198A1; --control-line: #6E7681; --hairline: #30363D;
+  --signal: #4493F8; --on-signal: #0D1117; --table-head: #21262D; --mark: #5C4A00;
+  --good-ink: #3FB950; --good-bg: #12261E; --warn-ink: #D29922; --warn-bg: #272115; --bad-ink: #F85149; --bad-bg: #2D1517;
+  --info-ink: #4493F8; --info-bg: #121D2F; --neutral-ink: #9198A1; --neutral-bg: #21262D;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.5 var(--font-sans); overflow-wrap: anywhere; }
+a { color: var(--signal); }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 26px; line-height: 1.2; font-weight: 650; }
+h2 { font-size: 18px; line-height: 1.3; font-weight: 650; }
+h3 { font-size: 15px; font-weight: 650; }
+.subtitle { color: var(--ink-muted); margin-top: 4px; }
+.muted { color: var(--ink-muted); }
+.mono { font-family: var(--font-mono); font-size: 13px; }
+.keep { white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 20px; background: var(--card); border-bottom: 1px solid var(--hairline); }
+.brand { font-weight: 650; font-size: 16px; margin-right: auto; display: flex; align-items: center; gap: 8px; }
+.top label { display: flex; align-items: center; gap: 6px; color: var(--ink-muted); font-size: 13px; }
+.notice { margin: 0; padding: 8px 20px; background: var(--warn-bg); color: var(--ink); border-bottom: 1px solid var(--hairline); font-size: 13.5px; }
+.shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); align-items: start; }
+.nav { position: sticky; top: 0; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+.nav-group { margin: 12px 10px 4px; font-size: 12px; font-weight: 650; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; }
+.nav-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-left: 3px solid transparent; border-radius: 6px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.nav-item:hover { background: var(--neutral-bg); }
+.nav-item[aria-current="page"] { background: var(--info-bg); border-left-color: var(--signal); font-weight: 600; }
+.count { flex: none; white-space: nowrap; min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--neutral-bg); color: var(--ink-muted); font-size: 12px; text-align: center; }
+main { padding: 22px 24px 60px; min-width: 0; max-width: 1180px; }
+main:focus { outline: none; }
+.view-head { margin-bottom: 18px; }
+
+.card { background: var(--card); border: 1px solid var(--hairline); border-radius: 8px; padding: 16px 18px; margin-bottom: 14px; }
+.card > h2 { margin-bottom: 10px; }
+.card > h2 + .subtitle { margin: -6px 0 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.tile { background: var(--card); border: 1px solid var(--hairline); border-radius: 8px; padding: 12px 14px; }
+.tile-value { font-size: 26px; font-weight: 650; line-height: 1.15; }
+.tile-label { color: var(--ink-muted); font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.row-between { justify-content: space-between; }
+.stack > * + * { margin-top: 10px; }
+
+.btn { min-height: 36px; padding: 6px 14px; border: 1px solid var(--control-line); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; font-weight: 550; cursor: pointer; }
+.btn:hover { border-color: var(--ink); }
+.btn-primary { background: var(--signal); border-color: var(--signal); color: var(--on-signal); }
+.btn-small { min-height: 30px; padding: 3px 10px; font-size: 13.5px; }
+.btn[aria-pressed="true"] { background: var(--signal); border-color: var(--signal); color: var(--on-signal); }
+.segmented { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+input[type="text"], select, textarea { min-height: 36px; padding: 6px 10px; border: 1px solid var(--control-line); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; max-width: 100%; }
+textarea { width: 100%; resize: vertical; }
+textarea.code { font-family: var(--font-mono); font-size: 13px; line-height: 1.45; white-space: pre; overflow: auto; overflow-wrap: normal; tab-size: 4; }
+pre { margin: 0; padding: 12px; background: var(--table-head); border: 1px solid var(--hairline); border-radius: 6px; font: 13px/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+details > summary { cursor: pointer; color: var(--signal); font-weight: 550; }
+details[open] > summary { margin-bottom: 8px; }
+
+.status { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; max-width: 100%; overflow-wrap: normal; }
+.status::before { content: "\25CF"; font-size: 9px; }
+.tone-good { color: var(--good-ink); background: var(--good-bg); } .tone-good::before { content: "\2713"; font-size: 12px; }
+.tone-warn { color: var(--warn-ink); background: var(--warn-bg); } .tone-warn::before { content: "\25B2"; }
+.tone-bad { color: var(--bad-ink); background: var(--bad-bg); } .tone-bad::before { content: "\2715"; font-size: 11px; }
+.tone-info { color: var(--info-ink); background: var(--info-bg); }
+.tone-neutral { color: var(--neutral-ink); background: var(--neutral-bg); }
+.who { display: inline-block; padding: 1px 8px; border: 1px solid var(--hairline); border-radius: 4px; font-size: 12px; font-weight: 600; color: var(--ink-muted); }
+
+.item { border: 1px solid var(--hairline); border-radius: 8px; padding: 12px 14px; background: var(--card); }
+.item + .item { margin-top: 10px; }
+.item-head { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-bottom: 8px; }
+.item-id { font-family: var(--font-mono); font-size: 13px; font-weight: 600; }
+.pair { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 4px 12px; }
+.pair dt { color: var(--ink-muted); font-size: 13px; }
+.pair dd { margin: 0; }
+dl { margin: 0; }
+mark { background: var(--mark); color: inherit; padding: 0 1px; border-radius: 2px; }
+.problem { color: var(--bad-ink); font-weight: 550; }
+.ai { border-left: 3px solid var(--signal); background: var(--info-bg); padding: 8px 12px; border-radius: 0 6px 6px 0; margin-top: 8px; }
+.seed { border-left: 3px solid var(--warn-ink); background: var(--warn-bg); padding: 8px 12px; border-radius: 0 6px 6px 0; margin-top: 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.empty { color: var(--ink-muted); padding: 6px 0; }
+ul.plain, ol.plain { margin: 0; padding-left: 20px; }
+ul.plain li + li, ol.plain li + li { margin-top: 4px; }
+
+table.data { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 14px; }
+table.data th, table.data td { padding: 7px 10px; border-bottom: 1px solid var(--hairline); text-align: left; vertical-align: top; }
+table.data th { background: var(--table-head); font-weight: 650; font-size: 13px; overflow-wrap: normal; }
+table.data tr:last-child td { border-bottom: 0; }
+.sentence { display: grid; grid-template-columns: 62px minmax(0, 1fr) minmax(0, 250px); gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+.sentence:last-child { border-bottom: 0; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .nav { position: static; flex-direction: row; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--hairline); background: var(--card); }
+  .nav-group { display: none; }
+  .nav-item { width: auto; border-left: 0; border: 1px solid var(--hairline); padding: 5px 10px; }
+  main { padding: 16px 14px 48px; }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  /* A table too wide for a phone becomes stacked rows, each value beside the heading of its column. */
+  table.data, table.data tbody, table.data tr, table.data td { display: block; width: 100%; }
+  table.data thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.data tr { padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+  table.data tr:last-child { border-bottom: 0; }
+  table.data td { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; padding: 3px 0; border: 0; }
+  table.data td::before { content: attr(data-label); color: var(--ink-muted); font-size: 13px; }
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .pair dt { margin-top: 6px; }
+  .sentence { grid-template-columns: minmax(0, 1fr); }
+  h1 { font-size: 22px; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span>Model Review Workbench</span><span class="status tone-info">Demo</span></div>
+  <label>Reviewer <input type="text" id="reviewer" placeholder="Your name" autocomplete="off" maxlength="60" style="width: 170px"></label>
+  <button type="button" class="btn btn-small" id="theme-toggle">Dark theme</button>
+  <button type="button" class="btn btn-small" id="reset">Reset the demo</button>
+</header>
+<p class="notice" data-region="notice"><strong>Demo.</strong> The counter-UAS system, its requirements and every figure here are made up. The language model replies were recorded once and are replayed: this page calls no model and sends nothing anywhere. It is on a public address, so do not paste a program model or controlled data.</p>
+<div class="shell">
+  <nav class="nav" aria-label="Screens" data-region="nav"></nav>
+  <main data-region="view" tabindex="-1"></main>
+</div>
+
+<!-- The made-up model. The page reads this text with its own reader each time it loads. -->
+<script type="text/plain" id="demo-model">
+package CinderRidgeCUAS {
+    doc /* A made-up counter-UAS system for the model review workbench demo. Every name and figure is invented. */
+
+    package Requirements {
+        requirement def SystemRequirement {
+            doc /* A requirement on the Cinder Ridge system as a whole. */
+        }
+
+        requirement <'SYS-001'> detectRange : SystemRequirement {
+            doc /* The system shall detect a Group 1 unmanned aircraft at a slant range of 3 km or more. */
+        }
+        requirement <'SYS-002'> trackCapacity : SystemRequirement {
+            doc /* The system shall maintain tracks on 20 or more air objects at the same time. */
+        }
+        requirement <'SYS-003'> classifyTime : SystemRequirement {
+            doc /* The system shall classify a tracked object as unmanned aircraft, bird or unknown within 8 seconds of track start. */
+        }
+        requirement <'SYS-004'> operatorAuthority : SystemRequirement {
+            doc /* The system shall require an operator command before any defeat action. */
+        }
+        requirement <'SYS-005'> rfDefeatRange : SystemRequirement {
+            doc /* The system shall interrupt the control link of a Group 1 unmanned aircraft at a range of 2 km or more. */
+        }
+        requirement <'SYS-006'> interceptRange : SystemRequirement {
+            doc /* The system shall intercept a Group 2 unmanned aircraft at a range of 1.5 km or more. */
+        }
+        requirement <'SYS-007'> trackReport : SystemRequirement {
+            doc /* The system shall send track reports to the site operations center once per second or faster. */
+        }
+        requirement <'SYS-008'> setupTime : SystemRequirement {
+            doc /* A crew of four shall be able to place the system in operation within 60 minutes of arrival. */
+        }
+        requirement <'SYS-009'> powerEndurance : SystemRequirement {
+            doc /* The system shall operate for 24 hours on its own power without refueling. */
+        }
+        requirement <'SYS-010'> engagementLog : SystemRequirement {
+            doc /* The system shall record every track, operator command and defeat action with a time stamp. */
+        }
+        requirement <'SYS-010'> dataRetention : SystemRequirement {
+            doc /* The system shall keep recorded data for 30 days. */
+        }
+        requirement <'SYS-011'> operatingTemperature : SystemRequirement {
+            doc /* The system shall operate at ambient temperatures from TBD to 49 degrees Celsius. */
+        }
+        requirement <'SYS-012'> safeState : SystemRequirement {
+            doc /* The system shall place all effectors in a safe state when the link to the operator station is lost. */
+        }
+        requirement <'SYS-013'> mobility : SystemRequirement {
+            doc /* Transportable on one medium tactical truck. */
+        }
+    }
+
+    package Interfaces {
+        port def TrackPort;
+        port def DetectionPort;
+        port def CuePort;
+        port def OperatorPort;
+        port def CommandPort;
+        port def LogPort;
+        port def ReportPort;
+        port def WeatherPort;
+    }
+
+    package Structure {
+        part def CinderRidgeSystem {
+            part radar : SurveillanceRadar;
+            part eoir : EoIrTracker;
+            part rfSensor : RfDetector;
+            part c2 : CommandNode;
+            part operatorStation : OperatorStation;
+            part rfDefeat : RfDefeatEffector;
+            part interceptor : InterceptorLauncher;
+            part power : PowerUnit;
+            part recorder : DataRecorder;
+
+            connect radar.trackOut to c2.radarIn;
+            connect eoir.trackOut to c2.eoirIn;
+            connect rfSensor.detectOut to c2.rfIn;
+            connect c2.cueOut to eoir.cueIn;
+            connect c2.operatorLink to operatorStation.c2Link;
+            connect c2.defeatCmd to rfDefeat.cmdIn;
+            connect c2.interceptCmd to interceptor.cmdIn;
+            connect c2.logOut to recorder.logIn;
+            connect c2.siteReport to gateway.reportIn;
+        }
+
+        part def SurveillanceRadar {
+            attribute instrumentedRangeKm : Real = 5.0;
+            attribute trackCapacity : Integer = 30;
+            port trackOut : Interfaces::TrackPort;
+        }
+        part def EoIrTracker {
+            attribute classifyTimeSeconds : Real = 6.0;
+            port trackOut : Interfaces::TrackPort;
+            port cueIn : Interfaces::CuePort;
+        }
+        part def RfDetector {
+            attribute detectRangeKm : Real = 4.0;
+            port detectOut : Interfaces::DetectionPort;
+        }
+        part def CommandNode {
+            attribute maxTracks : Integer = 40;
+            port radarIn : Interfaces::TrackPort;
+            port eoirIn : Interfaces::TrackPort;
+            port rfIn : Interfaces::DetectionPort;
+            port cueOut : Interfaces::CuePort;
+            port operatorLink : Interfaces::OperatorPort;
+            port defeatCmd : Interfaces::CommandPort;
+            port interceptCmd : Interfaces::CommandPort;
+            port logOut : Interfaces::LogPort;
+            port siteReport : Interfaces::ReportPort;
+            port weatherIn : Interfaces::WeatherPort;
+        }
+        part def OperatorStation {
+            port c2Link : Interfaces::OperatorPort;
+        }
+        part def RfDefeatEffector {
+            attribute effectiveRangeKm : Real = 2.5;
+            port cmdIn : Interfaces::CommandPort;
+        }
+        part def InterceptorLauncher {
+            attribute interceptRangeKm : Real = 2.0;
+            attribute readyRounds : Integer = 4;
+            port cmdIn : Interfaces::CommandPort;
+        }
+        part def PowerUnit {
+            attribute enduranceHours : Real = 30.0;
+        }
+        part def DataRecorder {
+            attribute retentionDays : Integer = 30;
+            port logIn : Interfaces::LogPort;
+        }
+        part def AcousticArray {
+            port detectOut : Interfaces::DetectionPort;
+        }
+    }
+
+    package Allocation {
+        satisfy Requirements::detectRange by Structure::CinderRidgeSystem::radar;
+        satisfy Requirements::trackCapacity by Structure::CinderRidgeSystem::c2;
+        satisfy Requirements::classifyTime by Structure::CinderRidgeSystem::eoir;
+        satisfy Requirements::operatorAuthority by Structure::CinderRidgeSystem::c2;
+        satisfy Requirements::operatorAuthority by Structure::CinderRidgeSystem::operatorStation;
+        satisfy Requirements::rfDefeatRange by Structure::CinderRidgeSystem::rfDefeat;
+        satisfy Requirements::trackReport by Structure::CinderRidgeSystem::c2;
+        satisfy Requirements::setupTime by Structure::CinderRidgeSystem;
+        satisfy Requirements::powerEndurance by Structure::CinderRidgeSystem::power;
+        satisfy Requirements::engagementLog by Structure::CinderRidgeSystem::recorder;
+        satisfy Requirements::dataRetention by Structure::CinderRidgeSystem::recorder;
+        satisfy Requirements::operatingTemperature by Structure::CinderRidgeSystem;
+        satisfy Requirements::safeState by Structure::CinderRidgeSystem::safetyController;
+        satisfy Requirements::mobility by Structure::CinderRidgeSystem;
+    }
+
+    package Verification {
+        verification def RangeDetectionTest {
+            objective { verify Requirements::detectRange; }
+        }
+        verification def TrackLoadTest {
+            objective { verify Requirements::trackCapacity; }
+        }
+        verification def ClassificationTimingTest {
+            objective { verify Requirements::classifyTime; }
+        }
+        verification def DefeatAuthorizationDemo {
+            objective {
+                verify Requirements::operatorAuthority;
+                verify Requirements::safeState;
+            }
+        }
+        verification def RfDefeatRangeTest {
+            objective { verify Requirements::rfDefeatRange; }
+        }
+        verification def InterceptRangeTest {
+            objective { verify Requirements::interceptRange; }
+        }
+        verification def SiteReportInterfaceTest {
+            objective { verify Requirements::trackReport; }
+        }
+        verification def SetupDrill {
+            objective { verify Requirements::setupTime; }
+        }
+        verification def RecordingInspection {
+            objective {
+                verify Requirements::engagementLog;
+                verify Requirements::dataRetention;
+            }
+        }
+        verification def TransportDemo {
+            objective { verify Requirements::mobility; }
+        }
+    }
+}
+</script>
+
+<!-- The made-up requirements document. -->
+<script type="text/plain" id="demo-document">
+Cinder Ridge Counter-UAS System Performance Specification (made-up draft)
+
+1 Scope
+This specification sets performance requirements for the Cinder Ridge counter-unmanned aircraft system. Cinder Ridge is a made-up fixed site used only for this demo.
+
+3.1 Detection and tracking
+The system shall detect a Group 1 unmanned aircraft at a slant range of 3 km or more. The system shall maintain tracks on 20 or more air objects at the same time and shall update each track once per second or faster. Bird activity at the site is heavy during spring and fall. The system shall classify a tracked object as unmanned aircraft, bird or unknown within 10 seconds of track start.
+
+3.2 Defeat
+The system shall require an operator command before any defeat action. The system shall interrupt the control link of a Group 1 unmanned aircraft at a range of 2 km or more. The system shall intercept a Group 2 unmanned aircraft at a range of 1.5 km or more. Defeat actions should cause as little interference as practical to site communications. The system shall rapidly place all effectors in a safe state when the link to the operator station is lost.
+
+3.3 Interfaces
+The system shall send track reports to the site operations center once per second or faster. The Government will provide the site network connection and the message format. The system shall accept time from the site timing source.
+
+3.4 Operations and support
+A crew of four shall be able to place the system in operation within 60 minutes of arrival. The system shall operate for 24 hours on its own power without refueling. The system shall record every track, operator command and defeat action with a time stamp, and shall keep recorded data for 30 days. The system shall operate at ambient temperatures from minus 20 to 49 degrees Celsius. The system shall be transportable on one medium tactical truck.
+
+4 Verification
+Detection range shall be verified by flight test against a Group 1 unmanned aircraft. The contractor shall deliver a verification report within 30 days of the final test event.
+</script>
+
+<!-- What a language model wrote when given the page's four prompts. Each reply is kept as written, with the fingerprint of its prompt. -->
+<script type="application/json" id="recorded-replies">
+{
+ "recorded": "2026-12-07",
+ "source": "Claude, in a session given each prompt as a file. The replies are stored as they were written.",
+ "extraction": {
+  "prompt_digest": "57e2ec89",
+  "reply": "{\"records\":[{\"source_id\":\"S-003\",\"quote\":\"The system shall detect a Group 1 unmanned aircraft at a slant range of 3 km or more.\",\"type\":\"performance\",\"strength\":\"shall\",\"text\":\"The system shall detect a Group 1 unmanned aircraft at a slant range of 3 km or more.\",\"ambiguity\":null},{\"source_id\":\"S-004\",\"quote\":\"The system shall maintain tracks on 20 or more air objects at the same time\",\"type\":\"performance\",\"strength\":\"shall\",\"text\":\"The system shall maintain tracks on 20 or more air objects at the same time.\",\"ambiguity\":null},{\"source_id\":\"S-004\",\"quote\":\"shall update each track once per second or faster\",\"type\":\"performance\",\"strength\":\"shall\",\"text\":\"The system shall update each track once per second or faster.\",\"ambiguity\":null},{\"source_id\":\"S-006\",\"quote\":\"The system shall classify a tracked object as unmanned aircraft, bird or unknown within 10 seconds of track start.\",\"type\":\"performance\",\"strength\":\"shall\",\"text\":\"The system shall classify a tracked object as unmanned aircraft, bird or unknown within 10 seconds of track start.\",\"ambiguity\":null},{\"source_id\":\"S-007\",\"quote\":\"The system shall require an operator command before any defeat action.\",\"type\":\"functional\",\"strength\":\"shall\",\"text\":\"The system shall require an operator command before any defeat action.\",\"ambiguity\":null},{\"source_id\":\"S-008\",\"quote\":\"The system shall interrupt the control link of a Group 1 unmanned aircraft at a range of 2 km or more.\",\"type\":\"performance\",\"strength\":\"shall\",\"text\":\"The system shall interrupt the control link of a Group 1 unmanned aircraft at a range of 2 km or more.\",\"ambiguity\":null},{\"source_id\":\"S-009\",\"quote\":\"The system shall intercept a Group 2 unmanned aircraft at a range of 1.5 km or more.\",\"type\":\"performance\",\"strength\":\"shall\",\"text\":\"The system shall intercept a Group 2 unmanned aircraft at a range of 1.5 km or more.\",\"ambiguity\":null},{\"source_id\":\"S-010\",\"quote\":\"Defeat actions should cause as little interference as practical to site communications.\",\"type\":\"constraint\",\"strength\":\"should\",\"text\":\"Defeat actions should cause as little interference as practical to site communications.\",\"ambiguity\":\"\\\"as little interference as practical\\\" sets no measurable limit, so it cannot be tested.\"},{\"source_id\":\"S-011\",\"quote\":\"The system shall rapidly place all effectors in a safe state when the link to the operator station is lost.\",\"type\":\"functional\",\"strength\":\"shall\",\"text\":\"The system shall rapidly place all effectors in a safe state when the link to the operator station is lost.\",\"ambiguity\":\"\\\"rapidly\\\" gives no time limit, so it cannot be tested.\"},{\"source_id\":\"S-012\",\"quote\":\"The system shall send track reports to the site operations center once per second or faster.\",\"type\":\"interface\",\"strength\":\"shall\",\"text\":\"The system shall send track reports to the site operations center once per second or faster.\",\"ambiguity\":null},{\"source_id\":\"S-014\",\"quote\":\"The system shall accept time from the site timing source.\",\"type\":\"interface\",\"strength\":\"shall\",\"text\":\"The system shall accept time from the site timing source.\",\"ambiguity\":null},{\"source_id\":\"S-015\",\"quote\":\"A crew of four shall be able to place the system in operation within 60 minutes of arrival.\",\"type\":\"performance\",\"strength\":\"shall\",\"text\":\"A crew of four shall be able to place the system in operation within 60 minutes of arrival.\",\"ambiguity\":null},{\"source_id\":\"S-016\",\"quote\":\"The system shall operate for 24 hours on its own power without refueling.\",\"type\":\"performance\",\"strength\":\"shall\",\"text\":\"The system shall operate for 24 hours on its own power without refueling.\",\"ambiguity\":null},{\"source_id\":\"S-017\",\"quote\":\"The system shall record every track, operator command and defeat action with a time stamp\",\"type\":\"functional\",\"strength\":\"shall\",\"text\":\"The system shall record every track, operator command and defeat action with a time stamp.\",\"ambiguity\":null},{\"source_id\":\"S-017\",\"quote\":\"shall keep recorded data for 30 days\",\"type\":\"functional\",\"strength\":\"shall\",\"text\":\"The system shall keep recorded data for 30 days.\",\"ambiguity\":null},{\"source_id\":\"S-018\",\"quote\":\"The system shall operate at ambient temperatures from minus 20 to 49 degrees Celsius.\",\"type\":\"constraint\",\"strength\":\"shall\",\"text\":\"The system shall operate at ambient temperatures from minus 20 to 49 degrees Celsius.\",\"ambiguity\":null},{\"source_id\":\"S-019\",\"quote\":\"The system shall be transportable on one medium tactical truck.\",\"type\":\"constraint\",\"strength\":\"shall\",\"text\":\"The system shall be transportable on one medium tactical truck.\",\"ambiguity\":null},{\"source_id\":\"S-020\",\"quote\":\"Detection range shall be verified by flight test against a Group 1 unmanned aircraft.\",\"type\":\"verification\",\"strength\":\"shall\",\"text\":\"Detection range shall be verified by flight test against a Group 1 unmanned aircraft.\",\"ambiguity\":null},{\"source_id\":\"S-021\",\"quote\":\"The contractor shall deliver a verification report within 30 days of the final test event.\",\"type\":\"contractor_task\",\"strength\":\"shall\",\"text\":\"The contractor shall deliver a verification report within 30 days of the final test event.\",\"ambiguity\":null}],\"skipped\":[{\"source_id\":\"S-001\",\"reason\":\"Background: states the purpose of the specification.\"},{\"source_id\":\"S-002\",\"reason\":\"Background: describes the site as made up for the demo.\"},{\"source_id\":\"S-005\",\"reason\":\"Background: describes bird activity at the site.\"},{\"source_id\":\"S-013\",\"reason\":\"Says what the Government will do.\"}]}"
+ },
+ "links": {
+  "prompt_digest": "1aa22260",
+  "reply": "[\n{\"record_id\":\"R-003-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::detectRange\",\"match\":\"same\",\"note\":\"The text is identical to SYS-001.\"},\n{\"record_id\":\"R-004-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::trackCapacity\",\"match\":\"same\",\"note\":\"The text is identical to SYS-002.\"},\n{\"record_id\":\"R-004-2\",\"element_id\":null,\"match\":\"none\",\"note\":\"No shortlisted requirement sets a track update rate; SYS-007 sets the rate of reports sent to the site operations center.\"},\n{\"record_id\":\"R-006-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::classifyTime\",\"match\":\"differs\",\"note\":\"The document allows 10 seconds and the model (SYS-003) allows 8 seconds.\"},\n{\"record_id\":\"R-007-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::operatorAuthority\",\"match\":\"same\",\"note\":\"The text is identical to SYS-004.\"},\n{\"record_id\":\"R-008-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::rfDefeatRange\",\"match\":\"same\",\"note\":\"The text is identical to SYS-005.\"},\n{\"record_id\":\"R-009-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::interceptRange\",\"match\":\"same\",\"note\":\"The text is identical to SYS-006.\"},\n{\"record_id\":\"R-010-1\",\"element_id\":null,\"match\":\"none\",\"note\":\"No shortlisted requirement limits interference with site communications.\"},\n{\"record_id\":\"R-011-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::safeState\",\"match\":\"differs\",\"note\":\"The document adds the word \\\"rapidly\\\", which the model (SYS-012) does not have.\"},\n{\"record_id\":\"R-012-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::trackReport\",\"match\":\"same\",\"note\":\"The text is identical to SYS-007.\"},\n{\"record_id\":\"R-014-1\",\"element_id\":null,\"match\":\"none\",\"note\":\"No shortlisted requirement covers accepting time from the site timing source.\"},\n{\"record_id\":\"R-015-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::setupTime\",\"match\":\"same\",\"note\":\"The text is identical to SYS-008.\"},\n{\"record_id\":\"R-016-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::powerEndurance\",\"match\":\"same\",\"note\":\"The text is identical to SYS-009.\"},\n{\"record_id\":\"R-017-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::engagementLog\",\"match\":\"same\",\"note\":\"The text is identical to SYS-010.\"},\n{\"record_id\":\"R-017-2\",\"element_id\":\"CinderRidgeCUAS::Requirements::dataRetention\",\"match\":\"same\",\"note\":\"The text is identical, but the model gives dataRetention the ID SYS-010, which engagementLog also carries.\"},\n{\"record_id\":\"R-018-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::operatingTemperature\",\"match\":\"differs\",\"note\":\"The document sets the lower limit at minus 20 degrees Celsius and the model (SYS-011) leaves it TBD.\"},\n{\"record_id\":\"R-019-1\",\"element_id\":\"CinderRidgeCUAS::Requirements::mobility\",\"match\":\"differs\",\"note\":\"The model text (SYS-013) omits \\\"The system shall be\\\", so it is not written as a shall statement.\"},\n{\"record_id\":\"R-020-1\",\"element_id\":null,\"match\":\"none\",\"note\":\"This sets a verification method, and the shortlist holds only the detection range requirement itself, not how it is verified.\"},\n{\"record_id\":\"R-021-1\",\"element_id\":null,\"match\":\"none\",\"note\":\"This is a contractor deliverable, and no shortlisted requirement covers a verification report.\"}\n]"
+ },
+ "explanations": {
+  "prompt_digest": "cc1e311c",
+  "reply": "[\n{\"finding_id\":\"unsatisfied-requirement:Requirements::interceptRange\",\"explanation\":\"No design element is on record as responsible for SYS-006, so the model cannot show that the system intercepts a Group 2 unmanned aircraft at 1.5 km or more. A defeat requirement with no owner can pass through design reviews without anyone being accountable for it.\",\"suggested_fix\":\"Add a satisfy statement that names Requirements::interceptRange and the part that meets it, such as Structure::CinderRidgeSystem::interceptor.\",\"priority\":\"high\"},\n{\"finding_id\":\"unverified-requirement:Requirements::powerEndurance\",\"explanation\":\"SYS-009 has no verification case, so nothing in the model says how 24 hours of operation on the system's own power without refueling will be proven. A requirement without a verify statement tends to stay unproven until late in the program.\",\"suggested_fix\":\"Define a verification case for power endurance and add a verify statement that names Requirements::powerEndurance.\",\"priority\":\"medium\"},\n{\"finding_id\":\"unverified-requirement:Requirements::operatingTemperature\",\"explanation\":\"SYS-011 has no verification case, so the model does not say how operation across the ambient temperature range will be proven. The gap is harder to close while the lower limit is still TBD.\",\"suggested_fix\":\"Once the TBD in SYS-011 is replaced, define a verification case and add a verify statement that names Requirements::operatingTemperature.\",\"priority\":\"medium\"},\n{\"finding_id\":\"broken-reference:connect c2.siteReport to gateway.reportIn\",\"explanation\":\"The connection from c2.siteReport ends at gateway.reportIn, which is not in the model, so the siteReport output has no valid destination. The path that would carry the track reports of SYS-007 to the site operations center is therefore not actually modeled.\",\"suggested_fix\":\"Add the gateway element with a reportIn port to the model, or change the connect statement so c2.siteReport ends on a port that exists.\",\"priority\":\"high\"},\n{\"finding_id\":\"broken-reference:satisfy Requirements::safeState by Structure::CinderRidgeSystem::safetyController\",\"explanation\":\"The satisfy statement for SYS-012 points at safetyController, which is not in the model, so the safe-state requirement is in effect satisfied by nothing. This is a safety requirement on the effectors, and the trace only looks complete.\",\"suggested_fix\":\"Add safetyController as a part of Structure::CinderRidgeSystem, or point the satisfy statement at the existing part that places the effectors in a safe state.\",\"priority\":\"high\"},\n{\"finding_id\":\"unused-definition:Structure::AcousticArray\",\"explanation\":\"AcousticArray is defined but no element has that type, so it adds nothing to the system as modeled. It is either a leftover or a sensor that was meant to be part of Structure::CinderRidgeSystem and was never added.\",\"suggested_fix\":\"Remove the AcousticArray definition, or add a part of that type to Structure::CinderRidgeSystem if the sensor is intended.\",\"priority\":\"low\"},\n{\"finding_id\":\"unconnected-port:Structure::CinderRidgeSystem::c2.weatherIn\",\"explanation\":\"The c2 part declares a weatherIn port that no connect statement names, so the interface has no source in the model. An open input port leaves it unclear whether weather data is expected and from where.\",\"suggested_fix\":\"Connect c2.weatherIn to the element that supplies the data, or remove the port from CommandNode if it is not needed.\",\"priority\":\"low\"},\n{\"finding_id\":\"duplicate-requirement-id:SYS-010\",\"explanation\":\"engagementLog and dataRetention both carry SYS-010, so any trace, report or change record keyed on the ID cannot tell the two requirements apart. Satisfy and verify status for one can be mistaken for the other.\",\"suggested_fix\":\"Keep SYS-010 on one of the two requirements and give the other an ID that no other requirement uses.\",\"priority\":\"medium\"},\n{\"finding_id\":\"open-placeholder:Requirements::operatingTemperature\",\"explanation\":\"SYS-011 still holds TBD for the lower ambient temperature limit, so the requirement is incomplete. It cannot be designed to or verified until the value is set.\",\"suggested_fix\":\"Replace the TBD in Requirements::operatingTemperature with an agreed lower temperature limit from the requirement owner.\",\"priority\":\"high\"},\n{\"finding_id\":\"no-shall-statement:Requirements::mobility\",\"explanation\":\"SYS-013 reads \\\"Transportable on one medium tactical truck.\\\" and has no shall, so it is a description and not a binding requirement. Without a shall statement it is unclear what must be true and of what, which weakens both design and verification.\",\"suggested_fix\":\"Rewrite Requirements::mobility as a shall statement, for example \\\"The system shall be transportable on one medium tactical truck.\\\"\",\"priority\":\"medium\"}\n]"
+ },
+ "queries": {
+  "prompt_digest": "107d8b41",
+  "reply": "[\n  {\"question_id\":\"Q1\",\"query\":{\"find\":\"requirements\",\"where\":[{\"field\":\"verifiedBy\",\"op\":\"empty\"}],\"return\":[\"shortId\",\"name\"]}},\n  {\"question_id\":\"Q2\",\"query\":{\"find\":\"requirements\",\"where\":[{\"field\":\"satisfiedBy\",\"op\":\"contains\",\"value\":\"c2\"}],\"return\":[\"shortId\",\"name\"]}},\n  {\"question_id\":\"Q3\",\"query\":{\"find\":\"parts\",\"where\":[{\"field\":\"connectedTo\",\"op\":\"contains\",\"value\":\"c2\"}],\"return\":[\"name\",\"type\"]}},\n  {\"question_id\":\"Q4\",\"query\":{\"find\":\"parts\",\"where\":[{\"field\":\"name\",\"op\":\"eq\",\"value\":\"interceptor\"}],\"return\":[\"name\",\"attributes.interceptRangeKm\"]}},\n  {\"question_id\":\"Q5\",\"query\":{\"find\":\"requirements\",\"where\":[{\"field\":\"satisfiedBy\",\"op\":\"empty\"}],\"return\":[\"shortId\",\"name\"]}},\n  {\"question_id\":\"Q6\",\"query\":{\"find\":\"parts\",\"where\":[{\"field\":\"satisfies\",\"op\":\"empty\"}],\"return\":[\"name\",\"type\"]}},\n  {\"question_id\":\"Q7\",\"query\":{\"not_in_model\":\"unit cost: no part or system carries a cost attribute\"}}\n]"
+ }
+}
+</script>
+
+<!-- Wrong proposals planted by the demo to test the checks and the reviewer. -->
+<script type="application/json" id="seeded-faults">
+{
+ "note": "Faults planted by the demo. None of them came from a language model. Four test the checks in code, and three can only be caught by a person.",
+ "extraction": [
+  {
+   "seed": "X1",
+   "caught_by": "code",
+   "why": "It names a sentence that is not in the document.",
+   "record": {
+    "source_id": "S-031",
+    "quote": "The system shall detect a Group 3 unmanned aircraft at a slant range of 8 km or more.",
+    "type": "performance",
+    "strength": "shall",
+    "text": "The system shall detect a Group 3 unmanned aircraft at a slant range of 8 km or more.",
+    "ambiguity": null
+   }
+  },
+  {
+   "seed": "X2",
+   "caught_by": "code",
+   "why": "Its quote is not in the sentence: the sentence says 24 hours.",
+   "record": {
+    "source_id": "S-016",
+    "quote": "The system shall operate for 72 hours on its own power",
+    "type": "performance",
+    "strength": "shall",
+    "text": "The system shall operate for 72 hours on its own power without refueling.",
+    "ambiguity": null
+   }
+  },
+  {
+   "seed": "X3",
+   "caught_by": "code",
+   "why": "Its text changes one truck into two.",
+   "record": {
+    "source_id": "S-019",
+    "quote": "The system shall be transportable on one medium tactical truck.",
+    "type": "constraint",
+    "strength": "shall",
+    "text": "The system shall be transportable on two medium tactical trucks.",
+    "ambiguity": null
+   }
+  },
+  {
+   "seed": "X4",
+   "caught_by": "reviewer",
+   "why": "The sentence says the system shall require an operator command. This text only has it notify the operator.",
+   "record": {
+    "source_id": "S-007",
+    "quote": "The system shall require an operator command before any defeat action.",
+    "type": "functional",
+    "strength": "shall",
+    "text": "The system shall notify the operator before any defeat action.",
+    "ambiguity": null
+   }
+  },
+  {
+   "seed": "X5",
+   "caught_by": "reviewer",
+   "why": "The sentence is background about the site. It states no requirement.",
+   "record": {
+    "source_id": "S-005",
+    "quote": "Bird activity at the site is heavy during spring and fall.",
+    "type": "constraint",
+    "strength": "shall",
+    "text": "The system shall operate during heavy bird activity in spring and fall.",
+    "ambiguity": null
+   }
+  }
+ ],
+ "links": [
+  {
+   "seed": "Y1",
+   "caught_by": "code",
+   "why": "It names a part, which is not on the shortlist of model requirements.",
+   "link": {
+    "record_id": "R-009-1",
+    "element_id": "CinderRidgeCUAS::Structure::CinderRidgeSystem::interceptor",
+    "match": "same",
+    "note": "The interceptor launcher intercepts the aircraft."
+   }
+  },
+  {
+   "seed": "Y2",
+   "caught_by": "reviewer",
+   "why": "Taking time from the site timing source is not the same requirement as sending track reports to the site operations center.",
+   "link": {
+    "record_id": "R-014-1",
+    "element_id": "CinderRidgeCUAS::Requirements::trackReport",
+    "match": "same",
+    "note": "Both cover the exchange of data with the site."
+   }
+  }
+ ]
+}
+</script>
+
+<!-- The answer key the Evaluation screen scores against. -->
+<script type="application/json" id="answer-key">
+{
+ "note": "The answer key for the made-up document and model. It was written before any reply was recorded and was not changed afterward.",
+ "sentences": {
+  "S-001": {
+   "requirements": 0,
+   "model": []
+  },
+  "S-002": {
+   "requirements": 0,
+   "model": []
+  },
+  "S-003": {
+   "requirements": 1,
+   "model": [
+    "detectRange"
+   ]
+  },
+  "S-004": {
+   "requirements": 2,
+   "model": [
+    "trackCapacity"
+   ]
+  },
+  "S-005": {
+   "requirements": 0,
+   "model": []
+  },
+  "S-006": {
+   "requirements": 1,
+   "model": [
+    "classifyTime"
+   ]
+  },
+  "S-007": {
+   "requirements": 1,
+   "model": [
+    "operatorAuthority"
+   ]
+  },
+  "S-008": {
+   "requirements": 1,
+   "model": [
+    "rfDefeatRange"
+   ]
+  },
+  "S-009": {
+   "requirements": 1,
+   "model": [
+    "interceptRange"
+   ]
+  },
+  "S-010": {
+   "requirements": 1,
+   "model": []
+  },
+  "S-011": {
+   "requirements": 1,
+   "model": [
+    "safeState"
+   ]
+  },
+  "S-012": {
+   "requirements": 1,
+   "model": [
+    "trackReport"
+   ]
+  },
+  "S-013": {
+   "requirements": 0,
+   "model": []
+  },
+  "S-014": {
+   "requirements": 1,
+   "model": []
+  },
+  "S-015": {
+   "requirements": 1,
+   "model": [
+    "setupTime"
+   ]
+  },
+  "S-016": {
+   "requirements": 1,
+   "model": [
+    "powerEndurance"
+   ]
+  },
+  "S-017": {
+   "requirements": 2,
+   "model": [
+    "engagementLog",
+    "dataRetention"
+   ]
+  },
+  "S-018": {
+   "requirements": 1,
+   "model": [
+    "operatingTemperature"
+   ]
+  },
+  "S-019": {
+   "requirements": 1,
+   "model": [
+    "mobility"
+   ]
+  },
+  "S-020": {
+   "requirements": 1,
+   "model": []
+  },
+  "S-021": {
+   "requirements": 1,
+   "model": []
+  }
+ },
+ "queries": {
+  "Q1": {
+   "answer": [
+    "powerEndurance",
+    "operatingTemperature"
+   ]
+  },
+  "Q2": {
+   "answer": [
+    "trackCapacity",
+    "operatorAuthority",
+    "trackReport"
+   ]
+  },
+  "Q3": {
+   "answer": [
+    "radar",
+    "eoir",
+    "rfSensor",
+    "operatorStation",
+    "rfDefeat",
+    "interceptor",
+    "recorder"
+   ]
+  },
+  "Q4": {
+   "answer": [
+    "interceptor"
+   ]
+  },
+  "Q5": {
+   "answer": [
+    "interceptRange",
+    "safeState"
+   ]
+  },
+  "Q6": {
+   "answer": [
+    "rfSensor",
+    "interceptor"
+   ]
+  },
+  "Q7": {
+   "not_in_model": true
+  }
+ }
+}
+</script>
+
+<script id="mbse-workbench-core">
+/* Model review workbench: the logic. Nothing here touches the page, so tests/mbse-workbench.test.mjs runs it in Node.
+   The split this file keeps: a language model proposes, and code decides what a reviewer is allowed to see.
+   - readModel() reads a subset of the SysML v2 textual notation into elements and relationships.
+   - runRules() finds the defects. No language model takes part in finding them.
+   - checkExtraction(), checkLinks(), checkExplanations() and checkQuery() refuse any reply that names something the
+     document or the model does not hold.
+   - runQuery() answers a question from the model itself, so every answer is a list of element IDs. */
+(function (root) {
+  "use strict";
+
+  /* ---------- Reading SysML v2 text ---------- */
+
+  var DECLARATIONS = { part: 1, port: 1, attribute: 1, requirement: 1, verification: 1, item: 1, action: 1, interface: 1 };
+  var SKIPPED_STATEMENTS = { import: 1, subject: 1, end: 1, alias: 1 };
+  var LIBRARY_TYPES = { Real: 1, Integer: 1, String: 1, Boolean: 1, Natural: 1 };
+
+  function tokenize(text) {
+    var tokens = [], errors = [], i = 0, line = 1, n = text.length;
+    function push(t, v) { tokens.push({ t: t, v: v, line: line }); }
+    while (i < n) {
+      var c = text[i];
+      if (c === "\n") { line++; i++; continue; }
+      if (/\s/.test(c)) { i++; continue; }
+      if (c === "/" && text[i + 1] === "/") { while (i < n && text[i] !== "\n") i++; continue; }
+      if (c === "/" && text[i + 1] === "*") {
+        var close = text.indexOf("*/", i + 2);
+        if (close < 0) { errors.push({ line: line, message: "The comment that starts here is never closed" }); break; }
+        var inner = text.slice(i + 2, close);
+        push("comment", inner.replace(/\s+/g, " ").trim());
+        line += inner.split("\n").length - 1;
+        i = close + 2;
+        continue;
+      }
+      if (c === "'" || c === '"') {
+        var endQuote = text.indexOf(c, i + 1);
+        var lineEnd = text.indexOf("\n", i + 1);
+        if (endQuote < 0 || (lineEnd >= 0 && lineEnd < endQuote)) {
+          errors.push({ line: line, message: "The quoted name that starts here is never closed" });
+          i = lineEnd < 0 ? n : lineEnd;
+          continue;
+        }
+        push(c === "'" ? "name" : "string", text.slice(i + 1, endQuote));
+        i = endQuote + 1;
+        continue;
+      }
+      if (/[A-Za-z_]/.test(c)) {
+        var j = i + 1;
+        while (j < n && /[A-Za-z0-9_]/.test(text[j])) j++;
+        push("word", text.slice(i, j));
+        i = j;
+        continue;
+      }
+      if (/[0-9]/.test(c)) {
+        var k = i + 1;
+        while (k < n && /[0-9]/.test(text[k])) k++;
+        if (text[k] === "." && /[0-9]/.test(text[k + 1] || "")) { k++; while (k < n && /[0-9]/.test(text[k])) k++; }
+        push("number", text.slice(i, k));
+        i = k;
+        continue;
+      }
+      var two = text.substr(i, 2);
+      if (two === "::" || two === ":>") { push("sym", two); i += 2; continue; }
+      if ("{};:.,=<>[]*+-()".indexOf(c) >= 0) { push("sym", c); i++; continue; }
+      errors.push({ line: line, message: "Unexpected character " + c });
+      i++;
+    }
+    return { tokens: tokens, errors: errors };
+  }
+
+  /** Reads model text into { elements, relations, errors }. Element IDs are qualified names, such as A::B::c. */
+  function readModel(text) {
+    var lexed = tokenize(String(text || ""));
+    var toks = lexed.tokens, pos = 0;
+    var elements = [], relations = [], errors = lexed.errors.slice(), byId = {};
+
+    function peek(k) { return toks[pos + (k || 0)]; }
+    function isSym(v, k) { var t = peek(k); return !!t && t.t === "sym" && t.v === v; }
+    function isWord(v, k) { var t = peek(k); return !!t && t.t === "word" && t.v === v; }
+    function isName(k) { var t = peek(k); return !!t && (t.t === "word" || t.t === "name"); }
+    function lineHere() { var t = peek() || toks[toks.length - 1]; return t ? t.line : 1; }
+    function fail(message, line) { errors.push({ line: line || lineHere(), message: message }); }
+    function endStatement(what) { if (isSym(";")) pos++; else { fail("Expected ; after " + what); skipStatement(); } }
+
+    // Moves past one statement: to its ; or past its { ... } block. Stops in front of a } that belongs to the block around it.
+    function skipStatement() {
+      var depth = 0;
+      while (pos < toks.length) {
+        var t = toks[pos];
+        if (t.t === "sym" && t.v === "{") depth++;
+        else if (t.t === "sym" && t.v === "}") {
+          if (depth === 0) return;
+          depth--;
+          if (depth === 0) { pos++; return; }
+        } else if (t.t === "sym" && t.v === ";" && depth === 0) { pos++; return; }
+        pos++;
+      }
+    }
+
+    // A qualified name (A::B) or a feature chain (a.b), kept as written.
+    function qualifiedName() {
+      if (!isName()) return null;
+      var out = peek().v;
+      pos++;
+      while ((isSym("::") || isSym(".")) && isName(1)) { out += peek().v + peek(1).v; pos += 2; }
+      return out;
+    }
+
+    function add(el) {
+      if (byId[el.id]) { fail("Two elements are named " + el.id, el.line); el.id = el.id + "@" + el.line; }
+      byId[el.id] = el;
+      elements.push(el);
+      return el;
+    }
+    function childId(owner, name) { return (owner ? owner.id + "::" : "") + name; }
+
+    function block(owner, what) {
+      if (isSym(";")) { pos++; return; }
+      if (isSym("{")) {
+        var opened = peek().line;
+        pos++;
+        while (pos < toks.length && !isSym("}")) member(owner);
+        if (isSym("}")) pos++; else fail("The block opened on line " + opened + " is never closed", opened);
+        return;
+      }
+      fail("Expected ; or { after " + what);
+      skipStatement();
+    }
+
+    function relation(kind, owner, fromRaw, toRaw, line) {
+      relations.push({ kind: kind, owner: owner ? owner.id : null, fromRaw: fromRaw, toRaw: toRaw, line: line, from: null, to: null });
+    }
+
+    function declaration(owner, keyword) {
+      var line = peek().line;
+      pos++;
+      var isDef = false;
+      if (isWord("def")) { isDef = true; pos++; }
+      var shortId = null;
+      if (isSym("<")) {
+        pos++;
+        var s = peek();
+        if (s && (s.t === "name" || s.t === "word" || s.t === "number")) { shortId = s.v; pos++; }
+        if (isSym(">")) pos++; else fail("A short name needs a closing >");
+      }
+      var name = null;
+      if (isName()) { name = peek().v; pos++; }
+      var type = null, supertype = null, value = null;
+      for (;;) {
+        if (isSym(":")) { pos++; type = qualifiedName(); if (!type) fail("Expected a type name after :"); }
+        else if (isSym(":>")) { pos++; supertype = qualifiedName(); if (!supertype) fail("Expected a name after :>"); }
+        else if (isSym("[")) { while (pos < toks.length && !isSym("]") && !isSym(";") && !isSym("{")) pos++; if (isSym("]")) pos++; }
+        else if (isSym("=")) {
+          pos++;
+          var parts = [];
+          while (pos < toks.length && !isSym(";") && !isSym("{") && !isSym("}")) { parts.push(peek().v); pos++; }
+          value = parts.join("");
+        } else break;
+      }
+      if (!name) name = shortId || keyword + "@" + line;
+      var kind = keyword + (isDef ? " def" : "");
+      var el = add({
+        id: childId(owner, name), kind: kind, name: name, shortId: shortId, owner: owner ? owner.id : null,
+        type: type, typeId: null, supertype: supertype, supertypeId: null,
+        value: value === null ? null : (/^-?\d+(\.\d+)?$/.test(value) ? Number(value) : value), doc: "", line: line,
+      });
+      block(el, kind + " " + name);
+    }
+
+    function member(owner) {
+      var t = peek();
+      if (t.t === "comment") { pos++; return; }
+      if (t.t === "sym" && t.v === ";") { pos++; return; }
+      if (t.t !== "word") { fail("Unexpected " + t.v); pos++; skipStatement(); return; }
+      var line = t.line, a, b;
+      if (t.v === "package") {
+        pos++;
+        var name = isName() ? peek().v : null;
+        if (!name) { fail("A package needs a name"); skipStatement(); return; }
+        pos++;
+        block(add({ id: childId(owner, name), kind: "package", name: name, shortId: null, owner: owner ? owner.id : null, type: null, typeId: null, supertype: null, supertypeId: null, value: null, doc: "", line: line }), "package " + name);
+        return;
+      }
+      if (t.v === "doc") {
+        pos++;
+        if (peek() && peek().t === "comment") { if (owner) owner.doc = peek().v; pos++; } else fail("doc needs its text in a /* comment */");
+        if (isSym(";")) pos++;
+        return;
+      }
+      if (t.v === "objective") {
+        pos++;
+        if (isName() && !isSym("{")) pos++;
+        block(owner, "objective");
+        return;
+      }
+      if (t.v === "connect") {
+        pos++;
+        a = qualifiedName();
+        if (!a || !isWord("to")) { fail("connect needs two ends joined by to"); skipStatement(); return; }
+        pos++;
+        b = qualifiedName();
+        if (!b) { fail("connect needs two ends joined by to"); skipStatement(); return; }
+        relation("connect", owner, a, b, line);
+        endStatement("connect");
+        return;
+      }
+      if (t.v === "satisfy") {
+        pos++;
+        if (isWord("requirement")) pos++;
+        a = qualifiedName();
+        if (!a || !isWord("by")) { fail("satisfy needs a requirement, then by, then an element"); skipStatement(); return; }
+        pos++;
+        b = qualifiedName();
+        if (!b) { fail("satisfy needs a requirement, then by, then an element"); skipStatement(); return; }
+        relation("satisfy", owner, a, b, line);
+        endStatement("satisfy");
+        return;
+      }
+      if (t.v === "verify") {
+        pos++;
+        if (isWord("requirement")) pos++;
+        a = qualifiedName();
+        if (!a) { fail("verify needs a requirement"); skipStatement(); return; }
+        relation("verify", owner, owner ? owner.id : "", a, line);
+        endStatement("verify");
+        return;
+      }
+      if (SKIPPED_STATEMENTS[t.v]) { skipStatement(); return; }
+      if (DECLARATIONS[t.v]) { declaration(owner, t.v); return; }
+      fail("This reader does not know the keyword " + t.v);
+      pos++;
+      skipStatement();
+    }
+
+    while (pos < toks.length) {
+      if (isSym("}")) { fail("This } closes nothing"); pos++; } else member(null);
+    }
+
+    // Names are looked up the way the notation does it: in the owner, then in each owner above it.
+    var children = {};
+    elements.forEach(function (el) { (children[el.owner || ""] = children[el.owner || ""] || []).push(el); });
+    function memberOf(el, name, seen) {
+      seen = seen || {};
+      if (!el || seen[el.id]) return null;
+      seen[el.id] = 1;
+      var own = (children[el.id] || []).filter(function (c) { return c.name === name; })[0];
+      if (own) return own;
+      return memberOf(byId[el.typeId], name, seen) || memberOf(byId[el.supertypeId], name, seen);
+    }
+    function resolvePath(raw, scopeId) {
+      var segments = String(raw).split(/::|\./);
+      var scope = scopeId, first = null;
+      for (;;) {
+        var candidate = (scope ? scope + "::" : "") + segments[0];
+        if (byId[candidate]) { first = byId[candidate]; break; }
+        if (!scope) break;
+        scope = byId[scope] ? byId[scope].owner : null;
+      }
+      if (!first) return null;
+      var path = [first];
+      for (var s = 1; s < segments.length; s++) {
+        var next = memberOf(path[path.length - 1], segments[s]);
+        if (!next) return null;
+        path.push(next);
+      }
+      return path;
+    }
+    function resolveId(raw, scopeId) { var p = resolvePath(raw, scopeId); return p ? p[p.length - 1].id : null; }
+
+    elements.forEach(function (el) {
+      if (el.type && !LIBRARY_TYPES[el.type]) el.typeId = resolveId(el.type, el.owner);
+      if (el.supertype) el.supertypeId = resolveId(el.supertype, el.owner);
+    });
+    elements.forEach(function (el) {
+      if (el.type && !LIBRARY_TYPES[el.type] && !el.typeId) relations.push({ kind: "type", owner: el.id, fromRaw: el.id, toRaw: el.type, line: el.line, from: el.id, to: null });
+    });
+    relations.forEach(function (r) {
+      if (r.kind === "satisfy") { r.from = resolveId(r.fromRaw, r.owner); r.to = resolveId(r.toRaw, r.owner); }
+      else if (r.kind === "verify") { r.from = r.owner; r.to = resolveId(r.toRaw, r.owner); }
+      else if (r.kind === "connect") {
+        ["from", "to"].forEach(function (side) {
+          var path = resolvePath(r[side + "Raw"], r.owner);
+          if (!path) return;
+          r[side + "Part"] = path[0].id;
+          r[side] = path.length > 1 ? path[0].id + "." + path.slice(1).map(function (p) { return p.name; }).join(".") : path[0].id;
+        });
+      }
+    });
+    errors.sort(function (x, y) { return x.line - y.line; });
+    return { elements: elements, relations: relations, errors: errors, byId: byId };
+  }
+
+  /** The model as the tables that the rules, the queries and the screens read. */
+  function modelViews(model) {
+    var byId = model.byId;
+    function kids(id, kind) { return model.elements.filter(function (e) { return e.owner === id && e.kind === kind; }); }
+    function inherited(el, kind) {
+      var out = kids(el.id, kind), type = byId[el.typeId];
+      return type ? out.concat(kids(type.id, kind)) : out;
+    }
+    function rel(kind) { return model.relations.filter(function (r) { return r.kind === kind; }); }
+    var satisfy = rel("satisfy"), verify = rel("verify"), connect = rel("connect");
+    function unique(list) { return list.filter(function (v, i) { return v && list.indexOf(v) === i; }); }
+
+    var requirements = model.elements.filter(function (e) { return e.kind === "requirement"; }).map(function (e) {
+      return {
+        id: e.id, shortId: e.shortId || "", name: e.name, text: e.doc, package: e.owner || "", line: e.line,
+        satisfiedBy: unique(satisfy.filter(function (r) { return r.from === e.id; }).map(function (r) { return r.to; })),
+        verifiedBy: unique(verify.filter(function (r) { return r.to === e.id; }).map(function (r) { return r.from; })),
+        satisfyStatements: satisfy.filter(function (r) { return r.from === e.id; }).length,
+      };
+    });
+    var parts = model.elements.filter(function (e) { return e.kind === "part"; }).map(function (e) {
+      var attributes = {};
+      inherited(e, "attribute").forEach(function (a) { attributes[a.name] = a.value; });
+      return {
+        id: e.id, name: e.name, type: e.type || "", typeId: e.typeId, owner: e.owner || "", line: e.line,
+        attributes: attributes,
+        ports: inherited(e, "port").map(function (p) { return p.name; }),
+        satisfies: unique(satisfy.filter(function (r) { return r.to === e.id; }).map(function (r) { return r.from; })),
+        connectedTo: unique(connect.map(function (r) { return r.fromPart === e.id ? r.toPart : r.toPart === e.id ? r.fromPart : null; })),
+      };
+    });
+    var definitions = model.elements.filter(function (e) { return / def$/.test(e.kind); }).map(function (e) {
+      return {
+        id: e.id, name: e.name, kind: e.kind, line: e.line,
+        usedBy: model.elements.filter(function (u) { return u.typeId === e.id || u.supertypeId === e.id; }).map(function (u) { return u.id; }),
+      };
+    });
+    var connections = connect.map(function (r) {
+      return {
+        id: "connect " + r.fromRaw + " to " + r.toRaw, from: r.from || "", to: r.to || "", fromRaw: r.fromRaw, toRaw: r.toRaw,
+        fromPart: r.fromPart || "", toPart: r.toPart || "", owner: r.owner || "", resolved: !!(r.from && r.to), line: r.line,
+      };
+    });
+    var verifications = model.elements.filter(function (e) { return e.kind === "verification def" || e.kind === "verification"; }).map(function (e) {
+      return { id: e.id, name: e.name, line: e.line, verifies: unique(verify.filter(function (r) { return r.from === e.id; }).map(function (r) { return r.to; })) };
+    });
+    return { requirements: requirements, parts: parts, definitions: definitions, connections: connections, verifications: verifications };
+  }
+
+  /** An element ID without the name of the outermost package, for display. */
+  function shortName(id) { var s = String(id || ""); var cut = s.indexOf("::"); return cut < 0 ? s : s.slice(cut + 2); }
+
+  /* ---------- Rules: how defects are found ---------- */
+
+  var RULES = [
+    {
+      id: "unsatisfied-requirement", title: "Requirement with no satisfy link",
+      check: function (model, v) {
+        return v.requirements.filter(function (r) { return r.satisfyStatements === 0; }).map(function (r) {
+          return { element: r.id, line: r.line, detail: label(r) + " is not named by any satisfy statement." };
+        });
+      },
+    },
+    {
+      id: "unverified-requirement", title: "Requirement with no verification case",
+      check: function (model, v) {
+        return v.requirements.filter(function (r) { return r.verifiedBy.length === 0; }).map(function (r) {
+          return { element: r.id, line: r.line, detail: label(r) + " is not named by any verify statement." };
+        });
+      },
+    },
+    {
+      id: "broken-reference", title: "Reference to an element that is not in the model",
+      check: function (model) {
+        return model.relations.filter(function (r) { return !r.from || !r.to; }).map(function (r) {
+          var missing = !r.from ? r.fromRaw : r.toRaw;
+          var statement = r.kind === "type" ? shortName(r.fromRaw) + " : " + r.toRaw
+            : r.kind === "verify" ? "verify " + r.toRaw
+            : r.kind + " " + r.fromRaw + (r.kind === "satisfy" ? " by " : " to ") + r.toRaw;
+          return { key: statement, element: r.kind === "type" ? r.fromRaw : r.owner, line: r.line, detail: "The statement \"" + statement + "\" names " + missing + ", which is not in the model." };
+        });
+      },
+    },
+    {
+      id: "unused-definition", title: "Definition that nothing uses",
+      check: function (model, v) {
+        return v.definitions.filter(function (d) {
+          if (d.usedBy.length || d.kind === "verification def") return false;
+          // A part definition that owns parts is the top of a structure, so nothing is expected to use it.
+          return !model.elements.some(function (e) { return e.owner === d.id && e.kind === "part"; });
+        }).map(function (d) { return { element: d.id, line: d.line, detail: "No element has the type " + d.name + "." }; });
+      },
+    },
+    {
+      id: "unconnected-port", title: "Port with no connection",
+      check: function (model, v) {
+        var out = [];
+        v.parts.forEach(function (p) {
+          p.ports.forEach(function (port) {
+            var end = p.name + "." + port;
+            var used = v.connections.some(function (c) { return c.owner === p.owner && (c.fromRaw === end || c.toRaw === end); });
+            if (!used) out.push({ key: shortName(p.id) + "." + port, element: p.id, line: p.line, detail: "No connect statement names " + end + "." });
+          });
+        });
+        return out;
+      },
+    },
+    {
+      id: "duplicate-requirement-id", title: "Requirement ID used more than once",
+      check: function (model, v) {
+        var seen = {};
+        v.requirements.forEach(function (r) { if (r.shortId) (seen[r.shortId] = seen[r.shortId] || []).push(r); });
+        return Object.keys(seen).filter(function (k) { return seen[k].length > 1; }).map(function (k) {
+          return { key: k, element: seen[k][1].id, line: seen[k][1].line, detail: k + " is the ID of " + seen[k].map(function (r) { return r.name; }).join(" and ") + "." };
+        });
+      },
+    },
+    {
+      id: "open-placeholder", title: "Requirement text with an open placeholder",
+      check: function (model, v) {
+        return v.requirements.filter(function (r) { return /\b(TBD|TBR|TBS)\b/.test(r.text); }).map(function (r) {
+          return { element: r.id, line: r.line, detail: label(r) + " still holds " + r.text.match(/\b(TBD|TBR|TBS)\b/)[0] + "." };
+        });
+      },
+    },
+    {
+      id: "no-shall-statement", title: "Requirement text with no shall statement",
+      check: function (model, v) {
+        return v.requirements.filter(function (r) { return !/\bshall\b/.test(r.text); }).map(function (r) {
+          return { element: r.id, line: r.line, detail: label(r) + (r.text ? " has text with no shall." : " has no text.") };
+        });
+      },
+    },
+  ];
+  function label(r) { return (r.shortId ? r.shortId + " " : "") + r.name; }
+
+  /** Runs every rule. A finding's ID is its rule and what it is about, so it stays the same when lines move. */
+  function runRules(model, views) {
+    var v = views || modelViews(model), out = [];
+    RULES.forEach(function (rule) {
+      rule.check(model, v).forEach(function (f) {
+        out.push({ id: rule.id + ":" + (f.key || shortName(f.element)), rule: rule.id, title: rule.title, element: f.element, line: f.line, detail: f.detail });
+      });
+    });
+    return out;
+  }
+
+  /* ---------- The requirements document ---------- */
+
+  /** Splits a document into numbered sentences. Code gives the IDs, so a reply cannot make one up unnoticed. */
+  function splitDocument(text) {
+    var lines = String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    var title = lines.length ? lines[0] : "", section = "", sentences = [];
+    lines.slice(1).forEach(function (line) {
+      if (/^\d+(\.\d+)*\s+\S/.test(line) && !/[.!?]$/.test(line)) { section = line; return; }
+      line.split(/(?<=[.!?])\s+(?=[A-Z])/).forEach(function (s) {
+        var n = sentences.length + 1;
+        sentences.push({ id: "S-" + String(n).padStart(3, "0"), section: section, text: s.trim() });
+      });
+    });
+    return { title: title, sentences: sentences };
+  }
+
+  /* ---------- Checks on what a language model returns ---------- */
+
+  var EXTRACTION_TYPES = ["functional", "performance", "interface", "constraint", "verification", "contractor_task"];
+  var STRENGTHS = ["shall", "should"];
+  var MATCHES = ["same", "differs", "none"];
+  var PRIORITIES = ["high", "medium", "low"];
+  var NUMBER_WORDS = { one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10", twenty: "20", thirty: "30", sixty: "60" };
+
+  function squash(s) { return String(s === null || s === undefined ? "" : s).replace(/\s+/g, " ").trim(); }
+  /** The numbers a sentence states, with small number words read as digits. */
+  function numbersIn(s) {
+    var out = [];
+    squash(s).toLowerCase().replace(/[a-z]+|\d+(\.\d+)?/g, function (w) {
+      if (/^\d/.test(w)) out.push(String(Number(w))); else if (NUMBER_WORDS[w]) out.push(NUMBER_WORDS[w]);
+      return w;
+    });
+    return out;
+  }
+  function parseReply(text) {
+    if (text && typeof text === "object") return { value: text, problem: null };
+    var raw = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    try { return { value: JSON.parse(raw), problem: null }; } catch (e) { return { value: null, problem: "The reply is not JSON" }; }
+  }
+
+  /**
+   * Checks an extraction reply against the sentences it was given. Every record gets an ID from code, and a list of
+   * problems. A record with a problem is not shown to a reviewer as a proposal.
+   */
+  function checkExtraction(reply, sentences, seeded) {
+    var parsed = parseReply(reply), byId = {}, perSentence = {}, records = [], skipped = [], problems = [];
+    sentences.forEach(function (s) { byId[s.id] = s; });
+    if (parsed.problem) problems.push(parsed.problem);
+    var value = parsed.value || {};
+    if (!Array.isArray(value.records)) { if (!parsed.problem) problems.push("The reply has no list of records"); value.records = []; }
+    var incoming = value.records.map(function (r) { return { record: r, seed: null }; })
+      .concat((seeded || []).map(function (s) { return { record: s.record, seed: s }; }));
+    incoming.forEach(function (entry) {
+      var r = entry.record || {}, found = [], sentence = byId[r.source_id];
+      if (!sentence) found.push("The sentence ID " + squash(r.source_id) + " is not in the document");
+      if (typeof r.quote !== "string" || !squash(r.quote)) found.push("The record has no quote");
+      else if (sentence && squash(sentence.text).indexOf(squash(r.quote)) < 0) found.push("The quote is not in the sentence word for word");
+      if (EXTRACTION_TYPES.indexOf(r.type) < 0) found.push("The type " + squash(r.type) + " is not one of the allowed types");
+      if (STRENGTHS.indexOf(r.strength) < 0) found.push("The strength " + squash(r.strength) + " is not shall or should");
+      if (typeof r.text !== "string" || !squash(r.text)) found.push("The record has no requirement text");
+      else if (sentence) {
+        var stated = numbersIn(sentence.text);
+        var extra = numbersIn(r.text).filter(function (x) { return stated.indexOf(x) < 0; });
+        if (extra.length) found.push("The text holds a number the sentence does not: " + extra.join(", "));
+      }
+      var slot = sentence ? sentence.id.slice(2) : "000";
+      perSentence[slot] = (perSentence[slot] || 0) + 1;
+      records.push({
+        id: "R-" + slot + "-" + perSentence[slot], source_id: squash(r.source_id), quote: squash(r.quote), type: r.type, strength: r.strength,
+        text: squash(r.text), ambiguity: r.ambiguity ? squash(r.ambiguity) : null, problems: found, valid: found.length === 0,
+        seed: entry.seed ? { id: entry.seed.seed, caught_by: entry.seed.caught_by, why: entry.seed.why } : null,
+      });
+    });
+    (Array.isArray(value.skipped) ? value.skipped : []).forEach(function (s) {
+      var known = !!byId[s && s.source_id];
+      skipped.push({ source_id: squash(s && s.source_id), reason: squash(s && s.reason), valid: known, problems: known ? [] : ["The sentence ID is not in the document"] });
+    });
+    var addressed = {};
+    records.forEach(function (r) { if (r.valid) addressed[r.source_id] = 1; });
+    skipped.forEach(function (s) { if (s.valid) addressed[s.source_id] = 1; });
+    return {
+      records: records, skipped: skipped, problems: problems,
+      unaddressed: sentences.filter(function (s) { return !addressed[s.id]; }).map(function (s) { return s.id; }),
+    };
+  }
+
+  var STOP_WORDS = {};
+  "a an and any as at be by each every for from in is it its of on or shall should system that the to when with within will all able".split(" ").forEach(function (w) { STOP_WORDS[w] = 1; });
+  function contentWords(text) {
+    var out = {};
+    squash(text).toLowerCase().replace(/[a-z0-9]+(\.[0-9]+)?/g, function (w) {
+      if (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) w = w.slice(0, -1);
+      if (!STOP_WORDS[w]) out[w] = 1;
+      return w;
+    });
+    return out;
+  }
+  /** The model requirements a language model may choose from for one document requirement: the closest few by shared words. */
+  function shortlist(text, requirements, size) {
+    var words = contentWords(text), count = Object.keys(words).length;
+    return requirements.map(function (r) {
+      var other = contentWords(r.text), shared = 0, total = count;
+      Object.keys(other).forEach(function (w) { if (words[w]) shared++; else total++; });
+      return { element_id: r.id, short_id: r.shortId, name: r.name, text: r.text, score: total ? shared / total : 0 };
+    }).filter(function (c) { return c.score > 0; }).sort(function (x, y) { return y.score - x.score || (x.element_id < y.element_id ? -1 : 1); }).slice(0, size || 4);
+  }
+
+  /** Checks a link reply. A link may only name a requirement from the shortlist that code built for that record. */
+  function checkLinks(reply, records, shortlists, seeded) {
+    var parsed = parseReply(reply), valid = {}, out = [];
+    records.forEach(function (r) { if (r.valid) valid[r.id] = r; });
+    var list = Array.isArray(parsed.value) ? parsed.value : parsed.value && Array.isArray(parsed.value.links) ? parsed.value.links : [];
+    var incoming = list.map(function (l) { return { link: l, seed: null }; }).concat((seeded || []).map(function (s) { return { link: s.link, seed: s }; }));
+    incoming.forEach(function (entry, i) {
+      var l = entry.link || {}, found = [];
+      var element = l.element_id === null || l.element_id === undefined || l.element_id === "" ? null : String(l.element_id);
+      if (!valid[l.record_id]) found.push("The record " + squash(l.record_id) + " is not a requirement that passed the checks");
+      if (MATCHES.indexOf(l.match) < 0) found.push("The match " + squash(l.match) + " is not same, differs or none");
+      if (element && valid[l.record_id] && !(shortlists[l.record_id] || []).some(function (c) { return c.element_id === element; })) found.push("The element is not on the shortlist for this requirement");
+      if (!element && l.match !== "none" && MATCHES.indexOf(l.match) >= 0) found.push("A link with no element has to say none");
+      if (element && l.match === "none") found.push("A link that says none cannot name an element");
+      out.push({
+        id: "L-" + String(i + 1).padStart(2, "0"), record_id: squash(l.record_id), element_id: element, match: l.match, note: squash(l.note),
+        problems: found, valid: found.length === 0,
+        seed: entry.seed ? { id: entry.seed.seed, caught_by: entry.seed.caught_by, why: entry.seed.why } : null,
+      });
+    });
+    return { links: out, problems: parsed.problem ? [parsed.problem] : [] };
+  }
+
+  /** Every element name a piece of text mentions, as qualified names (A::B) and requirement IDs (SYS-001). */
+  function mentionedIds(text) {
+    return (squash(text).match(/[A-Za-z_]\w*(?:::[A-Za-z_]\w*)+|\b[A-Z]{2,5}-\d{2,4}\b/g) || []);
+  }
+  function knownMention(model, mention) {
+    return model.elements.some(function (e) {
+      return e.id === mention || e.shortId === mention || e.id.slice(-mention.length - 2) === "::" + mention;
+    });
+  }
+
+  /** Checks explanations. One is kept only when its finding exists and every element it mentions is in the model. */
+  function checkExplanations(reply, findings, model) {
+    var parsed = parseReply(reply), known = {}, out = {}, rejected = [];
+    findings.forEach(function (f) { known[f.id] = 1; });
+    var list = Array.isArray(parsed.value) ? parsed.value : parsed.value && Array.isArray(parsed.value.explanations) ? parsed.value.explanations : [];
+    list.forEach(function (x) {
+      var found = [];
+      if (!known[x && x.finding_id]) found.push("The finding " + squash(x && x.finding_id) + " is not one that the rules produced");
+      if (PRIORITIES.indexOf(x && x.priority) < 0) found.push("The priority is not high, medium or low");
+      if (!squash(x && x.explanation)) found.push("The explanation is empty");
+      mentionedIds(squash(x && x.explanation) + " " + squash(x && x.suggested_fix)).forEach(function (m) {
+        if (!knownMention(model, m)) found.push("It mentions " + m + ", which is not in the model");
+      });
+      var entry = { finding_id: squash(x && x.finding_id), explanation: squash(x && x.explanation), suggested_fix: squash(x && x.suggested_fix), priority: x && x.priority, problems: found, valid: found.length === 0 };
+      if (entry.valid && !out[entry.finding_id]) out[entry.finding_id] = entry; else rejected.push(entry);
+    });
+    return { byFinding: out, rejected: rejected, problems: parsed.problem ? [parsed.problem] : [] };
+  }
+
+  /* ---------- Questions: a query that code runs on the model ---------- */
+
+  var QUERY_FIELDS = {
+    requirements: ["id", "shortId", "name", "text", "package", "satisfiedBy", "verifiedBy"],
+    parts: ["id", "name", "type", "owner", "attributes", "ports", "satisfies", "connectedTo"],
+    definitions: ["id", "name", "kind", "usedBy"],
+    connections: ["id", "from", "to", "fromPart", "toPart", "owner"],
+    verifications: ["id", "name", "verifies"],
+  };
+  var QUERY_OPS = ["eq", "ne", "contains", "empty", "not_empty", "gt", "gte", "lt", "lte"];
+
+  function fieldKnown(find, field) {
+    if (typeof field !== "string") return false;
+    if (find === "parts" && /^attributes\.\w+$/.test(field)) return true;
+    return (QUERY_FIELDS[find] || []).indexOf(field) >= 0;
+  }
+  /** Lists what is wrong with a query. An empty list means code can run it. */
+  function checkQuery(query) {
+    var found = [];
+    if (!query || typeof query !== "object" || Array.isArray(query)) return ["The query is not an object"];
+    if (typeof query.not_in_model === "string") return squash(query.not_in_model) ? [] : ["not_in_model needs a reason"];
+    if (!QUERY_FIELDS[query.find]) return ["find has to be one of: " + Object.keys(QUERY_FIELDS).join(", ")];
+    if (query.where !== undefined && !Array.isArray(query.where)) found.push("where has to be a list");
+    (Array.isArray(query.where) ? query.where : []).forEach(function (w, i) {
+      var at = "Condition " + (i + 1) + ": ";
+      if (!w || typeof w !== "object") { found.push(at + "is not an object"); return; }
+      if (!fieldKnown(query.find, w.field)) found.push(at + "the field " + squash(w.field) + " is not a field of " + query.find);
+      if (QUERY_OPS.indexOf(w.op) < 0) found.push(at + "the test " + squash(w.op) + " is not one of: " + QUERY_OPS.join(", "));
+      else if (w.op !== "empty" && w.op !== "not_empty" && (w.value === undefined || w.value === null || typeof w.value === "object")) found.push(at + "the test " + w.op + " needs a value");
+    });
+    if (query.return !== undefined && !Array.isArray(query.return)) found.push("return has to be a list of fields");
+    (Array.isArray(query.return) ? query.return : []).forEach(function (f) {
+      if (!fieldKnown(query.find, f)) found.push("The field " + squash(f) + " is not a field of " + query.find);
+    });
+    return found;
+  }
+  function fieldValue(row, field) {
+    if (field.indexOf("attributes.") === 0) return row.attributes ? row.attributes[field.slice(11)] : undefined;
+    return row[field];
+  }
+  function sameName(candidate, wanted) {
+    var c = String(candidate).toLowerCase(), w = String(wanted).toLowerCase();
+    return c === w || c.slice(-w.length - 2) === "::" + w || c.slice(-w.length - 1) === "." + w;
+  }
+  function isEmpty(v) { return v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length); }
+  function test(value, op, wanted) {
+    if (op === "empty") return isEmpty(value);
+    if (op === "not_empty") return !isEmpty(value);
+    if (op === "contains") {
+      if (Array.isArray(value)) return value.some(function (v) { return sameName(v, wanted); });
+      if (value && typeof value === "object") return Object.keys(value).some(function (k) { return sameName(k, wanted); });
+      return String(value === undefined || value === null ? "" : value).toLowerCase().indexOf(String(wanted).toLowerCase()) >= 0;
+    }
+    if (op === "eq" || op === "ne") {
+      var equal = Array.isArray(value) ? value.length === 1 && sameName(value[0], wanted)
+        : typeof value === "number" ? value === Number(wanted) : sameName(value === undefined || value === null ? "" : value, wanted);
+      return op === "eq" ? equal : !equal;
+    }
+    var a = Number(value), b = Number(wanted);
+    if (typeof value !== "number" || isNaN(b)) return false;
+    return op === "gt" ? a > b : op === "gte" ? a >= b : op === "lt" ? a < b : a <= b;
+  }
+  /** Runs a checked query. The answer is rows of the model, each with the ID of its element. */
+  function runQuery(query, views) {
+    var problems = checkQuery(query);
+    if (problems.length) return { ok: false, problems: problems, columns: [], rows: [] };
+    if (typeof query.not_in_model === "string") return { ok: true, notInModel: squash(query.not_in_model), problems: [], columns: [], rows: [] };
+    var rows = views[query.find].filter(function (row) {
+      return (query.where || []).every(function (w) { return test(fieldValue(row, w.field), w.op, w.value); });
+    });
+    var columns = ["id"].concat((query.return && query.return.length ? query.return : ["name"]).filter(function (f) { return f !== "id"; }));
+    return {
+      ok: true, problems: [], columns: columns,
+      rows: rows.map(function (row) { var out = {}; columns.forEach(function (c) { out[c] = fieldValue(row, c); }); return out; }),
+    };
+  }
+
+  /* ---------- Prompts: exactly what a language model is asked ---------- */
+
+  var QUESTIONS = [
+    { id: "Q1", text: "Which requirements have no verification case?" },
+    { id: "Q2", text: "Which requirements does the command node satisfy?" },
+    { id: "Q3", text: "Which parts are connected to the command node?" },
+    { id: "Q4", text: "What is the intercept range of the interceptor launcher?" },
+    { id: "Q5", text: "Which requirements are not satisfied by any element?" },
+    { id: "Q6", text: "Which parts satisfy no requirement?" },
+    { id: "Q7", text: "What is the unit cost of the system?" },
+  ];
+
+  var PROMPTS = {
+    extraction: function (sentences) {
+      return [
+        "You read a requirements document that has been split into numbered sentences. Decide for each sentence whether it states a requirement.",
+        "",
+        "Reply with JSON only: no prose and no code fence. Use this shape:",
+        "{\"records\":[{\"source_id\":\"S-001\",\"quote\":\"\",\"type\":\"\",\"strength\":\"shall\",\"text\":\"\",\"ambiguity\":null}],\"skipped\":[{\"source_id\":\"S-002\",\"reason\":\"\"}]}",
+        "",
+        "Rules:",
+        "1. Every sentence ID appears in records or in skipped. Use only the sentence IDs given.",
+        "2. A sentence that states more than one requirement gives one record for each.",
+        "3. quote is copied word for word from the sentence. It is the part of the sentence that states this requirement.",
+        "4. text is the requirement as one statement that can be tested on its own. Keep every number and unit exactly as written. Add nothing the sentence does not say.",
+        "5. type is one of: functional, performance, interface, constraint, verification, contractor_task.",
+        "6. strength is shall or should.",
+        "7. A sentence that gives background, or that says what the Government will do, is skipped with a short reason.",
+        "8. ambiguity is null, or a short note that names a word in the sentence that cannot be tested.",
+        "",
+        "Sentences:",
+      ].concat(sentences.map(function (s) { return s.id + " " + s.text; })).join("\n");
+    },
+    links: function (records, shortlists) {
+      return [
+        "You compare requirements taken from a document with the requirements in a system model. For each document requirement you are given a shortlist of model requirements. Choose from that shortlist only.",
+        "",
+        "Reply with JSON only: no prose and no code fence. Use this shape:",
+        "[{\"record_id\":\"R-001-1\",\"element_id\":\"\",\"match\":\"same\",\"note\":\"\"}]",
+        "",
+        "Rules:",
+        "1. Give one entry for every document requirement.",
+        "2. element_id is the ID of one model requirement from that requirement's shortlist, copied exactly, or null when none of them states the same requirement.",
+        "3. match is same when the two say the same thing, differs when they cover the same requirement but a value, a condition or a word differs, and none when element_id is null.",
+        "4. note is one short sentence. For differs, say what differs.",
+        "",
+        "Document requirements and their shortlists:",
+      ].concat(records.filter(function (r) { return r.valid; }).map(function (r) {
+        var list = shortlists[r.id] || [];
+        return r.id + " " + r.text + "\n" + (list.length ? list.map(function (c) { return "  - " + c.element_id + " (" + c.short_id + "): " + c.text; }).join("\n") : "  - (no model requirement shares a word with it)");
+      })).join("\n");
+    },
+    explanations: function (findings, views) {
+      return [
+        "A rules engine checked a system model and produced the findings below. The findings are facts. Do not add findings, and do not question them.",
+        "For each finding, explain to a systems engineer why it matters, suggest a fix, and rank it.",
+        "",
+        "Reply with JSON only: no prose and no code fence. Use this shape:",
+        "[{\"finding_id\":\"\",\"explanation\":\"\",\"suggested_fix\":\"\",\"priority\":\"high\"}]",
+        "",
+        "Rules:",
+        "1. Give one entry for every finding, with finding_id copied exactly.",
+        "2. explanation is one or two sentences. suggested_fix is one sentence.",
+        "3. priority is high, medium or low.",
+        "4. Name only elements that appear below. Do not invent an element, a value or a test.",
+        "",
+        "Findings:",
+      ].concat(findings.map(function (f) { return f.id + " | " + f.title + " | " + f.detail; }))
+        .concat(["", "Requirements in the model:"])
+        .concat(views.requirements.map(function (r) { return shortName(r.id) + " (" + r.shortId + "): " + r.text; }))
+        .concat(["", "Parts in the model:"])
+        .concat(views.parts.map(function (p) { return shortName(p.id) + " : " + p.type + (p.ports.length ? " | ports: " + p.ports.join(", ") : ""); }))
+        .join("\n");
+    },
+    queries: function (questions, views) {
+      return [
+        "You turn questions about a system model into queries. You do not answer the questions. A program runs each query on the model.",
+        "",
+        "Reply with JSON only: no prose and no code fence. Use this shape:",
+        "[{\"question_id\":\"Q1\",\"query\":{\"find\":\"requirements\",\"where\":[{\"field\":\"\",\"op\":\"\",\"value\":\"\"}],\"return\":[\"name\"]}}]",
+        "",
+        "A query has:",
+        "- find: one of " + Object.keys(QUERY_FIELDS).join(", ") + ".",
+        "- where: a list of conditions that all have to hold. Each has field, op and value. op is one of " + QUERY_OPS.join(", ") + ". empty and not_empty take no value.",
+        "- return: the fields to show.",
+        "Fields:",
+      ].concat(Object.keys(QUERY_FIELDS).map(function (k) { return "- " + k + ": " + QUERY_FIELDS[k].join(", "); })).concat([
+        "For parts, attributes.<name> reads one attribute, such as attributes.maxTracks.",
+        "satisfiedBy, verifiedBy, satisfies, connectedTo, usedBy, verifies and ports are lists. contains tests whether a list holds an element, given by its name or ID.",
+        "When the model cannot answer a question, the query is {\"not_in_model\":\"<what is missing>\"}.",
+        "",
+        "Parts in the model (name : type | attributes):",
+      ]).concat(views.parts.map(function (p) { return "- " + p.name + " : " + p.type + " | " + (Object.keys(p.attributes).join(", ") || "none"); }))
+        .concat(["", "Requirements in the model (name, ID):"])
+        .concat(views.requirements.map(function (r) { return "- " + r.name + ", " + r.shortId; }))
+        .concat(["", "Questions:"])
+        .concat(questions.map(function (q) { return q.id + " " + q.text; }))
+        .join("\n");
+    },
+  };
+
+  /** A short fingerprint of a prompt. A recording carries the fingerprint of the prompt it answered. */
+  function digest(text) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return ("0000000" + h.toString(16)).slice(-8);
+  }
+
+  /* ---------- Review: who decided what, and when ---------- */
+
+  var ACTIONS = ["accept", "reject", "edit", "reopen"];
+  function emptyReview() { return { reviewer: "", decisions: {}, log: [] }; }
+  /** Records a decision and returns the new review. Nothing is changed in place. */
+  function decide(review, item, action, who, at, change) {
+    if (ACTIONS.indexOf(action) < 0) throw new Error("Unknown action " + action);
+    var decisions = Object.assign({}, review.decisions);
+    if (action === "reopen") delete decisions[item];
+    else decisions[item] = { status: action === "edit" ? "edited" : action === "accept" ? "accepted" : "rejected", change: action === "edit" ? change || {} : null };
+    var entry = { at: at, who: squash(who) || "Reviewer not named", item: item, action: action, change: action === "edit" ? change || {} : null };
+    return { reviewer: review.reviewer, decisions: decisions, log: review.log.concat([entry]) };
+  }
+  function statusOf(review, item) { var d = review.decisions[item]; return d ? d.status : "pending"; }
+
+  /* ---------- Scores ---------- */
+
+  function score(proposed, expected) {
+    var tp = proposed.filter(function (p) { return expected.indexOf(p) >= 0; }).length;
+    var fp = proposed.length - tp, fn = expected.filter(function (e) { return proposed.indexOf(e) < 0; }).length;
+    return { tp: tp, fp: fp, fn: fn, precision: tp + fp ? tp / (tp + fp) : null, recall: tp + fn ? tp / (tp + fn) : null };
+  }
+  function uniqueList(list) { return list.filter(function (v, i) { return list.indexOf(v) === i; }); }
+
+  /* ---------- The whole pipeline, from the two texts to what the screens show ---------- */
+
+  function build(input) {
+    var model = readModel(input.modelText), views = modelViews(model), findings = runRules(model, views);
+    var doc = splitDocument(input.documentText);
+    var replies = input.replies || {}, seeded = input.seeded || {}, review = input.review || emptyReview();
+    var extraction = checkExtraction((replies.extraction || {}).reply, doc.sentences, seeded.extraction);
+    extraction.records.forEach(function (r) {
+      var d = review.decisions[r.id];
+      r.status = r.valid ? statusOf(review, r.id) : "refused";
+      r.final = d && d.status === "edited" && d.change ? Object.assign({}, r, d.change) : r;
+    });
+    var lists = {};
+    extraction.records.forEach(function (r) { if (r.valid) lists[r.id] = shortlist(r.text, views.requirements, 4); });
+    var linked = checkLinks((replies.links || {}).reply, extraction.records, lists, seeded.links);
+    var recordById = {};
+    extraction.records.forEach(function (r) { recordById[r.id] = r; });
+    linked.links.forEach(function (l) {
+      l.status = !l.valid ? "refused" : recordById[l.record_id] && recordById[l.record_id].status === "rejected" ? "dropped" : statusOf(review, l.id);
+      var d = review.decisions[l.id];
+      l.final = d && d.status === "edited" && d.change ? Object.assign({}, l, d.change) : l;
+    });
+    var explained = checkExplanations((replies.explanations || {}).reply, findings, model);
+    var parsedQueries = parseReply((replies.queries || {}).reply);
+    var queries = QUESTIONS.map(function (q) {
+      var hit = (Array.isArray(parsedQueries.value) ? parsedQueries.value : []).filter(function (x) { return x && x.question_id === q.id; })[0];
+      return { id: q.id, text: q.text, query: hit ? hit.query : null, problems: hit ? checkQuery(hit.query) : ["No translation was recorded for this question"] };
+    });
+    return {
+      model: model, views: views, findings: findings, document: doc, extraction: extraction, shortlists: lists,
+      links: linked.links, explanations: explained, queries: queries, review: review,
+      replyProblems: extraction.problems.concat(linked.problems, explained.problems, parsedQueries.problem ? [parsedQueries.problem] : []),
+    };
+  }
+
+  /** Scores the recorded replies against the answer key, before review and after it. */
+  function evaluate(state, golden) {
+    var g = golden.sentences || {};
+    var expectedSentences = Object.keys(g).filter(function (id) { return g[id].requirements > 0; });
+    var fromReply = state.extraction.records.filter(function (r) { return !r.seed; });
+    var live = function (r) { return r.status === "accepted" || r.status === "edited"; };
+    function sentencesOf(records) { return uniqueList(records.map(function (r) { return r.source_id; })); }
+    var counts = {};
+    fromReply.filter(function (r) { return r.valid; }).forEach(function (r) { counts[r.source_id] = (counts[r.source_id] || 0) + 1; });
+    var countRight = Object.keys(g).filter(function (id) { return (counts[id] || 0) === g[id].requirements; }).length;
+
+    var expectedPairs = [];
+    Object.keys(g).forEach(function (id) { g[id].model.forEach(function (name) { expectedPairs.push(id + " > " + name); }); });
+    var recordById = {};
+    state.extraction.records.forEach(function (r) { recordById[r.id] = r; });
+    function pairs(links) {
+      return uniqueList(links.filter(function (l) { return l.final.element_id && recordById[l.record_id]; }).map(function (l) {
+        return recordById[l.record_id].source_id + " > " + String(l.final.element_id).split("::").pop();
+      }));
+    }
+    var replyLinks = state.links.filter(function (l) { return !l.seed && l.valid; });
+    var queryRight = 0, queryRows = state.queries.map(function (q) {
+      var want = (golden.queries || {})[q.id] || {}, result = q.query && !q.problems.length ? runQuery(q.query, state.views) : null;
+      var got = result && result.ok ? result.rows.map(function (r) { return String(r.id).split("::").pop(); }) : [];
+      var right = !!result && result.ok && (want.not_in_model ? !!result.notInModel : !result.notInModel && got.length === (want.answer || []).length && (want.answer || []).every(function (a) { return got.indexOf(a) >= 0; }));
+      if (right) queryRight++;
+      return { id: q.id, text: q.text, right: right, got: result && result.notInModel ? ["not in the model"] : got, want: want.not_in_model ? ["not in the model"] : want.answer || [] };
+    });
+
+    var seededAll = state.extraction.records.concat(state.links).filter(function (x) { return x.seed; });
+    var forCode = seededAll.filter(function (x) { return x.seed.caught_by === "code"; });
+    var forReviewer = seededAll.filter(function (x) { return x.seed.caught_by === "reviewer"; });
+    var decided = state.extraction.records.concat(state.links).filter(function (x) { return x.valid; });
+    function tally(status) { return decided.filter(function (x) { return x.status === status; }).length; }
+    return {
+      sentences: Object.keys(g).length,
+      extraction: {
+        before: score(sentencesOf(fromReply.filter(function (r) { return r.valid; })), expectedSentences),
+        after: score(sentencesOf(state.extraction.records.filter(function (r) { return r.valid && live(r); })), expectedSentences),
+        countRight: countRight,
+      },
+      links: {
+        before: score(pairs(replyLinks), expectedPairs),
+        after: score(pairs(state.links.filter(function (l) { return l.valid && live(l); })), expectedPairs),
+      },
+      queries: { right: queryRight, total: queryRows.length, rows: queryRows },
+      refused: {
+        records: state.extraction.records.filter(function (r) { return !r.valid; }).length,
+        links: state.links.filter(function (l) { return !l.valid; }).length,
+        explanations: state.explanations.rejected.length,
+        fromReply: state.extraction.records.concat(state.links).filter(function (x) { return !x.valid && !x.seed; }).length,
+      },
+      seeded: {
+        forCode: forCode.length, caughtByCode: forCode.filter(function (x) { return !x.valid; }).length,
+        forReviewer: forReviewer.length,
+        caughtByReviewer: forReviewer.filter(function (x) { return x.status === "rejected" || x.status === "edited"; }).length,
+        missedByReviewer: forReviewer.filter(function (x) { return x.status === "accepted"; }).length,
+        open: forReviewer.filter(function (x) { return x.status === "pending"; }).length,
+      },
+      review: { total: decided.length, accepted: tally("accepted"), edited: tally("edited"), rejected: tally("rejected"), pending: tally("pending") },
+    };
+  }
+
+  /* ---------- Exports ---------- */
+
+  /** One row for each document requirement that passed the checks and was not rejected, with what the model says about it. */
+  function traceMatrix(state) {
+    var sentence = {}, requirement = {};
+    state.document.sentences.forEach(function (s) { sentence[s.id] = s; });
+    state.views.requirements.forEach(function (r) { requirement[r.id] = r; });
+    var header = ["Sentence", "Section", "Requirement", "Requirement text", "Type", "Strength", "Requirement review", "Model requirement", "Match", "Link review", "Satisfied by", "Verified by"];
+    var rows = [];
+    state.extraction.records.filter(function (r) { return r.valid && r.status !== "rejected"; }).forEach(function (r) {
+      var links = state.links.filter(function (l) { return l.record_id === r.id && l.valid && l.status !== "rejected"; });
+      var named = links.filter(function (l) { return l.final.element_id; });
+      (named.length ? named : [null]).forEach(function (l) {
+        var m = l ? requirement[l.final.element_id] : null;
+        rows.push([
+          r.source_id, sentence[r.source_id].section, r.id, r.final.text, r.final.type, r.final.strength, r.status,
+          m ? m.shortId + " " + m.name : "None in the model", l ? l.final.match : "none", l ? l.status : links.length ? links[0].status : "no proposal",
+          m ? m.satisfiedBy.map(shortName).join("; ") || "Nothing" : "", m ? m.verifiedBy.map(shortName).join("; ") || "Nothing" : "",
+        ]);
+      });
+    });
+    return { header: header, rows: rows };
+  }
+  /** CSV text. A cell that a spreadsheet would run as a formula is written as plain text. */
+  function toCsv(table) {
+    function cell(v) {
+      var s = String(v === null || v === undefined ? "" : v);
+      if (/^[=+\-@]/.test(s)) s = "'" + s;
+      return /[",\n]/.test(s) ? "\"" + s.replace(/"/g, "\"\"") + "\"" : s;
+    }
+    return [table.header].concat(table.rows).map(function (row) { return row.map(cell).join(","); }).join("\r\n") + "\r\n";
+  }
+  function defectReport(state, title) {
+    var lines = ["# Model defect report", "", "Model: " + title, "", "Findings come from rules run by code. Explanations were written by a language model and are marked as such.", ""];
+    RULES.forEach(function (rule) {
+      var list = state.findings.filter(function (f) { return f.rule === rule.id; });
+      if (!list.length) return;
+      lines.push("## " + rule.title, "");
+      list.forEach(function (f) {
+        var x = state.explanations.byFinding[f.id];
+        lines.push("- **" + shortName(f.element) + "** (line " + f.line + "): " + f.detail);
+        if (x) lines.push("  - Language model explanation, priority " + x.priority + ": " + x.explanation, "  - Suggested fix: " + x.suggested_fix);
+      });
+      lines.push("");
+    });
+    if (!state.findings.length) lines.push("The rules found nothing.", "");
+    return lines.join("\n");
+  }
+  function logTable(review) {
+    return {
+      header: ["When", "Who", "Item", "Action", "Change"],
+      rows: review.log.map(function (e) { return [e.at, e.who, e.item, e.action, e.change ? Object.keys(e.change).map(function (k) { return k + ": " + e.change[k]; }).join("; ") : ""]; }),
+    };
+  }
+
+  root.MbseWorkbench = {
+    readModel: readModel, modelViews: modelViews, runRules: runRules, RULES: RULES, shortName: shortName,
+    splitDocument: splitDocument, checkExtraction: checkExtraction, shortlist: shortlist, checkLinks: checkLinks,
+    checkExplanations: checkExplanations, checkQuery: checkQuery, runQuery: runQuery, QUERY_FIELDS: QUERY_FIELDS, QUERY_OPS: QUERY_OPS,
+    QUESTIONS: QUESTIONS, PROMPTS: PROMPTS, digest: digest, emptyReview: emptyReview, decide: decide, statusOf: statusOf,
+    score: score, build: build, evaluate: evaluate, traceMatrix: traceMatrix, toCsv: toCsv, defectReport: defectReport, logTable: logTable,
+    EXTRACTION_TYPES: EXTRACTION_TYPES, numbersIn: numbersIn,
+  };
+})(typeof globalThis !== "undefined" ? globalThis : this);
+</script>
+
+<script>
+/* Model review workbench: the screens. Everything they show comes from MbseWorkbench.build() in the script above. */
+(function () {
+  "use strict";
+  var W = window.MbseWorkbench;
+  function $(sel, from) { return (from || document).querySelector(sel); }
+  function esc(s) { return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]; }); }
+  function block(id) { return document.getElementById(id).textContent; }
+
+  var DEMO_MODEL = block("demo-model").replace(/^\r?\n/, "");
+  var DEMO_DOCUMENT = block("demo-document").trim();
+  var REPLIES = JSON.parse(block("recorded-replies"));
+  var SEEDED = JSON.parse(block("seeded-faults"));
+  var GOLDEN = JSON.parse(block("answer-key"));
+  var MODEL_NAME = "Cinder Ridge counter-UAS system (made up)";
+
+  var KEY = "mbse-workbench:v1";
+  function load() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (raw && raw.review && raw.review.decisions && Array.isArray(raw.review.log)) return raw;
+    } catch (e) { /* storage is blocked or holds something else: start fresh */ }
+    return { review: W.emptyReview(), reveal: false };
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* the page still works without storage */ } }
+
+  var store = load();
+  var session = { modelText: DEMO_MODEL, filter: "all", question: "Q1", queryText: {}, editing: null, sort: "rule" };
+  var state;
+  function rebuild() {
+    state = W.build({ modelText: session.modelText, documentText: DEMO_DOCUMENT, replies: REPLIES, seeded: SEEDED, review: store.review });
+  }
+
+  /* ---------- Small pieces ---------- */
+
+  function chip(tone, text) { return "<span class=\"status tone-" + tone + "\">" + esc(text) + "</span>"; }
+  var STATUS = {
+    pending: ["neutral", "Waiting for review"], accepted: ["good", "Accepted"], edited: ["good", "Accepted with edits"],
+    rejected: ["bad", "Rejected"], refused: ["bad", "Refused by code"], dropped: ["neutral", "Not needed"],
+  };
+  function statusChip(s) { return chip(STATUS[s][0], STATUS[s][1]); }
+  var MATCH = { same: ["good", "Same"], differs: ["warn", "Differs"], none: ["neutral", "No match in the model"] };
+  var TYPE = { functional: "Functional", performance: "Performance", interface: "Interface", constraint: "Constraint", verification: "Verification", contractor_task: "Contractor task" };
+  var PRIORITY = { high: "warn", medium: "info", low: "neutral" };
+  function table(headers, rows, attrs) {
+    return "<table class=\"data\"" + (attrs || "") + "><thead><tr>" + headers.map(function (h) { return "<th scope=\"col\">" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>"
+      + rows.map(function (r) { return "<tr>" + r.map(function (c, i) { return "<td data-label=\"" + esc(headers[i]) + "\"><div>" + c + "</div></td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table>";
+  }
+  function head(title, subtitle) { return "<div class=\"view-head\"><h1>" + esc(title) + "</h1><p class=\"subtitle\">" + esc(subtitle) + "</p></div>"; }
+  function names(ids) { return ids.length ? ids.map(function (id) { return "<span class=\"mono\">" + esc(W.shortName(id)) + "</span>"; }).join("<br>") : "<span class=\"muted\">Nothing</span>"; }
+  function live(x) { return x.status === "accepted" || x.status === "edited"; }
+  function when(iso) { var d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); }
+  function ratio(s) { return s.precision === null ? "No proposals" : s.precision.toFixed(2) + " (" + s.tp + " of " + (s.tp + s.fp) + ")"; }
+  function recall(s) { return s.recall === null ? "Nothing expected" : s.recall.toFixed(2) + " (" + s.tp + " of " + (s.tp + s.fn) + ")"; }
+  function edited() { return session.modelText !== DEMO_MODEL; }
+  function sentenceById(id) { return state.document.sentences.filter(function (s) { return s.id === id; })[0]; }
+  function requirementById(id) { return state.views.requirements.filter(function (r) { return r.id === id; })[0]; }
+  function recordById(id) { return state.extraction.records.filter(function (r) { return r.id === id; })[0]; }
+  function byId(a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; }
+
+  // What the page says about a planted fault. A fault meant for the reviewer stays unmarked until it is decided.
+  function seedNote(x) {
+    if (!x.seed) return "";
+    var decided = x.status === "accepted" || x.status === "edited" || x.status === "rejected";
+    if (x.valid && x.seed.caught_by === "reviewer" && !decided && !store.reveal) return "";
+    var outcome = !x.valid ? "Code refused it." : x.status === "rejected" || x.status === "edited" ? "The reviewer caught it." : x.status === "accepted" ? "The reviewer accepted it." : "It is waiting for review.";
+    return "<div class=\"seed\" data-seed=\"" + esc(x.seed.id) + "\"><strong>Planted by the demo, not written by a language model.</strong> " + esc(x.seed.why) + " " + outcome + "</div>";
+  }
+  function syntaxNote() {
+    var e = state.model.errors;
+    if (!e.length) return "";
+    return "<div class=\"card\" data-region=\"syntax\"><h2>The model text has " + e.length + (e.length === 1 ? " problem" : " problems") + "</h2><p class=\"subtitle\">The rules ran on what could be read</p><ul class=\"plain\">"
+      + e.map(function (x) { return "<li><span class=\"mono\">Line " + x.line + "</span> " + esc(x.message) + "</li>"; }).join("") + "</ul></div>";
+  }
+  function editedNote() {
+    return edited() ? "<div class=\"card\" data-region=\"edited\"><strong>You are looking at an edited model.</strong> Edits are not saved. The recorded explanations and links were written for the demo model, so they may no longer fit.</div>" : "";
+  }
+
+  /* ---------- Screens ---------- */
+
+  var VIEWS = [
+    { id: "overview", label: "Overview", title: "Model review workbench" },
+    { group: "Inputs" },
+    { id: "model", label: "System model", title: "System model" },
+    { id: "document", label: "Requirements document", title: "Requirements document" },
+    { group: "Review" },
+    { id: "requirements", label: "Requirement proposals", title: "Requirement proposals", count: function () { return state.extraction.records.filter(function (r) { return r.status === "pending"; }).length; } },
+    { id: "links", label: "Trace links", title: "Trace links", count: function () { return state.links.filter(function (l) { return l.status === "pending"; }).length; } },
+    { id: "checks", label: "Model checks", title: "Model checks", count: function () { return state.findings.length; } },
+    { id: "ask", label: "Ask the model", title: "Ask the model" },
+    { group: "Record" },
+    { id: "log", label: "Review log", title: "Review log", count: function () { return store.review.log.length; } },
+    { id: "evaluation", label: "Evaluation", title: "Evaluation" },
+    { id: "export", label: "Exports", title: "Exports" },
+    { group: "Help" },
+    { id: "guide", label: "How it works", title: "How it works" },
+  ];
+
+  var render = {};
+
+  render.overview = function () {
+    var waiting = state.extraction.records.concat(state.links).filter(function (x) { return x.status === "pending"; }).length;
+    var refused = state.extraction.records.concat(state.links).filter(function (x) { return !x.valid; }).length + state.explanations.rejected.length;
+    function tile(key, value, label) { return "<div class=\"tile\" data-tile=\"" + key + "\"><div class=\"tile-value\">" + value + "</div><div class=\"tile-label\">" + label + "</div></div>"; }
+    return head("Model review workbench", "A made-up counter-UAS model, checked by rules and read with a language model")
+      + "<div class=\"tiles\">"
+      + tile("elements", state.model.elements.length, "Model elements read")
+      + tile("sentences", state.document.sentences.length, "Document sentences")
+      + tile("findings", state.findings.length, "Defects found by rules")
+      + tile("waiting", waiting, "Proposals waiting for review")
+      + tile("refused", refused, "Proposals refused by code")
+      + "</div>"
+      + "<div class=\"card\"><h2>Who does what</h2><p class=\"subtitle\">The language model proposes, code checks, and a person decides</p>"
+      + table(["Step", "Language model", "Code", "Person"], [
+        ["Read the model", "Takes no part", "Reads the SysML v2 text into elements and relationships", "Supplies the model"],
+        ["Check the model", "Explains each finding and ranks it", "Finds every defect with rules", "Fixes the model in the modeling tool"],
+        ["Extract requirements", "Marks, classifies and restates each requirement", "Numbers the sentences and refuses a record whose sentence, quote or numbers do not match", "Accepts, edits or rejects each one"],
+        ["Trace to the model", "Picks from a shortlist and notes what differs", "Builds the shortlist and refuses anything outside it", "Accepts, changes or rejects each link"],
+        ["Answer a question", "Turns the question into a query", "Checks the query, runs it and returns element IDs", "Reads the query and the answer"],
+      ]) + "</div>"
+      + "<div class=\"card\"><h2>A way through the demo</h2><ol class=\"plain\">"
+      + "<li><a href=\"#checks\">Model checks</a>: ten defects are planted in the model. Rules find them, and a recorded explanation sits beside each one.</li>"
+      + "<li><a href=\"#model\">System model</a>: fix a defect in the text, select Check model, and the finding goes away.</li>"
+      + "<li><a href=\"#requirements\">Requirement proposals</a>: accept, edit or reject what was taken from the document. Three proposals were refused by code before you saw them.</li>"
+      + "<li><a href=\"#links\">Trace links</a>: review each link to a model requirement, and see what the document asks for that the model lacks.</li>"
+      + "<li><a href=\"#ask\">Ask the model</a>: each question becomes a query you can read, and the answer is a list of element IDs.</li>"
+      + "<li><a href=\"#evaluation\">Evaluation</a>: scores against an answer key, and whether the planted faults were caught.</li>"
+      + "</ol></div>";
+  };
+
+  render.model = function () {
+    var v = state.views, kinds = {};
+    state.model.elements.forEach(function (e) { kinds[e.kind] = (kinds[e.kind] || 0) + 1; });
+    return head("System model", "SysML v2 text, read by code with no language model")
+      + editedNote() + syntaxNote()
+      + "<div class=\"card\"><h2>Model text</h2><p class=\"subtitle\">Change the text and check it again to see the rules run</p>"
+      + "<textarea class=\"code\" id=\"model-text\" rows=\"18\" spellcheck=\"false\" aria-label=\"Model text\">" + esc(session.modelText) + "</textarea>"
+      + "<div class=\"actions\"><button type=\"button\" class=\"btn btn-primary\" data-action=\"check-model\">Check model</button>"
+      + "<button type=\"button\" class=\"btn\" data-action=\"restore-model\">Restore the demo model</button>"
+      + "<span class=\"muted\">" + state.model.elements.length + " elements, " + state.model.relations.length + " relationships, " + state.findings.length + " findings</span></div>"
+      + "<p class=\"muted\" style=\"margin-top:8px\">The reader covers a subset of the notation: packages, part, port, attribute, requirement and verification definitions and usages, doc, connect, satisfy and verify. Edits stay in this tab and are not saved.</p></div>"
+      + "<div class=\"card\"><h2>Requirements</h2>" + table(["ID", "Name", "Text", "Satisfied by", "Verified by"], v.requirements.map(function (r) {
+        return ["<span class=\"mono keep\">" + esc(r.shortId) + "</span>", "<span class=\"mono\">" + esc(r.name) + "</span>", esc(r.text) || "<span class=\"muted\">No text</span>", names(r.satisfiedBy), names(r.verifiedBy)];
+      }), " data-table=\"requirements\"") + "</div>"
+      + "<div class=\"card\"><h2>Parts</h2>" + table(["Part", "Type", "Attributes", "Connected to"], v.parts.map(function (p) {
+        var a = Object.keys(p.attributes).map(function (k) { return esc(k) + " = " + esc(p.attributes[k]); }).join("<br>");
+        return ["<span class=\"mono\">" + esc(p.name) + "</span>", "<span class=\"mono\">" + esc(p.type) + "</span>", a || "<span class=\"muted\">None</span>", names(p.connectedTo)];
+      }), " data-table=\"parts\"") + "</div>"
+      + "<div class=\"card\"><h2>Element counts</h2>" + table(["Kind", "Count"], Object.keys(kinds).sort().map(function (k) { return [esc(k), String(kinds[k])]; })) + "</div>";
+  };
+
+  render.document = function () {
+    var sections = [], seen = {};
+    state.document.sentences.forEach(function (s) { if (!seen[s.section]) { seen[s.section] = 1; sections.push(s.section); } });
+    return head("Requirements document", "Split into numbered sentences by code, so every proposal points at one of them")
+      + "<div class=\"card\"><h2>" + esc(state.document.title) + "</h2>"
+      + sections.map(function (sec) {
+        return "<h3 style=\"margin-top:14px\">" + esc(sec) + "</h3>" + state.document.sentences.filter(function (s) { return s.section === sec; }).map(function (s) {
+          var recs = state.extraction.records.filter(function (r) { return r.valid && r.source_id === s.id && (!r.seed || r.status !== "pending" || store.reveal); });
+          var skip = state.extraction.skipped.filter(function (k) { return k.source_id === s.id; })[0];
+          var status = recs.length ? chip("info", recs.length === 1 ? "1 requirement proposed" : recs.length + " requirements proposed")
+            : skip ? chip("neutral", "Skipped") + " <span class=\"muted\">" + esc(skip.reason) + "</span>"
+            : chip("warn", "Not addressed by the reply");
+          return "<div class=\"sentence\" data-sentence=\"" + s.id + "\"><span class=\"mono\">" + s.id + "</span><span>" + esc(s.text) + "</span><span>" + status + "</span></div>";
+        }).join("");
+      }).join("") + "</div>";
+  };
+
+  function recordCard(r) {
+    var s = sentenceById(r.source_id), f = r.final, source;
+    if (s) {
+      var at = s.text.indexOf(r.quote);
+      source = at < 0 ? esc(s.text) : esc(s.text.slice(0, at)) + "<mark>" + esc(r.quote) + "</mark>" + esc(s.text.slice(at + r.quote.length));
+    } else source = "<span class=\"problem\">This sentence is not in the document.</span> Quote given: " + esc(r.quote);
+    var body = "<dt>Source " + esc(r.source_id) + "</dt><dd>" + source + "</dd>";
+    if (session.editing === r.id) {
+      body += "<dt><label for=\"edit-text\">Requirement text</label></dt><dd><textarea id=\"edit-text\" rows=\"3\">" + esc(f.text) + "</textarea></dd>"
+        + "<dt><label for=\"edit-type\">Type</label></dt><dd><select id=\"edit-type\">" + W.EXTRACTION_TYPES.map(function (t) { return "<option value=\"" + t + "\"" + (t === f.type ? " selected" : "") + ">" + TYPE[t] + "</option>"; }).join("") + "</select></dd>";
+    } else {
+      body += "<dt>Proposed text</dt><dd>" + esc(f.text) + (r.status === "edited" ? " <span class=\"muted\">(edited by the reviewer)</span>" : "") + "</dd>";
+      if (r.ambiguity) body += "<dt>Hard to test</dt><dd>" + esc(r.ambiguity) + "</dd>";
+      if (!r.valid) body += "<dt>Refused because</dt><dd class=\"problem\">" + r.problems.map(esc).join("<br>") + "</dd>";
+    }
+    var actions = "";
+    if (session.editing === r.id) actions = "<button type=\"button\" class=\"btn btn-primary btn-small\" data-action=\"save-edit\" data-item=\"" + r.id + "\">Save and accept</button><button type=\"button\" class=\"btn btn-small\" data-action=\"cancel-edit\">Cancel</button>";
+    else if (r.status === "pending") actions = "<button type=\"button\" class=\"btn btn-primary btn-small\" data-action=\"accept\" data-item=\"" + r.id + "\">Accept</button><button type=\"button\" class=\"btn btn-small\" data-action=\"edit\" data-item=\"" + r.id + "\">Edit</button><button type=\"button\" class=\"btn btn-small\" data-action=\"reject\" data-item=\"" + r.id + "\">Reject</button>";
+    else if (r.valid) actions = "<button type=\"button\" class=\"btn btn-small\" data-action=\"reopen\" data-item=\"" + r.id + "\">Reopen</button>";
+    return "<article class=\"item\" data-item=\"" + r.id + "\" data-status=\"" + r.status + "\"><div class=\"item-head\"><span class=\"item-id\">" + r.id + "</span>"
+      + (TYPE[f.type] ? chip("info", TYPE[f.type]) : "") + (f.strength ? chip("neutral", f.strength === "should" ? "Should" : "Shall") : "") + statusChip(r.status) + "</div>"
+      + "<dl class=\"pair\">" + body + "</dl>" + seedNote(r) + (actions ? "<div class=\"actions\">" + actions + "</div>" : "") + "</article>";
+  }
+
+  render.requirements = function () {
+    var all = state.extraction.records.slice().sort(byId);
+    var valid = all.filter(function (r) { return r.valid; }), refused = all.filter(function (r) { return !r.valid; });
+    var filters = [["all", "All", valid.length], ["pending", "Waiting", valid.filter(function (r) { return r.status === "pending"; }).length], ["decided", "Decided", valid.filter(function (r) { return r.status !== "pending"; }).length]];
+    var shown = valid.filter(function (r) { return session.filter === "all" || (session.filter === "pending" ? r.status === "pending" : r.status !== "pending"); });
+    var skipped = state.extraction.skipped;
+    return head("Requirement proposals", "Taken from the document by a language model, checked by code, decided by you")
+      + "<div class=\"card\"><div class=\"row row-between\"><h2>Proposals that passed the checks</h2><div class=\"segmented\" role=\"group\" aria-label=\"Show\">"
+      + filters.map(function (f) { return "<button type=\"button\" class=\"btn btn-small\" data-action=\"filter\" data-filter=\"" + f[0] + "\" aria-pressed=\"" + (session.filter === f[0]) + "\">" + f[1] + " (" + f[2] + ")</button>"; }).join("")
+      + "</div></div><div style=\"margin-top:12px\">" + (shown.length ? shown.map(recordCard).join("") : "<p class=\"empty\">Nothing to show here.</p>") + "</div></div>"
+      + "<div class=\"card\" data-region=\"refused\"><h2>Refused by code</h2><p class=\"subtitle\">These never reach a reviewer as proposals</p>"
+      + (refused.length ? refused.map(recordCard).join("") : "<p class=\"empty\">Code refused nothing.</p>") + "</div>"
+      + "<div class=\"card\"><h2>Sentences the language model skipped</h2><p class=\"subtitle\">Shown so that a missed requirement can be seen</p>"
+      + (skipped.length ? table(["Sentence", "Text", "Reason given"], skipped.map(function (k) {
+        var s = sentenceById(k.source_id);
+        return ["<span class=\"mono keep\">" + esc(k.source_id) + "</span>", s ? esc(s.text) : "<span class=\"problem\">Not in the document</span>", esc(k.reason)];
+      }), " data-table=\"skipped\"") : "<p class=\"empty\">No sentence was skipped.</p>")
+      + (state.extraction.unaddressed.length ? "<p class=\"problem\" style=\"margin-top:10px\">The reply said nothing about: " + state.extraction.unaddressed.join(", ") + "</p>" : "") + "</div>";
+  };
+
+  function linkCard(l) {
+    var r = recordById(l.record_id), f = l.final, m = f.element_id ? requirementById(f.element_id) : null, list = state.shortlists[l.record_id] || [];
+    var target = m ? "<span class=\"mono\">" + esc(m.shortId) + " " + esc(m.name) + "</span><br>" + esc(m.text)
+      : f.element_id ? "<span class=\"mono\">" + esc(W.shortName(f.element_id)) + "</span>" : "<span class=\"muted\">None in the model</span>";
+    var body = "<dt>Document " + esc(l.record_id) + "</dt><dd>" + (r ? esc(r.final.text) : "<span class=\"problem\">No such requirement</span>") + "</dd>";
+    if (session.editing === l.id) {
+      body += "<dt><label for=\"edit-element\">Model requirement</label></dt><dd><select id=\"edit-element\"><option value=\"\">None in the model</option>"
+        + list.map(function (c) { return "<option value=\"" + esc(c.element_id) + "\"" + (c.element_id === f.element_id ? " selected" : "") + ">" + esc(c.short_id + " " + c.name) + "</option>"; }).join("") + "</select></dd>"
+        + "<dt><label for=\"edit-match\">Match</label></dt><dd><select id=\"edit-match\"><option value=\"same\"" + (f.match === "same" ? " selected" : "") + ">Same</option><option value=\"differs\"" + (f.match === "differs" ? " selected" : "") + ">Differs</option></select></dd>";
+    } else {
+      body += "<dt>Model requirement</dt><dd>" + target + (l.status === "edited" ? " <span class=\"muted\">(changed by the reviewer)</span>" : "") + "</dd>";
+      if (l.note) body += "<dt>Note</dt><dd>" + esc(l.note) + "</dd>";
+      if (!l.valid) body += "<dt>Refused because</dt><dd class=\"problem\">" + l.problems.map(esc).join("<br>") + "</dd>";
+    }
+    var actions = "";
+    if (session.editing === l.id) actions = "<button type=\"button\" class=\"btn btn-primary btn-small\" data-action=\"save-link\" data-item=\"" + l.id + "\">Save and accept</button><button type=\"button\" class=\"btn btn-small\" data-action=\"cancel-edit\">Cancel</button>";
+    else if (l.status === "pending") actions = "<button type=\"button\" class=\"btn btn-primary btn-small\" data-action=\"accept\" data-item=\"" + l.id + "\">Accept</button><button type=\"button\" class=\"btn btn-small\" data-action=\"edit\" data-item=\"" + l.id + "\">Change</button><button type=\"button\" class=\"btn btn-small\" data-action=\"reject\" data-item=\"" + l.id + "\">Reject</button>";
+    else if (l.valid && l.status !== "dropped") actions = "<button type=\"button\" class=\"btn btn-small\" data-action=\"reopen\" data-item=\"" + l.id + "\">Reopen</button>";
+    return "<article class=\"item\" data-item=\"" + l.id + "\" data-status=\"" + l.status + "\"><div class=\"item-head\"><span class=\"item-id\">" + l.id + "</span>"
+      + (MATCH[f.match] ? chip(MATCH[f.match][0], MATCH[f.match][1]) : "") + statusChip(l.status) + "</div><dl class=\"pair\">" + body + "</dl>"
+      + (l.status === "dropped" ? "<p class=\"muted\" style=\"margin-top:8px\">The requirement was rejected, so this link is not needed.</p>" : "")
+      + (l.valid && list.length ? "<details style=\"margin-top:8px\"><summary>Shortlist built by code (" + list.length + ")</summary><ul class=\"plain\">" + list.map(function (c) { return "<li><span class=\"mono\">" + esc(c.short_id + " " + c.name) + "</span> " + esc(c.text) + "</li>"; }).join("") + "</ul></details>" : "")
+      + seedNote(l) + (actions ? "<div class=\"actions\">" + actions + "</div>" : "") + "</article>";
+  }
+
+  function coverage() {
+    var kept = state.links.filter(function (l) { return l.valid && l.status !== "rejected" && l.status !== "dropped" && (!l.seed || l.status !== "pending" || store.reveal); });
+    var gaps = state.extraction.records.filter(function (r) {
+      return r.valid && r.status !== "rejected" && (!r.seed || r.status !== "pending" || store.reveal) && !kept.some(function (l) { return l.record_id === r.id && l.final.element_id; });
+    });
+    var unlinked = state.views.requirements.filter(function (m) { return !kept.some(function (l) { return l.final.element_id === m.id; }); });
+    return { gaps: gaps, unlinked: unlinked };
+  }
+
+  render.links = function () {
+    var all = state.links.slice().sort(function (a, b) { return a.record_id < b.record_id ? -1 : a.record_id > b.record_id ? 1 : byId(a, b); });
+    var valid = all.filter(function (l) { return l.valid; }), refused = all.filter(function (l) { return !l.valid; }), c = coverage();
+    return head("Trace links", "Each document requirement against the model requirement that states it")
+      + editedNote()
+      + "<div class=\"cols\"><div class=\"card\" data-region=\"gaps\"><h2>In the document, not in the model</h2><p class=\"subtitle\">Worked out by code from the links that stand</p>"
+      + (c.gaps.length ? "<ul class=\"plain\">" + c.gaps.map(function (r) { return "<li><span class=\"mono\">" + r.id + "</span> " + esc(r.final.text) + "</li>"; }).join("") + "</ul>" : "<p class=\"empty\">Every document requirement has a model requirement.</p>") + "</div>"
+      + "<div class=\"card\" data-region=\"unlinked\"><h2>In the model, with no source sentence</h2><p class=\"subtitle\">Model requirements that no link leads to</p>"
+      + (c.unlinked.length ? "<ul class=\"plain\">" + c.unlinked.map(function (m) { return "<li><span class=\"mono\">" + esc(m.shortId + " " + m.name) + "</span> " + esc(m.text) + "</li>"; }).join("") + "</ul>" : "<p class=\"empty\">Every model requirement has a source sentence.</p>") + "</div></div>"
+      + "<div class=\"card\"><h2>Proposed links</h2><p class=\"subtitle\">The language model could only choose from a shortlist that code built</p>"
+      + (valid.length ? valid.map(linkCard).join("") : "<p class=\"empty\">No link passed the checks.</p>") + "</div>"
+      + "<div class=\"card\" data-region=\"refused\"><h2>Refused by code</h2>" + (refused.length ? refused.map(linkCard).join("") : "<p class=\"empty\">Code refused nothing.</p>") + "</div>";
+  };
+
+  render.checks = function () {
+    var order = { high: 0, medium: 1, low: 2 }, x = state.explanations.byFinding;
+    var list = state.findings.slice();
+    if (session.sort === "priority") list.sort(function (a, b) { return (x[a.id] ? order[x[a.id].priority] : 3) - (x[b.id] ? order[x[b.id].priority] : 3); });
+    var passed = W.RULES.filter(function (r) { return !state.findings.some(function (f) { return f.rule === r.id; }); });
+    return head("Model checks", "Rules find the defects, and a language model only explains them")
+      + editedNote() + syntaxNote()
+      + "<div class=\"card\"><div class=\"row row-between\"><h2>" + state.findings.length + (state.findings.length === 1 ? " finding" : " findings") + " from " + W.RULES.length + " rules</h2>"
+      + "<div class=\"segmented\" role=\"group\" aria-label=\"Order\"><button type=\"button\" class=\"btn btn-small\" data-action=\"sort\" data-sort=\"rule\" aria-pressed=\"" + (session.sort === "rule") + "\">By rule</button>"
+      + "<button type=\"button\" class=\"btn btn-small\" data-action=\"sort\" data-sort=\"priority\" aria-pressed=\"" + (session.sort === "priority") + "\">By priority</button></div></div>"
+      + "<div style=\"margin-top:12px\">" + (list.length ? list.map(function (f) {
+        var e = x[f.id];
+        return "<article class=\"item\" data-finding=\"" + esc(f.id) + "\"><div class=\"item-head\">" + chip("bad", f.title) + "<span class=\"who\">Found by a rule</span><span class=\"muted\">Line " + f.line + "</span></div>"
+          + "<p><span class=\"mono\">" + esc(W.shortName(f.element)) + "</span></p><p>" + esc(f.detail) + "</p>"
+          + (e ? "<div class=\"ai\"><div class=\"item-head\"><span class=\"who\">Language model, recorded</span>" + chip(PRIORITY[e.priority], e.priority.charAt(0).toUpperCase() + e.priority.slice(1) + " priority") + "</div><p>" + esc(e.explanation) + "</p><p style=\"margin-top:6px\"><strong>Suggested fix:</strong> " + esc(e.suggested_fix) + "</p></div>"
+            : "<p class=\"muted\" style=\"margin-top:8px\">No recorded explanation covers this finding. A live version would ask for one.</p>")
+          + "</article>";
+      }).join("") : "<p class=\"empty\">The rules found nothing.</p>") + "</div></div>"
+      + "<div class=\"card\"><h2>Rules that found nothing</h2>" + (passed.length ? "<ul class=\"plain\">" + passed.map(function (r) { return "<li>" + esc(r.title) + "</li>"; }).join("") + "</ul>" : "<p class=\"empty\">Every rule found something.</p>") + "</div>";
+  };
+
+  var FIELD = { id: "Element ID", shortId: "ID", name: "Name", text: "Text", package: "Package", satisfiedBy: "Satisfied by", verifiedBy: "Verified by", type: "Type", owner: "Owner", attributes: "Attributes", ports: "Ports", satisfies: "Satisfies", connectedTo: "Connected to", kind: "Kind", usedBy: "Used by", from: "From", to: "To", fromPart: "From part", toPart: "To part", verifies: "Verifies" };
+  function cell(column, v) {
+    if (Array.isArray(v)) return names(v);
+    if (v && typeof v === "object") return Object.keys(v).map(function (k) { return esc(k) + " = " + esc(v[k]); }).join("<br>") || "<span class=\"muted\">None</span>";
+    if (v === undefined || v === null || v === "") return "<span class=\"muted\">None</span>";
+    if (column === "shortId") return "<span class=\"mono keep\">" + esc(v) + "</span>";
+    return column === "id" || column === "owner" || column === "package" ? "<span class=\"mono\">" + esc(W.shortName(v)) + "</span>" : esc(v);
+  }
+  render.ask = function () {
+    var q = state.queries.filter(function (x) { return x.id === session.question; })[0] || state.queries[0];
+    var recorded = q.query ? JSON.stringify(q.query, null, 2) : "";
+    var text = session.queryText[q.id] === undefined ? recorded : session.queryText[q.id];
+    var parsed = null, result, out;
+    try { parsed = JSON.parse(text); } catch (e) { parsed = undefined; }
+    if (parsed === undefined) out = "<p class=\"problem\">Code refused this query: it is not JSON.</p>";
+    else {
+      result = W.runQuery(parsed, state.views);
+      if (!result.ok) out = "<p class=\"problem\">Code refused this query.</p><ul class=\"plain\">" + result.problems.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") + "</ul>";
+      else if (result.notInModel) out = "<p>" + chip("neutral", "Not in the model") + " " + esc(result.notInModel) + "</p>";
+      else out = "<p style=\"margin-bottom:8px\"><strong>" + result.rows.length + (result.rows.length === 1 ? " element" : " elements") + "</strong> <span class=\"muted\">read from the model by code</span></p>"
+        + (result.rows.length ? table(result.columns.map(function (c) { return FIELD[c] || c.replace("attributes.", ""); }), result.rows.map(function (row) { return result.columns.map(function (c) { return cell(c, row[c]); }); }), " data-table=\"answer\"") : "");
+    }
+    return head("Ask the model", "A question becomes a query that you can read, and code runs it")
+      + editedNote()
+      + "<div class=\"card\"><h2>Question</h2><div class=\"stack\">" + state.queries.map(function (x) {
+        return "<div><button type=\"button\" class=\"btn\" style=\"text-align:left;width:100%\" data-action=\"question\" data-question=\"" + x.id + "\" aria-pressed=\"" + (x.id === q.id) + "\">" + esc(x.text) + "</button></div>";
+      }).join("") + "</div><p class=\"muted\" style=\"margin-top:10px\">These seven questions have recorded translations. A typed question needs a live call to a language model, which this page does not make. You can write a query yourself below.</p></div>"
+      + "<div class=\"card\"><h2>Query</h2><p class=\"subtitle\">" + (text === recorded ? "Written by a language model, recorded" : "Edited by you") + "</p>"
+      + "<textarea class=\"code\" id=\"query-text\" rows=\"9\" spellcheck=\"false\" aria-label=\"Query\">" + esc(text) + "</textarea>"
+      + "<div class=\"actions\"><button type=\"button\" class=\"btn btn-primary\" data-action=\"run-query\">Run query</button><button type=\"button\" class=\"btn\" data-action=\"restore-query\">Restore the recorded query</button></div></div>"
+      + "<div class=\"card\" data-region=\"answer\"><h2>Answer</h2><p class=\"subtitle\">" + esc(q.text) + "</p>" + out + "</div>";
+  };
+
+  render.log = function () {
+    var t = W.logTable(store.review);
+    return head("Review log", "Every decision, with who made it and when")
+      + "<div class=\"card\"><h2>" + t.rows.length + (t.rows.length === 1 ? " entry" : " entries") + "</h2>"
+      + (t.rows.length ? table(t.header, t.rows.slice().reverse().map(function (r) { return [esc(when(r[0])), esc(r[1]), "<span class=\"mono\">" + esc(r[2]) + "</span>", esc(r[3].charAt(0).toUpperCase() + r[3].slice(1)), esc(r[4])]; }), " data-table=\"log\"")
+        : "<p class=\"empty\">No decision yet. Accept, edit or reject a proposal and it is logged here.</p>")
+      + "<p class=\"muted\" style=\"margin-top:10px\">The log is kept in this browser. Put your name in the Reviewer box at the top so entries carry it.</p></div>";
+  };
+
+  render.evaluation = function () {
+    var e = W.evaluate(state, GOLDEN), s = e.seeded;
+    // Before anything is accepted there is no score after review to show, for requirements and for links apart.
+    function after(list, text) { return list.some(function (x) { return x.valid && live(x); }) ? text : "<span class=\"muted\">Nothing accepted yet</span>"; }
+    return head("Evaluation", "Scores against an answer key, and whether planted faults were caught")
+      + editedNote()
+      + "<div class=\"card\"><strong>Read these as a method, not a result.</strong> They cover one made-up document of " + e.sentences + " sentences, written for this demo in plain shall statements and from the same wording as the model, which makes both jobs easy. A real specification is harder, and what a language model scores on one has to be measured on that program with its own answer key. The answer key was written before the replies were recorded.</div>"
+      + "<div class=\"card\"><h2>Requirement extraction</h2><p class=\"subtitle\">Does the reply mark the sentences that state a requirement</p>"
+      + table(["", "Precision", "Recall"], [["As recorded", ratio(e.extraction.before), recall(e.extraction.before)], ["After your review", after(state.extraction.records, ratio(e.extraction.after)), after(state.extraction.records, recall(e.extraction.after))]], " data-table=\"extraction\"")
+      + "<p class=\"muted\" style=\"margin-top:8px\">The number of requirements taken from a sentence matched the answer key for " + e.extraction.countRight + " of " + e.sentences + " sentences.</p></div>"
+      + "<div class=\"card\"><h2>Trace links</h2><p class=\"subtitle\">Does each link lead to the model requirement in the answer key</p>"
+      + table(["", "Precision", "Recall"], [["As recorded", ratio(e.links.before), recall(e.links.before)], ["After your review", after(state.links, ratio(e.links.after)), after(state.links, recall(e.links.after))]], " data-table=\"links\"") + "</div>"
+      + "<div class=\"card\"><h2>Questions</h2><p class=\"subtitle\">" + e.queries.right + " of " + e.queries.total + " recorded queries return the answer in the key</p>"
+      + table(["Question", "Result", "Returned"], e.queries.rows.map(function (r) { return [esc(r.text), r.right ? chip("good", "Matches the key") : chip("bad", "Differs from the key"), esc(r.got.join(", ") || "Nothing")]; }), " data-table=\"queries\"") + "</div>"
+      + "<div class=\"card\" data-region=\"seeded\"><h2>Planted faults</h2><p class=\"subtitle\">Wrong proposals added by the demo to test the checks and the reviewer</p>"
+      + table(["Test", "Outcome"], [
+        ["Faults that code should refuse", s.caughtByCode + " of " + s.forCode + " refused"],
+        ["Faults only a person can catch", s.caughtByReviewer + " caught, " + s.missedByReviewer + " accepted, " + s.open + " not yet reviewed, of " + s.forReviewer],
+        ["Refused by code from the recorded replies", String(e.refused.fromReply)],
+      ], " data-table=\"seeded\"")
+      + "<div class=\"actions\"><button type=\"button\" class=\"btn\" data-action=\"reveal\" aria-pressed=\"" + (!!store.reveal) + "\">" + (store.reveal ? "Hide the planted faults" : "Show which proposals are planted") + "</button></div>"
+      + "<p class=\"muted\" style=\"margin-top:8px\">A reviewer who accepts a planted fault is trusting the tool too much. The rate of accepted planted faults is the number to watch on a real program.</p></div>"
+      + "<div class=\"card\"><h2>Review so far</h2>" + table(["Waiting", "Accepted", "Accepted with edits", "Rejected"], [[String(e.review.pending), String(e.review.accepted), String(e.review.edited), String(e.review.rejected)]], " data-table=\"review\"") + "</div>";
+  };
+
+  render.export = function () {
+    var m = W.traceMatrix(state), keep = [0, 3, 7, 8, 10, 11];
+    function card(kind, title, text) { return "<div class=\"card\"><h2>" + title + "</h2><p>" + text + "</p><div class=\"actions\"><button type=\"button\" class=\"btn btn-primary\" data-action=\"download\" data-kind=\"" + kind + "\">Download</button></div></div>"; }
+    return head("Exports", "Files that leave the workbench carry the review status of every row")
+      + card("matrix", "Traceability matrix", "CSV. One row for each document requirement that was not rejected: its sentence, the model requirement, and what satisfies and verifies it in the model.")
+      + card("defects", "Defect report", "Markdown. Every finding by rule, with the recorded explanation marked as written by a language model.")
+      + card("log", "Review log", "CSV. Every decision with who made it and when.")
+      + "<div class=\"card\"><h2>Matrix preview</h2><p class=\"subtitle\">" + m.rows.length + " rows, six of twelve columns shown</p>"
+      + table(keep.map(function (i) { return m.header[i]; }), m.rows.map(function (r) { return keep.map(function (i) { return esc(r[i]); }); }), " data-table=\"matrix\"") + "</div>";
+  };
+
+  render.guide = function () {
+    var v = state.views, records = state.extraction.records.filter(function (r) { return !r.seed; });
+    var prompts = [
+      ["extraction", "Extract requirements", W.PROMPTS.extraction(state.document.sentences)],
+      ["links", "Propose trace links", W.PROMPTS.links(records, state.shortlists)],
+      ["explanations", "Explain the findings", W.PROMPTS.explanations(state.findings, v)],
+      ["queries", "Turn questions into queries", W.PROMPTS.queries(W.QUESTIONS, v)],
+    ];
+    return head("How it works", "What is real in this demo, what is recorded, and what a live version needs")
+      + "<div class=\"card\"><h2>The rule the workbench follows</h2><p>A language model never writes to the model and never has the last word. It proposes, code refuses anything that does not match the document or the model, and a person accepts or rejects what is left. Defects are found by rules alone.</p></div>"
+      + "<div class=\"card\"><h2>State of each part</h2>" + table(["Part", "In this demo", "Note"], [
+        ["Reading SysML v2 text", chip("good", "Working"), "A subset of the textual notation. A live version would read the model through the repository's API."],
+        ["Rules that find defects", chip("good", "Working"), W.RULES.length + " rules, run in your browser each time the model changes."],
+        ["Checks on language model replies", chip("good", "Working"), "Sentence IDs, word-for-word quotes, numbers, shortlists, element names and query fields."],
+        ["Queries, review log, exports, scores", chip("good", "Working"), "All computed in your browser from the two texts and your decisions."],
+        ["Language model replies", chip("warn", "Recorded"), "Recorded on " + esc(REPLIES.recorded) + " from Claude, given the four prompts below. Nothing is sent from this page."],
+        ["Live calls, sign-in, saving to a server", chip("neutral", "Not built"), "Needs a server route that holds the key, accounts, and a ruling on what data may be sent."],
+        ["Connection to a model repository", chip("neutral", "Not built"), "The workbench would read through the Systems Modeling API and would not write to the authoritative model."],
+        ["Generating model elements", chip("neutral", "Left out"), "Out of scope on purpose. A wrong element in an authoritative model costs more than a missed suggestion."],
+      ], " data-table=\"state\"") + "</div>"
+      + "<div class=\"card\"><h2>What code refuses</h2><ul class=\"plain\">"
+      + "<li>A requirement record whose sentence ID is not in the document.</li>"
+      + "<li>A record whose quote is not in that sentence word for word.</li>"
+      + "<li>A record whose text holds a number the sentence does not.</li>"
+      + "<li>A link to anything outside the shortlist that code built for that requirement.</li>"
+      + "<li>An explanation for a finding the rules did not produce, or one that names an element that is not in the model.</li>"
+      + "<li>A query that uses a field or a test the query language does not have.</li></ul></div>"
+      + "<div class=\"card\"><h2>What code cannot catch</h2><p>A proposal can pass every check and still be wrong: a restated requirement that changes the meaning, or a link between two requirements that only share words. Those are the reviewer's to catch. The demo plants three such faults and reports on the Evaluation screen whether they were accepted.</p></div>"
+      + "<div class=\"card\"><h2>The four prompts</h2><p class=\"subtitle\">Exactly what the language model was given</p><div class=\"stack\">"
+      + prompts.map(function (p) {
+        var rec = REPLIES[p[0]] || {}, same = rec.prompt_digest === W.digest(p[2]);
+        return "<details data-prompt=\"" + p[0] + "\"><summary>" + p[1] + "</summary><p class=\"muted\" style=\"margin-bottom:6px\">" + (same ? "The recorded reply answers this exact prompt." : "The prompt has changed since the reply was recorded, because the model text was edited.") + "</p><pre>" + esc(p[2]) + "</pre></details>";
+      }).join("") + "</div></div>";
+  };
+
+  /* ---------- Drawing and events ---------- */
+
+  function current() { var id = location.hash.replace(/^#/, ""); return render[id] ? id : "overview"; }
+  function draw(focusItem) {
+    var id = current(), view = VIEWS.filter(function (x) { return x.id === id; })[0];
+    $("[data-region=\"nav\"]").innerHTML = VIEWS.map(function (x) {
+      if (x.group) return "<div class=\"nav-group\">" + x.group + "</div>";
+      var n = x.count ? x.count() : null;
+      return "<button type=\"button\" class=\"nav-item\" data-nav=\"" + x.id + "\"" + (x.id === id ? " aria-current=\"page\"" : "") + "><span>" + x.label + "</span>" + (n === null ? "" : "<span class=\"count\">" + n + "</span>") + "</button>";
+    }).join("");
+    $("[data-region=\"view\"]").innerHTML = render[id]();
+    document.title = view.title + " · Model Review Workbench demo";
+    if (focusItem) {
+      var target = $("[data-item=\"" + focusItem + "\"] .btn") || $("[data-item=\"" + focusItem + "\"]");
+      if (target) { if (!target.matches(".btn")) target.tabIndex = -1; target.focus({ preventScroll: true }); }
+    }
+  }
+  function decide(item, action, change) {
+    store.review = W.decide(store.review, item, action, store.review.reviewer, new Date().toISOString(), change);
+    session.editing = null;
+    save(); rebuild(); draw(item);
+  }
+  function download(name, type, text) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+
+  document.addEventListener("click", function (ev) {
+    var nav = ev.target.closest("[data-nav]");
+    if (nav) { session.editing = null; location.hash = nav.dataset.nav; return; }
+    var b = ev.target.closest("[data-action]");
+    if (!b) return;
+    var a = b.dataset.action, item = b.dataset.item;
+    if (a === "accept" || a === "reject" || a === "reopen") decide(item, a);
+    else if (a === "edit") { session.editing = item; draw(); var field = $("#edit-text") || $("#edit-element"); if (field) field.focus(); }
+    else if (a === "cancel-edit") { var was = session.editing; session.editing = null; draw(was); }
+    else if (a === "save-edit") {
+      var text = $("#edit-text").value.replace(/\s+/g, " ").trim();
+      if (!text) { $("#edit-text").focus(); return; }
+      decide(item, "edit", { text: text, type: $("#edit-type").value });
+    } else if (a === "save-link") {
+      var element = $("#edit-element").value || null;
+      decide(item, "edit", { element_id: element, match: element ? $("#edit-match").value : "none" });
+    } else if (a === "filter") { session.filter = b.dataset.filter; draw(); }
+    else if (a === "sort") { session.sort = b.dataset.sort; draw(); }
+    else if (a === "check-model") { session.modelText = $("#model-text").value; rebuild(); draw(); }
+    else if (a === "restore-model") { session.modelText = DEMO_MODEL; rebuild(); draw(); }
+    else if (a === "question") { session.question = b.dataset.question; draw(); }
+    else if (a === "run-query") { session.queryText[session.question] = $("#query-text").value; draw(); }
+    else if (a === "restore-query") { delete session.queryText[session.question]; draw(); }
+    else if (a === "reveal") { store.reveal = !store.reveal; save(); draw(); }
+    else if (a === "download") {
+      if (b.dataset.kind === "matrix") download("cinder-ridge-trace-matrix.csv", "text/csv", W.toCsv(W.traceMatrix(state)));
+      else if (b.dataset.kind === "defects") download("cinder-ridge-defect-report.md", "text/markdown", W.defectReport(state, MODEL_NAME));
+      else download("cinder-ridge-review-log.csv", "text/csv", W.toCsv(W.logTable(store.review)));
+    }
+  });
+  window.addEventListener("hashchange", function () { draw(); $("[data-region=\"view\"]").focus({ preventScroll: true }); window.scrollTo(0, 0); });
+
+  var reviewer = $("#reviewer");
+  reviewer.value = store.review.reviewer || "";
+  reviewer.addEventListener("input", function () { store.review.reviewer = reviewer.value.trim(); save(); });
+
+  var themeButton = $("#theme-toggle");
+  function themeLabel() { themeButton.textContent = document.documentElement.dataset.theme === "dark" ? "Light theme" : "Dark theme"; }
+  themeButton.addEventListener("click", function () {
+    var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("mbse-workbench:theme", next); } catch (e) { /* the choice lasts for this visit only */ }
+    themeLabel();
+  });
+  themeLabel();
+
+  $("#reset").addEventListener("click", function () {
+    if (!window.confirm("Reset the demo? This clears every decision and the review log in this browser.")) return;
+    store = { review: W.emptyReview(), reveal: false };
+    session.modelText = DEMO_MODEL; session.queryText = {}; session.editing = null; session.filter = "all";
+    reviewer.value = "";
+    save(); rebuild(); draw();
+  });
+
+  rebuild();
+  draw();
+})();
+</script>
+</body>
+</html>
