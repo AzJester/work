@@ -229,3 +229,23 @@ Interpretation, not stated by the owner:
   the script block `mbse-workbench-core` are the one place both are set.
 - Raise the version in the same change as anything that alters what the demo does or shows: the last number for a
   fix or wording, the middle one for a new screen, rule, check or recording.
+
+## The Model Review Workbench uses Twin's vocabulary
+
+Standing instruction from the repository owner, given 2026-12-07 after the workbench was mapped to the Twin white
+paper: use Twin's vocabulary in the workbench.
+
+Interpretation, not stated by the owner:
+
+- The words are the ones the public Twin page in `mission-engineering/` uses: gate, certificate, fingerprint, ledger,
+  false rejects and escapes. Nothing from the leadership version of the paper is used.
+- The gate is the checks in code followed by a person. "Stopped at the gate" replaces "Refused by code". An accepted
+  item carries a certificate, and reopening or rejecting it withdraws the certificate. The review log is the review
+  ledger. The Evaluation screen reports false rejects and escapes, judged against the answer key.
+- The page does not name Twin. Everything on it is made up, and naming a real Astrion product there would break the
+  rule above. The README and this file say where the words come from.
+- The workbench has no physical or doctrinal check and does not claim one. Twin's rule ends with physics. The
+  workbench's ends with a person.
+- Only the screens, the logic and the tests changed. The prompts and the recorded replies are as they were, so no new
+  recording was needed. The version went to 0.2.0 because certificates and the gate's two numbers are new.
+- The How it works screen defines the six words, and the browser spec holds that list.

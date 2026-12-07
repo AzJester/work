@@ -197,15 +197,16 @@ rejects each proposal. The counter-UAS system, its requirements and every figure
   statement that names an element that is not there, and a requirement ID used twice. Fix the text and the finding
   goes away. Each finding carries a recorded explanation, marked as a language model's.
 - **Requirement proposals:** requirements taken from the document, each with its source sentence and the quoted words
-  marked. Code refuses a record whose sentence is not in the document, whose quote is not in the sentence word for
-  word, or whose text holds a number the sentence does not.
+  marked. The gate stops a record whose sentence is not in the document, whose quote is not in the sentence word for
+  word, or whose text holds a number the sentence does not. An accepted proposal carries a certificate.
 - **Trace links:** each document requirement against a model requirement, chosen from a shortlist that code built, with
   a note where the two differ. The screen lists what the document asks for that the model lacks.
 - **Ask the model:** a question becomes a query that the visitor can read and change. Code checks it and runs it, so an
   answer is a list of element IDs, or a statement that the model does not hold the answer.
-- **Review log, evaluation and exports:** every decision is logged with a name and a time. The evaluation scores the
-  replies against an answer key, before and after review, and reports whether the faults the demo plants were caught.
-  The traceability matrix, the defect report and the log download as files.
+- **Review ledger, evaluation and exports:** every decision is entered in the ledger with a name and a time, and an
+  entry that accepts an item issues its certificate. The evaluation scores the replies against an answer key, before
+  and after review, and reports the two numbers that measure the gate: false rejects and escapes. The traceability
+  matrix, the defect report and the ledger download as files, and the matrix carries the certificates.
 
 The page calls no language model. The four replies were recorded once from Claude, given the prompts the page builds,
 and are stored in the page as they were written with a fingerprint of each prompt. Live calls, sign-in, a connection
@@ -214,6 +215,20 @@ to a model repository and writing back to a model are not built, and the How it 
 The scores on the Evaluation screen describe one made-up document of 21 sentences that was written from the same
 wording as the model. They show the method and say nothing about a real specification.
 
+The workbench uses the words of the Twin page in `mission-engineering/`, so the two read as one method:
+
+| Word | In the workbench |
+|---|---|
+| Gate | The only path from a proposal to an accepted item: checks in code first, and a person as the last check. |
+| Certificate | What an accepted item carries: an ID, who accepted it, when, and the fingerprint of the reply. |
+| Fingerprint | A short code worked out from the exact prompt a recorded reply answered. |
+| Ledger | The list of every decision, in order. |
+| False reject | A right proposal that the gate stopped. False rejects measure friction. |
+| Escape | A wrong proposal that the gate passed. Escapes measure lost credibility. |
+
+The page does not name Twin, because everything on it is made up. Right and wrong are judged against the answer key.
+The workbench has no physical or doctrinal check, and its last check is always a person.
+
 The name of the app and its version are at the top of every screen. Both come from `NAME` and `VERSION` in the script
 block `mbse-workbench-core`. Raise the version with any change to what the demo does or shows.
 
@@ -221,8 +236,8 @@ Everything is in `mbse-workbench.html`: the two texts, the recorded replies, the
 logic in the script block `mbse-workbench-core`, and the screens. To change a prompt, the model or the document, record
 the four replies again, because `tests/mbse-workbench.test.mjs` compares each recording with the prompt of the day.
 
-Tests: `tests/mbse-workbench.test.mjs` (the reader, the rules, the checks on replies, the queries, the scores and the
-exports) and `tests/browser/mbse-workbench.spec.mjs` (every screen, the review flow, both themes and four widths).
+Tests: `tests/mbse-workbench.test.mjs` (the reader, the rules, the gate's checks on replies, the queries, the
+certificates, the scores and the exports) and `tests/browser/mbse-workbench.spec.mjs` (every screen, the review flow, both themes and four widths).
 
 ## Map Builder
 

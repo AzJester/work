@@ -274,7 +274,7 @@ test("a question is answered by a query that code checks and runs on the model",
   assert.deepEqual(refused({ find: "costs" }).rows, [], "a refused query returns nothing");
 });
 
-test("a decision is logged with who made it and when, and nothing is changed in place", () => {
+test("a decision is entered in the ledger with who made it and when, and nothing is changed in place", () => {
   const start = W.emptyReview();
   const one = W.decide(start, "R-003-1", "accept", "  Pat  Reviewer ", "2026-12-07T15:00:00.000Z");
   const two = W.decide(one, "R-004-1", "edit", "", "2026-12-07T15:01:00.000Z", { text: "The system shall track 20 objects.", type: "performance" });
@@ -286,7 +286,7 @@ test("a decision is logged with who made it and when, and nothing is changed in 
     ["Pat Reviewer", "R-003-1", "accept"], ["Reviewer not named", "R-004-1", "edit"], ["Pat Reviewer", "R-006-1", "reject"], ["Pat Reviewer", "R-003-1", "reopen"],
   ]);
   assert.equal(W.statusOf(three, "R-003-1"), "accepted");
-  assert.equal(W.statusOf(four, "R-003-1"), "pending", "a reopened item waits for review again, and the log keeps both entries");
+  assert.equal(W.statusOf(four, "R-003-1"), "pending", "a reopened item waits for review again, and the ledger keeps both entries");
   assert.throws(() => W.decide(start, "R-003-1", "approve", "x", "now"), /Unknown action/);
 
   const state = build({ review: four });
@@ -296,7 +296,45 @@ test("a decision is logged with who made it and when, and nothing is changed in 
   assert.equal(record("R-004-1").text, "The system shall maintain tracks on 20 or more air objects at the same time.", "the proposal as written is kept beside the edit");
   assert.equal(record("R-006-1").status, "rejected");
   assert.equal(state.links.find(l => l.record_id === "R-006-1").status, "dropped", "a link to a rejected requirement is not needed");
-  assert.deepEqual(W.logTable(four).rows[1], ["2026-12-07T15:01:00.000Z", "Reviewer not named", "R-004-1", "edit", "text: The system shall track 20 objects.; type: performance"]);
+  const ledger = W.ledgerTable(four);
+  assert.deepEqual(ledger.header, ["When", "Who", "Item", "Action", "Change", "Certificate"]);
+  assert.deepEqual(ledger.rows[1].slice(0, 5), ["2026-12-07T15:01:00.000Z", "Reviewer not named", "R-004-1", "edit", "text: The system shall track 20 objects.; type: performance"]);
+  assert.deepEqual(ledger.rows.map(r => /^C-[0-9a-f]{8}$/.test(r[5])), [true, true, false, false], "only an entry that accepts an item issues a certificate");
+});
+
+test("an accepted item carries a certificate, and reopening or rejecting it withdraws the certificate", () => {
+  const fresh = build();
+  assert.ok([...fresh.extraction.records, ...fresh.links].every(x => x.certificate === null), "nothing is certified before review");
+
+  const one = W.decide(W.emptyReview(), "R-003-1", "accept", "Pat Reviewer", "2026-12-07T15:00:00.000Z");
+  const two = W.decide(one, "L-01", "edit", "Pat Reviewer", "2026-12-07T15:01:00.000Z", { element_id: null, match: "none" });
+  const state = build({ review: two });
+  const record = state.extraction.records.find(r => r.id === "R-003-1"), link = state.links.find(l => l.id === "L-01");
+  // The certificate names who accepted the item and when, and the fingerprint of the prompt the recorded reply answered.
+  assert.deepEqual(record.certificate, { id: W.certificateId(one.log[0]), item: "R-003-1", who: "Pat Reviewer", at: "2026-12-07T15:00:00.000Z", fingerprint: REPLIES.extraction.prompt_digest });
+  assert.match(record.certificate.id, /^C-[0-9a-f]{8}$/);
+  assert.equal(link.certificate.fingerprint, REPLIES.links.prompt_digest);
+  assert.notEqual(link.certificate.id, record.certificate.id);
+  assert.equal(W.ledgerTable(two).rows[0][5], record.certificate.id, "the ledger entry and the item show the same certificate");
+  assert.equal(W.certificateId(one.log[0]), W.certificateId({ ...one.log[0] }), "the same entry always gives the same ID");
+
+  // The matrix carries both certificates, and says so when there is none.
+  const row = W.traceMatrix(state).rows.find(r => r[2] === "R-003-1");
+  assert.deepEqual(row.slice(-2), [record.certificate.id, link.certificate.id]);
+  assert.deepEqual(W.traceMatrix(fresh).rows.find(r => r[2] === "R-003-1").slice(-2), ["Not certified", "Not certified"]);
+
+  for (const action of ["reopen", "reject"]) {
+    const after = build({ review: W.decide(two, "R-003-1", action, "Pat Reviewer", "2026-12-07T15:02:00.000Z") });
+    assert.equal(after.extraction.records.find(r => r.id === "R-003-1").certificate, null, `a ${action} withdraws the certificate`);
+  }
+  // A link to a rejected requirement is not needed, so its certificate goes too.
+  const dropped = build({ review: W.decide(W.decide(one, "L-01", "accept", "Pat Reviewer", "2026-12-07T15:01:00.000Z"), "R-003-1", "reject", "Pat Reviewer", "2026-12-07T15:02:00.000Z") });
+  assert.equal(dropped.links.find(l => l.id === "L-01").certificate, null);
+
+  // A planted fault that a reviewer accepts is certified like anything else, with no reply behind it. That is an escape.
+  const planted = fresh.extraction.records.find(r => r.valid && r.seed);
+  const escaped = build({ review: W.decide(W.emptyReview(), planted.id, "accept", "Trusting", "2026-12-07T16:00:00.000Z") });
+  assert.equal(escaped.extraction.records.find(r => r.id === planted.id).certificate.fingerprint, null);
 });
 
 test("the scores come from the answer key, before review and after it", () => {
@@ -310,6 +348,8 @@ test("the scores come from the answer key, before review and after it", () => {
   assert.deepEqual(fresh.seeded, { forCode: 4, caughtByCode: 4, forReviewer: 3, caughtByReviewer: 0, missedByReviewer: 0, open: 3 });
   assert.deepEqual(fresh.refused, { records: 3, links: 1, explanations: 0, fromReply: 0 });
   assert.equal(fresh.review.pending, 41);
+  // The two numbers that measure the gate. Before review, the three faults only a person can catch have reached review.
+  assert.deepEqual(fresh.gate, { right: 38, wrong: 7, planted: 7, falseRejects: { code: 0, review: 0 }, escapes: { pastCode: 3, certified: 0, open: 3 } });
 
   // A reviewer who accepts everything lets the three planted faults through, and the scores show it.
   const state = build();
@@ -319,6 +359,8 @@ test("the scores come from the answer key, before review and after it", () => {
   assert.deepEqual([trusting.seeded.caughtByReviewer, trusting.seeded.missedByReviewer, trusting.seeded.open], [0, 3, 0]);
   assert.deepEqual(trusting.extraction.after, { tp: 17, fp: 1, fn: 0, precision: 17 / 18, recall: 1 });
   assert.deepEqual(trusting.links.after, { tp: 14, fp: 1, fn: 0, precision: 14 / 15, recall: 1 });
+  assert.deepEqual(trusting.gate.escapes, { pastCode: 3, certified: 3, open: 0 }, "each planted fault that was accepted is an escape");
+  assert.deepEqual(trusting.gate.falseRejects, { code: 0, review: 0 });
 
   // A careful reviewer rejects the two wrong requirements and changes the wrong link to no match.
   const seeded = [...state.extraction.records, ...state.links].filter(x => x.valid && x.seed);
@@ -328,16 +370,22 @@ test("the scores come from the answer key, before review and after it", () => {
   assert.deepEqual([checked.seeded.caughtByReviewer, checked.seeded.missedByReviewer], [3, 0]);
   assert.equal(checked.extraction.after.precision, 1);
   assert.equal(checked.links.after.precision, 1);
+  assert.deepEqual(checked.gate.escapes, { pastCode: 3, certified: 0, open: 0 });
+  // A reviewer who rejects a right proposal adds friction, and the count of false rejects shows it.
+  const strict = W.evaluate(build({ review: W.decide(W.emptyReview(), "R-003-1", "reject", "Strict", "2026-12-07T16:10:00.000Z") }), GOLDEN);
+  assert.deepEqual(strict.gate.falseRejects, { code: 0, review: 1 });
+  // A right proposal that the checks in code stop is a false reject of the code. The reply's own proposals show none.
+  assert.equal([...state.extraction.records, ...state.links].filter(x => !x.seed && !x.valid).length, 0);
   assert.deepEqual(W.score(["a", "b", "c"], ["b", "c", "d", "e"]), { tp: 2, fp: 1, fn: 2, precision: 2 / 3, recall: 0.5 });
   assert.deepEqual(W.score([], []), { tp: 0, fp: 0, fn: 0, precision: null, recall: null });
 });
 
-test("the exports carry the review status of every row", () => {
+test("the exports carry the review status and the certificate of every row", () => {
   const state = build(), matrix = W.traceMatrix(state);
-  assert.deepEqual(matrix.header, ["Sentence", "Section", "Requirement", "Requirement text", "Type", "Strength", "Requirement review", "Model requirement", "Match", "Link review", "Satisfied by", "Verified by"]);
+  assert.deepEqual(matrix.header, ["Sentence", "Section", "Requirement", "Requirement text", "Type", "Strength", "Requirement review", "Model requirement", "Match", "Link review", "Satisfied by", "Verified by", "Requirement certificate", "Link certificate"]);
   const row = id => matrix.rows.find(r => r[2] === id);
   assert.deepEqual(row("R-003-1"), ["S-003", "3.1 Detection and tracking", "R-003-1", "The system shall detect a Group 1 unmanned aircraft at a slant range of 3 km or more.", "performance", "shall", "pending",
-    "SYS-001 detectRange", "same", "pending", "Structure::CinderRidgeSystem::radar", "Verification::RangeDetectionTest"]);
+    "SYS-001 detectRange", "same", "pending", "Structure::CinderRidgeSystem::radar", "Verification::RangeDetectionTest", "Not certified", "Not certified"]);
   assert.equal(row("R-009-1")[10], "Nothing", "the matrix shows that nothing satisfies the intercept requirement");
   assert.equal(row("R-016-1")[11], "Nothing");
   assert.equal(row("R-010-1")[7], "None in the model");
