@@ -58,6 +58,7 @@ export const AREAS = {
   },
   topo: { paths: ["topo/"], specs: ["topo.spec.mjs"] },
   "spg-epgr": { paths: ["spg-epgr.html"], specs: ["spg-epgr.spec.mjs"] },
+  "mbse-workbench": { paths: ["mbse-workbench.html"], specs: ["mbse-workbench.spec.mjs"] },
 };
 
 /**
