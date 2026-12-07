@@ -668,8 +668,9 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
    The split this file keeps: a language model proposes, and code decides what a reviewer is allowed to see.
    - readModel() reads a subset of the SysML v2 textual notation into elements and relationships.
    - runRules() finds the defects. No language model takes part in finding them.
-   - checkExtraction(), checkLinks(), checkExplanations() and checkQuery() refuse any reply that names something the
-     document or the model does not hold.
+   - checkExtraction(), checkLinks(), checkExplanations() and checkQuery() are the gate's checks in code. They stop any
+     reply that names something the document or the model does not hold. A person is the gate's last check.
+   - certificate() says who accepted an item and when, and evaluate() counts the gate's false rejects and escapes.
    - runQuery() answers a question from the model itself, so every answer is a list of element IDs. */
 (function (root) {
   "use strict";
@@ -1446,7 +1447,7 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     return ("0000000" + h.toString(16)).slice(-8);
   }
 
-  /* ---------- Review: who decided what, and when ---------- */
+  /* ---------- Review: who decided what, and when. The list of decisions is the review ledger ---------- */
 
   var ACTIONS = ["accept", "reject", "edit", "reopen"];
   function emptyReview() { return { reviewer: "", decisions: {}, log: [] }; }
@@ -1460,6 +1461,20 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     return { reviewer: review.reviewer, decisions: decisions, log: review.log.concat([entry]) };
   }
   function statusOf(review, item) { var d = review.decisions[item]; return d ? d.status : "pending"; }
+  /** The ID of the certificate an accepting entry of the ledger issues. The same entry always gives the same ID. */
+  function certificateId(entry) {
+    return "C-" + digest([entry.item, entry.action, JSON.stringify(entry.change || {}), entry.who, entry.at].join("|"));
+  }
+  /**
+   * The certificate of an item that passed the whole gate: who accepted it, when, and the fingerprint of the prompt the
+   * recorded reply answered. Null while the item is not accepted. Reopening or rejecting an item withdraws it.
+   */
+  function certificate(review, item, fingerprint) {
+    var d = review.decisions[item];
+    if (!d || d.status === "rejected") return null;
+    var entry = review.log.filter(function (e) { return e.item === item && (e.action === "accept" || e.action === "edit"); }).pop();
+    return entry ? { id: certificateId(entry), item: item, who: entry.who, at: entry.at, fingerprint: fingerprint || null } : null;
+  }
 
   /* ---------- Scores ---------- */
 
@@ -1481,6 +1496,7 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
       var d = review.decisions[r.id];
       r.status = r.valid ? statusOf(review, r.id) : "refused";
       r.final = d && d.status === "edited" && d.change ? Object.assign({}, r, d.change) : r;
+      r.certificate = r.status === "accepted" || r.status === "edited" ? certificate(review, r.id, r.seed ? null : (replies.extraction || {}).prompt_digest) : null;
     });
     var lists = {};
     extraction.records.forEach(function (r) { if (r.valid) lists[r.id] = shortlist(r.text, views.requirements, 4); });
@@ -1491,6 +1507,7 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
       l.status = !l.valid ? "refused" : recordById[l.record_id] && recordById[l.record_id].status === "rejected" ? "dropped" : statusOf(review, l.id);
       var d = review.decisions[l.id];
       l.final = d && d.status === "edited" && d.change ? Object.assign({}, l, d.change) : l;
+      l.certificate = l.status === "accepted" || l.status === "edited" ? certificate(review, l.id, l.seed ? null : (replies.links || {}).prompt_digest) : null;
     });
     var explained = checkExplanations((replies.explanations || {}).reply, findings, model);
     var parsedQueries = parseReply((replies.queries || {}).reply);
@@ -1539,7 +1556,34 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     var forReviewer = seededAll.filter(function (x) { return x.seed.caught_by === "reviewer"; });
     var decided = state.extraction.records.concat(state.links).filter(function (x) { return x.valid; });
     function tally(status) { return decided.filter(function (x) { return x.status === status; }).length; }
+
+    // The two numbers that measure the gate. A proposal is right when the answer key agrees with it as it was proposed.
+    function right(x) {
+      if (x.seed) return false;
+      if (!x.record_id) return expectedSentences.indexOf(x.source_id) >= 0;
+      var record = recordById[x.record_id], key = record ? g[record.source_id] : null;
+      if (!key) return false;
+      if (x.element_id) return key.model.indexOf(String(x.element_id).split("::").pop()) >= 0;
+      // "None in the model" is right when the reply's other links from that sentence cover everything the key lists for it.
+      var covered = replyLinks.filter(function (l) { return l.element_id && recordById[l.record_id] && recordById[l.record_id].source_id === record.source_id; })
+        .map(function (l) { return String(l.element_id).split("::").pop(); });
+      return key.model.every(function (name) { return covered.indexOf(name) >= 0; });
+    }
+    var everything = state.extraction.records.concat(state.links);
+    var rights = everything.filter(right), wrongs = everything.filter(function (x) { return !right(x); });
     return {
+      gate: {
+        right: rights.length, wrong: wrongs.length, planted: wrongs.filter(function (x) { return x.seed; }).length,
+        falseRejects: {
+          code: rights.filter(function (x) { return !x.valid; }).length,
+          review: rights.filter(function (x) { return x.valid && x.status === "rejected"; }).length,
+        },
+        escapes: {
+          pastCode: wrongs.filter(function (x) { return x.valid; }).length,
+          certified: wrongs.filter(function (x) { return x.status === "accepted"; }).length,
+          open: wrongs.filter(function (x) { return x.valid && x.status === "pending"; }).length,
+        },
+      },
       sentences: Object.keys(g).length,
       extraction: {
         before: score(sentencesOf(fromReply.filter(function (r) { return r.valid; })), expectedSentences),
@@ -1575,7 +1619,7 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     var sentence = {}, requirement = {};
     state.document.sentences.forEach(function (s) { sentence[s.id] = s; });
     state.views.requirements.forEach(function (r) { requirement[r.id] = r; });
-    var header = ["Sentence", "Section", "Requirement", "Requirement text", "Type", "Strength", "Requirement review", "Model requirement", "Match", "Link review", "Satisfied by", "Verified by"];
+    var header = ["Sentence", "Section", "Requirement", "Requirement text", "Type", "Strength", "Requirement review", "Model requirement", "Match", "Link review", "Satisfied by", "Verified by", "Requirement certificate", "Link certificate"];
     var rows = [];
     state.extraction.records.filter(function (r) { return r.valid && r.status !== "rejected"; }).forEach(function (r) {
       var links = state.links.filter(function (l) { return l.record_id === r.id && l.valid && l.status !== "rejected"; });
@@ -1586,6 +1630,7 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
           r.source_id, sentence[r.source_id].section, r.id, r.final.text, r.final.type, r.final.strength, r.status,
           m ? m.shortId + " " + m.name : "None in the model", l ? l.final.match : "none", l ? l.status : links.length ? links[0].status : "no proposal",
           m ? m.satisfiedBy.map(shortName).join("; ") || "Nothing" : "", m ? m.verifiedBy.map(shortName).join("; ") || "Nothing" : "",
+          r.certificate ? r.certificate.id : "Not certified", (l || links[0] || {}).certificate ? (l || links[0]).certificate.id : "Not certified",
         ]);
       });
     });
@@ -1616,15 +1661,19 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     if (!state.findings.length) lines.push("The rules found nothing.", "");
     return lines.join("\n");
   }
-  function logTable(review) {
+  /** The review ledger as a table. An entry that accepts an item carries the ID of the certificate it issues. */
+  function ledgerTable(review) {
     return {
-      header: ["When", "Who", "Item", "Action", "Change"],
-      rows: review.log.map(function (e) { return [e.at, e.who, e.item, e.action, e.change ? Object.keys(e.change).map(function (k) { return k + ": " + e.change[k]; }).join("; ") : ""]; }),
+      header: ["When", "Who", "Item", "Action", "Change", "Certificate"],
+      rows: review.log.map(function (e) {
+        return [e.at, e.who, e.item, e.action, e.change ? Object.keys(e.change).map(function (k) { return k + ": " + e.change[k]; }).join("; ") : "",
+          e.action === "accept" || e.action === "edit" ? certificateId(e) : ""];
+      }),
     };
   }
 
   /** The name and the version the page shows at the top. Raise the version with any change to what the demo does or shows. */
-  var NAME = "Model Review Workbench", VERSION = "0.1.0";
+  var NAME = "Model Review Workbench", VERSION = "0.2.0";
 
   root.MbseWorkbench = {
     NAME: NAME, VERSION: VERSION,
@@ -1632,7 +1681,7 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     splitDocument: splitDocument, checkExtraction: checkExtraction, shortlist: shortlist, checkLinks: checkLinks,
     checkExplanations: checkExplanations, checkQuery: checkQuery, runQuery: runQuery, QUERY_FIELDS: QUERY_FIELDS, QUERY_OPS: QUERY_OPS,
     QUESTIONS: QUESTIONS, PROMPTS: PROMPTS, digest: digest, emptyReview: emptyReview, decide: decide, statusOf: statusOf,
-    score: score, build: build, evaluate: evaluate, traceMatrix: traceMatrix, toCsv: toCsv, defectReport: defectReport, logTable: logTable,
+    score: score, build: build, evaluate: evaluate, traceMatrix: traceMatrix, toCsv: toCsv, defectReport: defectReport, ledgerTable: ledgerTable, certificate: certificate, certificateId: certificateId,
     EXTRACTION_TYPES: EXTRACTION_TYPES, numbersIn: numbersIn,
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);
@@ -1676,7 +1725,7 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
   function chip(tone, text) { return "<span class=\"status tone-" + tone + "\">" + esc(text) + "</span>"; }
   var STATUS = {
     pending: ["neutral", "Waiting for review"], accepted: ["good", "Accepted"], edited: ["good", "Accepted with edits"],
-    rejected: ["bad", "Rejected"], refused: ["bad", "Refused by code"], dropped: ["neutral", "Not needed"],
+    rejected: ["bad", "Rejected"], refused: ["bad", "Stopped at the gate"], dropped: ["neutral", "Not needed"],
   };
   function statusChip(s) { return chip(STATUS[s][0], STATUS[s][1]); }
   var MATCH = { same: ["good", "Same"], differs: ["warn", "Differs"], none: ["neutral", "No match in the model"] };
@@ -1703,8 +1752,15 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     if (!x.seed) return "";
     var decided = x.status === "accepted" || x.status === "edited" || x.status === "rejected";
     if (x.valid && x.seed.caught_by === "reviewer" && !decided && !store.reveal) return "";
-    var outcome = !x.valid ? "Code refused it." : x.status === "rejected" || x.status === "edited" ? "The reviewer caught it." : x.status === "accepted" ? "The reviewer accepted it." : "It is waiting for review.";
+    var outcome = !x.valid ? "The gate stopped it." : x.status === "rejected" || x.status === "edited" ? "The reviewer caught it." : x.status === "accepted" ? "The reviewer accepted it." : "It is waiting for review.";
     return "<div class=\"seed\" data-seed=\"" + esc(x.seed.id) + "\"><strong>Planted by the demo, not written by a language model.</strong> " + esc(x.seed.why) + " " + outcome + "</div>";
+  }
+  // The certificate an accepted item carries, as one more line of its card.
+  function certificateLine(x) {
+    var c = x.certificate;
+    if (!c) return "";
+    return "<dt>Certificate</dt><dd data-certificate=\"" + esc(c.id) + "\"><span class=\"mono keep\">" + esc(c.id) + "</span> Passed the checks in code, then accepted by " + esc(c.who) + ", " + esc(when(c.at)) + "."
+      + (c.fingerprint ? " Reply fingerprint <span class=\"mono keep\">" + esc(c.fingerprint) + "</span>." : "") + "</dd>";
   }
   function syntaxNote() {
     var e = state.model.errors;
@@ -1729,7 +1785,7 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     { id: "checks", label: "Model checks", title: "Model checks", count: function () { return state.findings.length; } },
     { id: "ask", label: "Ask the model", title: "Ask the model" },
     { group: "Record" },
-    { id: "log", label: "Review log", title: "Review log", count: function () { return store.review.log.length; } },
+    { id: "ledger", label: "Review ledger", title: "Review ledger", count: function () { return store.review.log.length; } },
     { id: "evaluation", label: "Evaluation", title: "Evaluation" },
     { id: "export", label: "Exports", title: "Exports" },
     { group: "Help" },
@@ -1748,23 +1804,23 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
       + tile("sentences", state.document.sentences.length, "Document sentences")
       + tile("findings", state.findings.length, "Defects found by rules")
       + tile("waiting", waiting, "Proposals waiting for review")
-      + tile("refused", refused, "Proposals refused by code")
+      + tile("refused", refused, "Proposals stopped at the gate")
       + "</div>"
-      + "<div class=\"card\"><h2>Who does what</h2><p class=\"subtitle\">The language model proposes, code checks, and a person decides</p>"
+      + "<div class=\"card\"><h2>Who does what</h2><p class=\"subtitle\">The language model proposes, the gate checks, and a person decides</p>"
       + table(["Step", "Language model", "Code", "Person"], [
         ["Read the model", "Takes no part", "Reads the SysML v2 text into elements and relationships", "Supplies the model"],
         ["Check the model", "Explains each finding and ranks it", "Finds every defect with rules", "Fixes the model in the modeling tool"],
-        ["Extract requirements", "Marks, classifies and restates each requirement", "Numbers the sentences and refuses a record whose sentence, quote or numbers do not match", "Accepts, edits or rejects each one"],
-        ["Trace to the model", "Picks from a shortlist and notes what differs", "Builds the shortlist and refuses anything outside it", "Accepts, changes or rejects each link"],
+        ["Extract requirements", "Marks, classifies and restates each requirement", "Numbers the sentences and stops a record whose sentence, quote or numbers do not match", "Accepts, edits or rejects each one"],
+        ["Trace to the model", "Picks from a shortlist and notes what differs", "Builds the shortlist and stops anything outside it", "Accepts, changes or rejects each link"],
         ["Answer a question", "Turns the question into a query", "Checks the query, runs it and returns element IDs", "Reads the query and the answer"],
       ]) + "</div>"
       + "<div class=\"card\"><h2>A way through the demo</h2><ol class=\"plain\">"
       + "<li><a href=\"#checks\">Model checks</a>: ten defects are planted in the model. Rules find them, and a recorded explanation sits beside each one.</li>"
       + "<li><a href=\"#model\">System model</a>: fix a defect in the text, select Check model, and the finding goes away.</li>"
-      + "<li><a href=\"#requirements\">Requirement proposals</a>: accept, edit or reject what was taken from the document. Three proposals were refused by code before you saw them.</li>"
+      + "<li><a href=\"#requirements\">Requirement proposals</a>: accept, edit or reject what was taken from the document. Three proposals were stopped at the gate before you saw them.</li>"
       + "<li><a href=\"#links\">Trace links</a>: review each link to a model requirement, and see what the document asks for that the model lacks.</li>"
       + "<li><a href=\"#ask\">Ask the model</a>: each question becomes a query you can read, and the answer is a list of element IDs.</li>"
-      + "<li><a href=\"#evaluation\">Evaluation</a>: scores against an answer key, and whether the planted faults were caught.</li>"
+      + "<li><a href=\"#evaluation\">Evaluation</a>: scores against an answer key, with the false rejects and escapes that measure the gate.</li>"
       + "</ol></div>";
   };
 
@@ -1819,7 +1875,8 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     } else {
       body += "<dt>Proposed text</dt><dd>" + esc(f.text) + (r.status === "edited" ? " <span class=\"muted\">(edited by the reviewer)</span>" : "") + "</dd>";
       if (r.ambiguity) body += "<dt>Hard to test</dt><dd>" + esc(r.ambiguity) + "</dd>";
-      if (!r.valid) body += "<dt>Refused because</dt><dd class=\"problem\">" + r.problems.map(esc).join("<br>") + "</dd>";
+      if (!r.valid) body += "<dt>Stopped because</dt><dd class=\"problem\">" + r.problems.map(esc).join("<br>") + "</dd>";
+      body += certificateLine(r);
     }
     var actions = "";
     if (session.editing === r.id) actions = "<button type=\"button\" class=\"btn btn-primary btn-small\" data-action=\"save-edit\" data-item=\"" + r.id + "\">Save and accept</button><button type=\"button\" class=\"btn btn-small\" data-action=\"cancel-edit\">Cancel</button>";
@@ -1836,12 +1893,12 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     var filters = [["all", "All", valid.length], ["pending", "Waiting", valid.filter(function (r) { return r.status === "pending"; }).length], ["decided", "Decided", valid.filter(function (r) { return r.status !== "pending"; }).length]];
     var shown = valid.filter(function (r) { return session.filter === "all" || (session.filter === "pending" ? r.status === "pending" : r.status !== "pending"); });
     var skipped = state.extraction.skipped;
-    return head("Requirement proposals", "Taken from the document by a language model, checked by code, decided by you")
-      + "<div class=\"card\"><div class=\"row row-between\"><h2>Proposals that passed the checks</h2><div class=\"segmented\" role=\"group\" aria-label=\"Show\">"
+    return head("Requirement proposals", "Taken from the document by a language model, checked at the gate, decided by you")
+      + "<div class=\"card\"><div class=\"row row-between\"><h2>Passed the checks in code</h2><div class=\"segmented\" role=\"group\" aria-label=\"Show\">"
       + filters.map(function (f) { return "<button type=\"button\" class=\"btn btn-small\" data-action=\"filter\" data-filter=\"" + f[0] + "\" aria-pressed=\"" + (session.filter === f[0]) + "\">" + f[1] + " (" + f[2] + ")</button>"; }).join("")
       + "</div></div><div style=\"margin-top:12px\">" + (shown.length ? shown.map(recordCard).join("") : "<p class=\"empty\">Nothing to show here.</p>") + "</div></div>"
-      + "<div class=\"card\" data-region=\"refused\"><h2>Refused by code</h2><p class=\"subtitle\">These never reach a reviewer as proposals</p>"
-      + (refused.length ? refused.map(recordCard).join("") : "<p class=\"empty\">Code refused nothing.</p>") + "</div>"
+      + "<div class=\"card\" data-region=\"refused\"><h2>Stopped at the gate</h2><p class=\"subtitle\">These never reach a reviewer as proposals</p>"
+      + (refused.length ? refused.map(recordCard).join("") : "<p class=\"empty\">The gate stopped nothing.</p>") + "</div>"
       + "<div class=\"card\"><h2>Sentences the language model skipped</h2><p class=\"subtitle\">Shown so that a missed requirement can be seen</p>"
       + (skipped.length ? table(["Sentence", "Text", "Reason given"], skipped.map(function (k) {
         var s = sentenceById(k.source_id);
@@ -1862,7 +1919,8 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     } else {
       body += "<dt>Model requirement</dt><dd>" + target + (l.status === "edited" ? " <span class=\"muted\">(changed by the reviewer)</span>" : "") + "</dd>";
       if (l.note) body += "<dt>Note</dt><dd>" + esc(l.note) + "</dd>";
-      if (!l.valid) body += "<dt>Refused because</dt><dd class=\"problem\">" + l.problems.map(esc).join("<br>") + "</dd>";
+      if (!l.valid) body += "<dt>Stopped because</dt><dd class=\"problem\">" + l.problems.map(esc).join("<br>") + "</dd>";
+      body += certificateLine(l);
     }
     var actions = "";
     if (session.editing === l.id) actions = "<button type=\"button\" class=\"btn btn-primary btn-small\" data-action=\"save-link\" data-item=\"" + l.id + "\">Save and accept</button><button type=\"button\" class=\"btn btn-small\" data-action=\"cancel-edit\">Cancel</button>";
@@ -1894,8 +1952,8 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
       + "<div class=\"card\" data-region=\"unlinked\"><h2>In the model, with no source sentence</h2><p class=\"subtitle\">Model requirements that no link leads to</p>"
       + (c.unlinked.length ? "<ul class=\"plain\">" + c.unlinked.map(function (m) { return "<li><span class=\"mono\">" + esc(m.shortId + " " + m.name) + "</span> " + esc(m.text) + "</li>"; }).join("") + "</ul>" : "<p class=\"empty\">Every model requirement has a source sentence.</p>") + "</div></div>"
       + "<div class=\"card\"><h2>Proposed links</h2><p class=\"subtitle\">The language model could only choose from a shortlist that code built</p>"
-      + (valid.length ? valid.map(linkCard).join("") : "<p class=\"empty\">No link passed the checks.</p>") + "</div>"
-      + "<div class=\"card\" data-region=\"refused\"><h2>Refused by code</h2>" + (refused.length ? refused.map(linkCard).join("") : "<p class=\"empty\">Code refused nothing.</p>") + "</div>";
+      + (valid.length ? valid.map(linkCard).join("") : "<p class=\"empty\">No link passed the checks in code.</p>") + "</div>"
+      + "<div class=\"card\" data-region=\"refused\"><h2>Stopped at the gate</h2>" + (refused.length ? refused.map(linkCard).join("") : "<p class=\"empty\">The gate stopped nothing.</p>") + "</div>";
   };
 
   render.checks = function () {
@@ -1933,10 +1991,10 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     var text = session.queryText[q.id] === undefined ? recorded : session.queryText[q.id];
     var parsed = null, result, out;
     try { parsed = JSON.parse(text); } catch (e) { parsed = undefined; }
-    if (parsed === undefined) out = "<p class=\"problem\">Code refused this query: it is not JSON.</p>";
+    if (parsed === undefined) out = "<p class=\"problem\">The gate stopped this query: it is not JSON.</p>";
     else {
       result = W.runQuery(parsed, state.views);
-      if (!result.ok) out = "<p class=\"problem\">Code refused this query.</p><ul class=\"plain\">" + result.problems.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") + "</ul>";
+      if (!result.ok) out = "<p class=\"problem\">The gate stopped this query.</p><ul class=\"plain\">" + result.problems.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") + "</ul>";
       else if (result.notInModel) out = "<p>" + chip("neutral", "Not in the model") + " " + esc(result.notInModel) + "</p>";
       else out = "<p style=\"margin-bottom:8px\"><strong>" + result.rows.length + (result.rows.length === 1 ? " element" : " elements") + "</strong> <span class=\"muted\">read from the model by code</span></p>"
         + (result.rows.length ? table(result.columns.map(function (c) { return FIELD[c] || c.replace("attributes.", ""); }), result.rows.map(function (row) { return result.columns.map(function (c) { return cell(c, row[c]); }); }), " data-table=\"answer\"") : "");
@@ -1952,20 +2010,20 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
       + "<div class=\"card\" data-region=\"answer\"><h2>Answer</h2><p class=\"subtitle\">" + esc(q.text) + "</p>" + out + "</div>";
   };
 
-  render.log = function () {
-    var t = W.logTable(store.review);
-    return head("Review log", "Every decision, with who made it and when")
+  render.ledger = function () {
+    var t = W.ledgerTable(store.review);
+    return head("Review ledger", "Every decision, with who made it, when, and the certificate it issued")
       + "<div class=\"card\"><h2>" + t.rows.length + (t.rows.length === 1 ? " entry" : " entries") + "</h2>"
-      + (t.rows.length ? table(t.header, t.rows.slice().reverse().map(function (r) { return [esc(when(r[0])), esc(r[1]), "<span class=\"mono\">" + esc(r[2]) + "</span>", esc(r[3].charAt(0).toUpperCase() + r[3].slice(1)), esc(r[4])]; }), " data-table=\"log\"")
-        : "<p class=\"empty\">No decision yet. Accept, edit or reject a proposal and it is logged here.</p>")
-      + "<p class=\"muted\" style=\"margin-top:10px\">The log is kept in this browser. Put your name in the Reviewer box at the top so entries carry it.</p></div>";
+      + (t.rows.length ? table(t.header, t.rows.slice().reverse().map(function (r) { return [esc(when(r[0])), esc(r[1]), "<span class=\"mono keep\">" + esc(r[2]) + "</span>", "<span class=\"keep\">" + esc(r[3].charAt(0).toUpperCase() + r[3].slice(1)) + "</span>", esc(r[4]), r[5] ? "<span class=\"mono keep\">" + esc(r[5]) + "</span>" : "<span class=\"muted\">None</span>"]; }), " data-table=\"ledger\"")
+        : "<p class=\"empty\">No decision yet. Accept, edit or reject a proposal and it is entered here.</p>")
+      + "<p class=\"muted\" style=\"margin-top:10px\">The ledger is kept in this browser. Put your name in the Reviewer box at the top so entries carry it. An entry that accepts an item issues its certificate, and reopening or rejecting the item withdraws it.</p></div>";
   };
 
   render.evaluation = function () {
-    var e = W.evaluate(state, GOLDEN), s = e.seeded;
+    var e = W.evaluate(state, GOLDEN), s = e.seeded, gate = e.gate;
     // Before anything is accepted there is no score after review to show, for requirements and for links apart.
     function after(list, text) { return list.some(function (x) { return x.valid && live(x); }) ? text : "<span class=\"muted\">Nothing accepted yet</span>"; }
-    return head("Evaluation", "Scores against an answer key, and whether planted faults were caught")
+    return head("Evaluation", "Scores against an answer key, and the two numbers that measure the gate")
       + editedNote()
       + "<div class=\"card\"><strong>Read these as a method, not a result.</strong> They cover one made-up document of " + e.sentences + " sentences, written for this demo in plain shall statements and from the same wording as the model, which makes both jobs easy. A real specification is harder, and what a language model scores on one has to be measured on that program with its own answer key. The answer key was written before the replies were recorded.</div>"
       + "<div class=\"card\"><h2>Requirement extraction</h2><p class=\"subtitle\">Does the reply mark the sentences that state a requirement</p>"
@@ -1975,25 +2033,31 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
       + table(["", "Precision", "Recall"], [["As recorded", ratio(e.links.before), recall(e.links.before)], ["After your review", after(state.links, ratio(e.links.after)), after(state.links, recall(e.links.after))]], " data-table=\"links\"") + "</div>"
       + "<div class=\"card\"><h2>Questions</h2><p class=\"subtitle\">" + e.queries.right + " of " + e.queries.total + " recorded queries return the answer in the key</p>"
       + table(["Question", "Result", "Returned"], e.queries.rows.map(function (r) { return [esc(r.text), r.right ? chip("good", "Matches the key") : chip("bad", "Differs from the key"), esc(r.got.join(", ") || "Nothing")]; }), " data-table=\"queries\"") + "</div>"
+      + "<div class=\"card\" data-region=\"gate\"><h2>The gate</h2><p class=\"subtitle\">False rejects measure friction, and escapes measure lost credibility</p>"
+      + table(["Measure", "Checks in code", "Review"], [
+        ["False rejects: right proposals that were stopped", gate.falseRejects.code + " of " + gate.right + " stopped", gate.falseRejects.review + " of " + gate.right + " rejected"],
+        ["Escapes: wrong proposals that passed", gate.escapes.pastCode + " of " + gate.wrong + " reached review", gate.escapes.certified + " certified, " + gate.escapes.open + " not yet reviewed"],
+      ], " data-table=\"gate\"")
+      + "<p class=\"muted\" style=\"margin-top:8px\">Right and wrong are judged against the answer key, as each proposal was made. Of the " + gate.wrong + " wrong proposals, " + gate.planted + " are planted by the demo and " + (gate.wrong - gate.planted) + " came from the recorded replies.</p></div>"
       + "<div class=\"card\" data-region=\"seeded\"><h2>Planted faults</h2><p class=\"subtitle\">Wrong proposals added by the demo to test the checks and the reviewer</p>"
       + table(["Test", "Outcome"], [
-        ["Faults that code should refuse", s.caughtByCode + " of " + s.forCode + " refused"],
+        ["Faults the checks in code should stop", s.caughtByCode + " of " + s.forCode + " stopped"],
         ["Faults only a person can catch", s.caughtByReviewer + " caught, " + s.missedByReviewer + " accepted, " + s.open + " not yet reviewed, of " + s.forReviewer],
-        ["Refused by code from the recorded replies", String(e.refused.fromReply)],
+        ["Stopped at the gate from the recorded replies", String(e.refused.fromReply)],
       ], " data-table=\"seeded\"")
       + "<div class=\"actions\"><button type=\"button\" class=\"btn\" data-action=\"reveal\" aria-pressed=\"" + (!!store.reveal) + "\">" + (store.reveal ? "Hide the planted faults" : "Show which proposals are planted") + "</button></div>"
-      + "<p class=\"muted\" style=\"margin-top:8px\">A reviewer who accepts a planted fault is trusting the tool too much. The rate of accepted planted faults is the number to watch on a real program.</p></div>"
+      + "<p class=\"muted\" style=\"margin-top:8px\">A reviewer who accepts a planted fault is trusting the tool too much. Each one is an escape, and the rate of escapes is the number to watch on a real program.</p></div>"
       + "<div class=\"card\"><h2>Review so far</h2>" + table(["Waiting", "Accepted", "Accepted with edits", "Rejected"], [[String(e.review.pending), String(e.review.accepted), String(e.review.edited), String(e.review.rejected)]], " data-table=\"review\"") + "</div>";
   };
 
   render.export = function () {
     var m = W.traceMatrix(state), keep = [0, 3, 7, 8, 10, 11];
     function card(kind, title, text) { return "<div class=\"card\"><h2>" + title + "</h2><p>" + text + "</p><div class=\"actions\"><button type=\"button\" class=\"btn btn-primary\" data-action=\"download\" data-kind=\"" + kind + "\">Download</button></div></div>"; }
-    return head("Exports", "Files that leave the workbench carry the review status of every row")
-      + card("matrix", "Traceability matrix", "CSV. One row for each document requirement that was not rejected: its sentence, the model requirement, and what satisfies and verifies it in the model.")
+    return head("Exports", "Files that leave the workbench carry the review status and the certificate of every row")
+      + card("matrix", "Traceability matrix", "CSV. One row for each document requirement that was not rejected: its sentence, the model requirement, what satisfies and verifies it in the model, and the certificates of the requirement and its link.")
       + card("defects", "Defect report", "Markdown. Every finding by rule, with the recorded explanation marked as written by a language model.")
-      + card("log", "Review log", "CSV. Every decision with who made it and when.")
-      + "<div class=\"card\"><h2>Matrix preview</h2><p class=\"subtitle\">" + m.rows.length + " rows, six of twelve columns shown</p>"
+      + card("ledger", "Review ledger", "CSV. Every decision with who made it, when, and the certificate it issued.")
+      + "<div class=\"card\"><h2>Matrix preview</h2><p class=\"subtitle\">" + m.rows.length + " rows, six of fourteen columns shown</p>"
       + table(keep.map(function (i) { return m.header[i]; }), m.rows.map(function (r) { return keep.map(function (i) { return esc(r[i]); }); }), " data-table=\"matrix\"") + "</div>";
   };
 
@@ -2007,29 +2071,37 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     ];
     return head("How it works", "What is real in this demo, what is recorded, and what a live version needs")
       + "<div class=\"card\" data-region=\"about\"><strong>" + esc(W.NAME) + ", demo version " + esc(W.VERSION) + ".</strong> Replies recorded on " + esc(REPLIES.recorded) + ".</div>"
-      + "<div class=\"card\"><h2>The rule the workbench follows</h2><p>A language model never writes to the model and never has the last word. It proposes, code refuses anything that does not match the document or the model, and a person accepts or rejects what is left. Defects are found by rules alone.</p></div>"
+      + "<div class=\"card\"><h2>The rule the workbench follows</h2><p>A language model never writes to the model and never has the last word. It proposes, and the gate disposes: code stops anything that does not match the document or the model, and a person accepts or rejects what is left. The gate never relaxes a check to get a pass, and no reply can change a check. Defects are found by rules alone.</p></div>"
+      + "<div class=\"card\" data-region=\"words\"><h2>The words used here</h2><dl class=\"pair\">"
+      + "<dt>Gate</dt><dd>The only path from a proposal to an accepted item. Checks in code come first, and a person is the last check.</dd>"
+      + "<dt>Certificate</dt><dd>What an item carries once it has passed the whole gate: an ID, who accepted it, when, and the fingerprint of the reply it came from.</dd>"
+      + "<dt>Fingerprint</dt><dd>A short code worked out from the exact prompt a recorded reply answered. A changed prompt gives a different one.</dd>"
+      + "<dt>Ledger</dt><dd>The list of every decision, in order. Nothing in it is changed or removed by a later decision.</dd>"
+      + "<dt>False reject</dt><dd>A right proposal that the gate stopped. False rejects measure friction.</dd>"
+      + "<dt>Escape</dt><dd>A wrong proposal that the gate passed. Escapes measure lost credibility.</dd>"
+      + "</dl></div>"
       + "<div class=\"card\"><h2>State of each part</h2>" + table(["Part", "In this demo", "Note"], [
         ["Reading SysML v2 text", chip("good", "Working"), "A subset of the textual notation. A live version would read the model through the repository's API."],
         ["Rules that find defects", chip("good", "Working"), W.RULES.length + " rules, run in your browser each time the model changes."],
-        ["Checks on language model replies", chip("good", "Working"), "Sentence IDs, word-for-word quotes, numbers, shortlists, element names and query fields."],
-        ["Queries, review log, exports, scores", chip("good", "Working"), "All computed in your browser from the two texts and your decisions."],
+        ["The gate's checks on language model replies", chip("good", "Working"), "Sentence IDs, word-for-word quotes, numbers, shortlists, element names and query fields."],
+        ["Queries, review ledger, certificates, exports, scores", chip("good", "Working"), "All computed in your browser from the two texts and your decisions."],
         ["Language model replies", chip("warn", "Recorded"), "Recorded on " + esc(REPLIES.recorded) + " from Claude, given the four prompts below. Nothing is sent from this page."],
         ["Live calls, sign-in, saving to a server", chip("neutral", "Not built"), "Needs a server route that holds the key, accounts, and a ruling on what data may be sent."],
         ["Connection to a model repository", chip("neutral", "Not built"), "The workbench would read through the Systems Modeling API and would not write to the authoritative model."],
         ["Generating model elements", chip("neutral", "Left out"), "Out of scope on purpose. A wrong element in an authoritative model costs more than a missed suggestion."],
       ], " data-table=\"state\"") + "</div>"
-      + "<div class=\"card\"><h2>What code refuses</h2><ul class=\"plain\">"
+      + "<div class=\"card\"><h2>What the gate stops in code</h2><ul class=\"plain\">"
       + "<li>A requirement record whose sentence ID is not in the document.</li>"
       + "<li>A record whose quote is not in that sentence word for word.</li>"
       + "<li>A record whose text holds a number the sentence does not.</li>"
       + "<li>A link to anything outside the shortlist that code built for that requirement.</li>"
       + "<li>An explanation for a finding the rules did not produce, or one that names an element that is not in the model.</li>"
       + "<li>A query that uses a field or a test the query language does not have.</li></ul></div>"
-      + "<div class=\"card\"><h2>What code cannot catch</h2><p>A proposal can pass every check and still be wrong: a restated requirement that changes the meaning, or a link between two requirements that only share words. Those are the reviewer's to catch. The demo plants three such faults and reports on the Evaluation screen whether they were accepted.</p></div>"
+      + "<div class=\"card\"><h2>What the checks in code cannot catch</h2><p>A proposal can pass every check in code and still be wrong: a restated requirement that changes the meaning, or a link between two requirements that only share words. Those are the reviewer's to catch, and one that is accepted is an escape. The demo plants three such faults and reports on the Evaluation screen whether they were accepted.</p></div>"
       + "<div class=\"card\"><h2>The four prompts</h2><p class=\"subtitle\">Exactly what the language model was given</p><div class=\"stack\">"
       + prompts.map(function (p) {
         var rec = REPLIES[p[0]] || {}, same = rec.prompt_digest === W.digest(p[2]);
-        return "<details data-prompt=\"" + p[0] + "\"><summary>" + p[1] + "</summary><p class=\"muted\" style=\"margin-bottom:6px\">" + (same ? "The recorded reply answers this exact prompt." : "The prompt has changed since the reply was recorded, because the model text was edited.") + "</p><pre>" + esc(p[2]) + "</pre></details>";
+        return "<details data-prompt=\"" + p[0] + "\"><summary>" + p[1] + "</summary><p class=\"muted\" style=\"margin-bottom:6px\">" + (same ? "The recorded reply answers this exact prompt. Fingerprint " + esc(rec.prompt_digest) + "." : "The prompt has changed since the reply was recorded, because the model text was edited.") + "</p><pre>" + esc(p[2]) + "</pre></details>";
       }).join("") + "</div></div>";
   };
 
@@ -2090,7 +2162,7 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     else if (a === "download") {
       if (b.dataset.kind === "matrix") download("cinder-ridge-trace-matrix.csv", "text/csv", W.toCsv(W.traceMatrix(state)));
       else if (b.dataset.kind === "defects") download("cinder-ridge-defect-report.md", "text/markdown", W.defectReport(state, MODEL_NAME));
-      else download("cinder-ridge-review-log.csv", "text/csv", W.toCsv(W.logTable(store.review)));
+      else download("cinder-ridge-review-ledger.csv", "text/csv", W.toCsv(W.ledgerTable(store.review)));
     }
   });
   window.addEventListener("hashchange", function () { draw(); $("[data-region=\"view\"]").focus({ preventScroll: true }); window.scrollTo(0, 0); });
@@ -2113,7 +2185,7 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
   themeLabel();
 
   $("#reset").addEventListener("click", function () {
-    if (!window.confirm("Reset the demo? This clears every decision and the review log in this browser.")) return;
+    if (!window.confirm("Reset the demo? This clears every decision and the review ledger in this browser.")) return;
     store = { review: W.emptyReview(), reveal: false };
     session.modelText = DEMO_MODEL; session.queryText = {}; session.editing = null; session.filter = "all";
     reviewer.value = "";
