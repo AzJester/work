@@ -214,6 +214,9 @@ to a model repository and writing back to a model are not built, and the How it 
 The scores on the Evaluation screen describe one made-up document of 21 sentences that was written from the same
 wording as the model. They show the method and say nothing about a real specification.
 
+The name of the app and its version are at the top of every screen. Both come from `NAME` and `VERSION` in the script
+block `mbse-workbench-core`. Raise the version with any change to what the demo does or shows.
+
 Everything is in `mbse-workbench.html`: the two texts, the recorded replies, the planted faults, the answer key, the
 logic in the script block `mbse-workbench-core`, and the screens. To change a prompt, the model or the document, record
 the four replies again, because `tests/mbse-workbench.test.mjs` compares each recording with the prompt of the day.

@@ -215,3 +215,17 @@ Interpretation, not stated by the owner:
 - No owner instruction covers its look. The session chose a plain style close to SPG-EPGR's Classic, not the Astrion
   brand. The rule that titles and subtitles take no closing period applies, and the browser spec holds it on every
   screen.
+
+## The Model Review Workbench shows its name and a version number at the top
+
+Standing instruction from the repository owner, given 2026-12-07 after the demo was deployed: add the name of the app
+to the top of the demo, and a version number.
+
+Interpretation, not stated by the owner:
+
+- The name was already in the top bar in small type. It is now the largest text in the bar, and "Version" with the
+  number sits beside it on every screen. The How it works screen repeats both.
+- The owner gave no number. The first deployed build is 0.1.0, as a demo that is not a release. `NAME` and `VERSION` in
+  the script block `mbse-workbench-core` are the one place both are set.
+- Raise the version in the same change as anything that alters what the demo does or shows: the last number for a
+  fix or wording, the middle one for a new screen, rule, check or recording.

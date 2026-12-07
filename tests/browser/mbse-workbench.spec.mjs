@@ -32,6 +32,10 @@ const sideways = page => page.evaluate(() => {
 
 test("every screen opens with its title, and no title or subtitle ends in a period", async ({ page }) => {
   const errors = await open(page);
+  // The name of the app and its version are at the top of every screen.
+  await expect(page.locator('header [data-region="app-name"]')).toHaveText("Model Review Workbench");
+  await expect(page.locator('header [data-region="version"]')).toHaveText(/^Version \d+\.\d+\.\d+$/);
+  expect(await page.locator('header [data-region="app-name"]').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(20);
   await expect(page.locator('[data-region="notice"]')).toContainText("every figure here are made up");
   await expect(page.locator('[data-region="notice"]')).toContainText("this page calls no model and sends nothing anywhere");
   await expect(page.locator("[data-nav]")).toHaveCount(Object.keys(VIEWS).length);
@@ -40,7 +44,9 @@ test("every screen opens with its title, and no title or subtitle ends in a peri
     await expect(page.locator("h1")).toHaveText(title);
     await expect(page).toHaveTitle(`${title} · Model Review Workbench demo`);
     await expect(page.locator(`[data-nav="${view}"]`)).toHaveAttribute("aria-current", "page");
-    const titles = await page.locator("h1, h2, h3, .subtitle, th, .tile-label, summary, .nav-item span:first-child, .brand span:first-child").allTextContents();
+    await expect(page.locator('header [data-region="app-name"]')).toBeVisible();
+    await expect(page.locator('header [data-region="version"]')).toBeVisible();
+    const titles = await page.locator("h1, h2, h3, .subtitle, th, .tile-label, summary, .nav-item span:first-child, .brand-name, .version").allTextContents();
     expect(titles.length).toBeGreaterThan(5);
     expect(titles.filter(t => /[.!]\s*$/.test(t)), `${view}: no closing period`).toEqual([]);
     expect(await sideways(page), `${view}: nothing scrolls sideways`).toEqual({ page: 0, boxes: 0 });
@@ -385,6 +391,7 @@ test("How it works says what is working, what is recorded and what is not built,
   await expect(part("Connection to a model repository")).toHaveText("Not built");
   await expect(part("Rules that find defects")).toHaveText("Working");
   await expect(part("Generating model elements")).toHaveText("Left out");
+  await expect(page.locator('[data-region="about"]')).toContainText(/Model Review Workbench, demo version \d+\.\d+\.\d+\. Replies recorded on 2026-12-07\./);
   await expect(page.locator("[data-prompt]")).toHaveCount(4);
   for (const name of ["extraction", "links", "explanations", "queries"]) {
     const prompt = page.locator(`[data-prompt="${name}"]`);

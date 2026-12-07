@@ -45,7 +45,9 @@ h3 { font-size: 15px; font-weight: 650; }
 :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 20px; background: var(--card); border-bottom: 1px solid var(--hairline); }
-.brand { font-weight: 650; font-size: 16px; margin-right: auto; display: flex; align-items: center; gap: 8px; }
+.brand { margin-right: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.brand-name { font-weight: 700; font-size: 20px; line-height: 1.2; }
+.version { color: var(--ink-muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .top label { display: flex; align-items: center; gap: 6px; color: var(--ink-muted); font-size: 13px; }
 .notice { margin: 0; padding: 8px 20px; background: var(--warn-bg); color: var(--ink); border-bottom: 1px solid var(--hairline); font-size: 13.5px; }
 .shell { display: grid; grid-template-columns: 216px minmax(0, 1fr); align-items: start; }
@@ -142,7 +144,7 @@ table.data tr:last-child td { border-bottom: 0; }
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span>Model Review Workbench</span><span class="status tone-info">Demo</span></div>
+  <div class="brand"><span class="brand-name" data-region="app-name">Model Review Workbench</span><span class="status tone-info">Demo</span><span class="version" data-region="version"></span></div>
   <label>Reviewer <input type="text" id="reviewer" placeholder="Your name" autocomplete="off" maxlength="60" style="width: 170px"></label>
   <button type="button" class="btn btn-small" id="theme-toggle">Dark theme</button>
   <button type="button" class="btn btn-small" id="reset">Reset the demo</button>
@@ -1621,7 +1623,11 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
     };
   }
 
+  /** The name and the version the page shows at the top. Raise the version with any change to what the demo does or shows. */
+  var NAME = "Model Review Workbench", VERSION = "0.1.0";
+
   root.MbseWorkbench = {
+    NAME: NAME, VERSION: VERSION,
     readModel: readModel, modelViews: modelViews, runRules: runRules, RULES: RULES, shortName: shortName,
     splitDocument: splitDocument, checkExtraction: checkExtraction, shortlist: shortlist, checkLinks: checkLinks,
     checkExplanations: checkExplanations, checkQuery: checkQuery, runQuery: runQuery, QUERY_FIELDS: QUERY_FIELDS, QUERY_OPS: QUERY_OPS,
@@ -2000,6 +2006,7 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
       ["queries", "Turn questions into queries", W.PROMPTS.queries(W.QUESTIONS, v)],
     ];
     return head("How it works", "What is real in this demo, what is recorded, and what a live version needs")
+      + "<div class=\"card\" data-region=\"about\"><strong>" + esc(W.NAME) + ", demo version " + esc(W.VERSION) + ".</strong> Replies recorded on " + esc(REPLIES.recorded) + ".</div>"
       + "<div class=\"card\"><h2>The rule the workbench follows</h2><p>A language model never writes to the model and never has the last word. It proposes, code refuses anything that does not match the document or the model, and a person accepts or rejects what is left. Defects are found by rules alone.</p></div>"
       + "<div class=\"card\"><h2>State of each part</h2>" + table(["Part", "In this demo", "Note"], [
         ["Reading SysML v2 text", chip("good", "Working"), "A subset of the textual notation. A live version would read the model through the repository's API."],
@@ -2037,7 +2044,7 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
       return "<button type=\"button\" class=\"nav-item\" data-nav=\"" + x.id + "\"" + (x.id === id ? " aria-current=\"page\"" : "") + "><span>" + x.label + "</span>" + (n === null ? "" : "<span class=\"count\">" + n + "</span>") + "</button>";
     }).join("");
     $("[data-region=\"view\"]").innerHTML = render[id]();
-    document.title = view.title + " · Model Review Workbench demo";
+    document.title = view.title + " · " + W.NAME + " demo";
     if (focusItem) {
       var target = $("[data-item=\"" + focusItem + "\"] .btn") || $("[data-item=\"" + focusItem + "\"]");
       if (target) { if (!target.matches(".btn")) target.tabIndex = -1; target.focus({ preventScroll: true }); }
@@ -2091,6 +2098,9 @@ Detection range shall be verified by flight test against a Group 1 unmanned airc
   var reviewer = $("#reviewer");
   reviewer.value = store.review.reviewer || "";
   reviewer.addEventListener("input", function () { store.review.reviewer = reviewer.value.trim(); save(); });
+
+  $("[data-region=\"app-name\"]").textContent = W.NAME;
+  $("[data-region=\"version\"]").textContent = "Version " + W.VERSION;
 
   var themeButton = $("#theme-toggle");
   function themeLabel() { themeButton.textContent = document.documentElement.dataset.theme === "dark" ? "Light theme" : "Dark theme"; }
