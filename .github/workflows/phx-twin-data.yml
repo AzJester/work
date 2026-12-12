@@ -54,7 +54,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install imaging libraries
-        run: pip install --quiet numpy pillow requests pyproj opencv-python-headless
+        run: pip install --quiet numpy pillow rasterio opencv-python-headless
       - name: Fetch and bake aerial imagery
         env:
           # a manual run always re-bakes; a pull-request run skips when the committed bake matches the script

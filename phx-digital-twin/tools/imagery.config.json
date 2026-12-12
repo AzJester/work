@@ -1,4 +1,8 @@
 {
-  "source": "auto",
-  "note": "auto picks the first reachable source whose sample is at least 60% as sharp as the sharpest. Set to a source name from fetch_imagery.py to force one."
+  "flown": "2025-06-07",
+  "gsd_m": 0.6,
+  "tiles": [
+    "3311240_SW", "3311240_SE", "3311240_NW", "3311240_NE",
+    "3311133_SW", "3311133_NW"
+  ]
 }
