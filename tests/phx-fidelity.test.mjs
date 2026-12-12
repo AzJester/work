@@ -1,0 +1,92 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { buildIndex } from '../phx-digital-twin/tools/build_index.mjs';
+import { FIELD, FT, normalize, predict } from '../phx-digital-twin/adsb.js';
+import { agl, inferStand, reportAge, status, weather, turnRate } from '../phx-digital-twin/data/runtime/fidelity.js';
+
+test('field reference, local relief and touchdown',()=>{
+  assert.equal(FIELD.elevM,1135*FT);
+  const a=normalize({hex:'a12345',lat:FIELD.lat0,lon:FIELD.lon0,alt_baro:'ground'});
+  assert.equal(a.alt,0);
+  assert.equal(agl(500,175,false),325);
+  assert.equal(agl(32,120,false),0);
+  assert.equal(agl(0,-20,true),0);
+});
+test('cache delay in milliseconds and seconds',()=>{
+  const ms=1800000000000;
+  for(const now of [ms,ms/1000]) assert.equal(reportAge({now},1.5,ms+4000),5.5);
+  assert.equal(reportAge({},3,ms),3);
+  assert.equal(reportAge({now:ms},-2,ms-5000),0);
+});
+test('age has separate airborne and surface limits',()=>{
+  assert.equal(status(2,true),'Recent');
+  assert.equal(status(7,true),'Stale');
+  assert.equal(status(7,false),'Predicted');
+  assert.equal(status(16,false),'Stale');
+  assert.equal(status(60,false),'Expired');
+});
+test('do not choose the wrong adjacent stand on weak evidence',()=>{
+  const gates=[{p:[0,0],h:-90},{p:[20,0],h:270}];
+  assert.equal(inferStand(gates,10,0,270),null);
+  assert.equal(inferStand(gates,0,0,90),null);
+  assert.equal(inferStand(gates,1,0,271),gates[0]);
+  assert.equal(inferStand(gates,39,0,null),null);
+});
+test('rate wraps at north and rejects long gaps and implausible turns',()=>{
+  const a={t:0,track:358,hasTrack:true,ground:false,gs:88};
+  const b={...a,t:2,track:2};
+  assert.ok(Math.abs(turnRate(a,b)-Math.PI/90)<1e-8);
+  assert.equal(turnRate(a,{...b,t:15}),0);
+  assert.equal(turnRate(a,{...b,track:80}),0);
+  assert.equal(turnRate(a,{...b,ground:true}),0);
+});
+test('prediction follows the tangent then stops',()=>{
+  const a={x:0,n:0,t:0,vx:0,vn:50,vs:0,alt:10,ground:false,turn:.05};
+  const p=predict(a,4);
+  assert.ok(p.x>0 && p.n<200);
+  assert.deepEqual(predict(a,15),predict(a,200));
+  assert.equal(predict({...a,turn:0},1).n,50);
+});
+test('station units, missing data and stale observations',()=>{
+  const t=Date.now();
+  const p={timestamp:new Date(t).toISOString(),windSpeed:{value:18.52,unitCode:'wmoUnit:km_h'},textDescription:'Light Rain'};
+  assert.equal(weather(p,t).knots,10);
+  assert.equal(weather(p,t).wet,true);
+  assert.equal(weather(p,t).direction,null);
+  assert.equal(weather(p,t+91*60000),null);
+  assert.equal(weather({}),null);
+});
+test('published index exactly matches source',()=>{
+  const read=file=>readFileSync(new URL('../phx-digital-twin/'+file,import.meta.url),'utf8');
+  assert.equal(buildIndex(read('phx-twin.html')),read('index.html'));
+});
+
+import { runwayEvidence } from '../phx-digital-twin/data/runtime/fidelity.js';
+import { parkingPoint, wallDistance } from '../phx-digital-twin/data/runtime/terminal.js';
+
+test('arrival and departure evidence must match one specific runway axis',()=>{
+  const end={id:'08',ux:1,un:0,hdg:90,thr:[0,0],rw:{len:3000}};
+  const r={hasTrack:true,ground:false,x:-1500,n:2,track:91,alt:100,vs:-3,seenPos:1};
+  assert.deepEqual(runwayEvidence(r,[end]),{id:'08',kind:'arrival'});
+  assert.deepEqual(runwayEvidence({...r,x:2500,vs:3},[end]),{id:'08',kind:'departure'});
+  for(const overrides of [{n:200},{track:270},{seenPos:8},{vs:3},{ground:true},{hasTrack:false}])
+    assert.equal(runwayEvidence({...r,...overrides},[end]),null);
+  assert.equal(runwayEvidence(r,[end,{...end,id:'09'}]),null);
+});
+
+test('simulated parking respects wall clearance without changing source coordinates',()=>{
+  const g={name:'E9',h:0,p:[0,0]}, walls=[[-30,20,60,0]];
+  assert.equal(wallDistance(g,walls),20);
+  assert.deepEqual(parkingPoint(g,{L:40,R:2},walls),[0,-7]);
+  assert.deepEqual(parkingPoint(g,{L:20,R:1},walls),g.p);
+  assert.deepEqual(g.p,[0,0]);
+});
+
+test('all page modules are in the Pages deployment copy set',()=>{
+  for(const name of ['fidelity','overview','replay','terminal']){
+    const path='data/runtime/'+name+'.js';
+    assert.ok(readFileSync(new URL('../phx-digital-twin/'+path,import.meta.url)).length);
+    assert.ok(readFileSync(new URL('../phx-digital-twin/tools/check_deployment.mjs',import.meta.url),'utf8').includes(path));
+  }
+});
