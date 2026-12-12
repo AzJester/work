@@ -172,6 +172,30 @@ input:disabled{opacity:.42}
 }
 @media (min-width:761px){ #traffic.closed{display:flex} }
 @media (prefers-reduced-motion:reduce){ .chip.sim::before{animation:none} #load-bar{transition:none} }
+#studio {position:absolute;right:16px;bottom:164px;z-index:4;padding:10px;font-size:13px}
+#studio summary{cursor:pointer;color:var(--accent);font-weight:600}
+#studio[open]{width:min(295px,85vw);max-height:65vh;overflow:auto;background:#0b181ff7}
+#studio .tools{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:12px}
+#studio :is(select,button,a),#film,#plan button,#replay button{background:#20363e;color:var(--fg);border:1px solid #43616c;border-radius:6px;text-decoration:none;padding:9px;cursor:pointer;font:inherit;text-align:center}
+#aircraft-search{box-sizing:border-box;background:#0b161d;border:1px solid #405861;border-radius:5px;padding:8px;color:#fff}
+#studio select,#station,#aircraft-search{grid-column:1/-1;width:100%;line-height:1.5}
+#studio p{line-height:1.5;color:#b3c5cb;margin:9px 0 0}
+#film{position:absolute;right:16px;bottom:60px;z-index:4;display:none}
+.film :is(#rightcol,#ident,#traffic,#labels,#bar,#zoom,#studio){display:none!important}
+.film #film{display:block;opacity:.65}
+#plan{height:100%;display:grid;grid-template-rows:auto 1fr auto;background:#0a151d;text-align:center}
+#plan canvas{min-height:0;height:100%;width:100%;touch-action:none}
+#plan header,#plan footer{padding:16px}
+#plan strong{color:var(--accent)}
+.lbl .cs:before,#tlist .cs:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--track,#b196ef);margin-right:5px;vertical-align:middle}
+[data-state="Recent"]{--track:#49e4ac}
+[data-state="Predicted"]{--track:#ffbb49}
+[data-state="Stale"]{--track:#ff7777}
+#replay{background:#09171f;color:#edf6fb;border:1px solid #365661;border-radius:12px;width:min(850px,95vw)}
+#replay::backdrop{background:#02090edb}
+#replay canvas,#replay input{width:100%;display:block;margin:14px 0}
+#replay button{margin-right:12px}
+@media(max-width:760px){#studio{bottom:36%;right:8px}#studio[open]{bottom:12%;max-height:75vh}}
 </style>
 
 <div id="app">
@@ -180,7 +204,7 @@ input:disabled{opacity:.42}
 
   <section id="ident" class="panel">
     <h1><span class="code">KPHX</span> Phoenix Sky Harbor</h1>
-    <div class="sub">33°26′03″N 112°00′42″W · Elev 1,131 ft · 3 runways · Terminals 3 &amp; 4</div>
+    <div class="sub">33°26′03″N 112°00′42″W · Elev 1,135 ft · 3 runways · Terminals 3 &amp; 4</div>
     <div class="chips">
       <span class="chip sim" id="chip-mode" title="Aircraft movements come from a rules-based simulator. They follow the ADS-B data format but are not live.">Simulated ADS-B</span>
       <span class="chip" id="chip-count">— aircraft</span>
@@ -278,7 +302,35 @@ input:disabled{opacity:.42}
     </div>
   </nav>
 
-  <div id="zoom" class="panel" role="group" aria-label="Zoom">
+  <details class="panel" id="studio">
+    <summary>Scene</summary>
+    <div class="tools">
+      <div id="station">Checking KPHX weather</div>
+      <input type="search" id="aircraft-search" aria-label="Filter traffic list and tags" placeholder="Filter by flight, airline or type">
+      <select id="atmosphere" aria-label="Atmosphere">
+        <option value="auto">Station visibility and weather</option>
+        <option value="clear">Clear desert · preset</option>
+        <option value="dust">Dust haze · preset</option>
+        <option value="rain">Wet pavement · preset</option>
+      </select>
+      <button data-cam="director">Director</button><button data-cam="chase">Chase</button>
+      <button id="cinema">Cinema</button><button id="review">Replay</button>
+      <a id="surface">Original photo</a><a id="quality">Economy</a>
+      <a id="vector-link">Vector airfield</a><a href="https://www.skyharbor.com/taxiwayu/" target="_blank" rel="noopener">Taxiway U ↗</a>
+      <a id="map-link" href="?plan=1">2D plan</a><button id="stand-view">Gate E9</button>
+    </div>
+    <p>Green · recent report<br>Amber · predicted position<br>Red · stale position<br>Violet · simulated traffic</p>
+    <p id="surface-note">Reconstructed stands over historical imagery. Other photographed vehicles may remain.</p>
+    <p>Bridges and building details are illustrative. Construction is not tracked live. Imagery and quality changes reload the session.</p>
+  </details>
+  <button id="film">Exit cinema</button>
+  <dialog id="replay" aria-label="Session replay">
+    <strong>Session replay · airport area</strong>
+    <canvas width="1240" height="700"></canvas>
+    <input type="range" min="0" max="0" value="0" aria-label="Recorded frame">
+    <button id="playback">Play</button><button id="return">Return</button><output></output>
+  </dialog>
+  <div id="zoom"  class="panel" role="group" aria-label="Zoom">
     <button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
     <button id="zout" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button>
     <button id="zhome" type="button" aria-label="Reset view to the whole airport" title="Whole airport">
@@ -300,4 +352,13 @@ input:disabled{opacity:.42}
 </div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script type="module" src="app.js"></script>
+<script type="module">
+import { overview } from './data/runtime/overview.js';
+const probe = document.createElement('canvas');
+if (new URLSearchParams(location.search).has('plan') || !(probe.getContext('webgl2') || probe.getContext('webgl'))) {
+  overview();
+} else {
+  try { await import('./app.js'); }
+  catch (error) { console.error(error); overview(); }
+}
+</script>

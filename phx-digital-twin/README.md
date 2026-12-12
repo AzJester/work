@@ -8,6 +8,20 @@ Browser-based 3D twin of Phoenix Sky Harbor International (KPHX), modeled on the
 
 Unofficial visualization. Not for navigation or operational use.
 
+## Scene and tracking preview
+
+Open **Scene** to switch between Director, Chase, Gate E9 and Cinema. Escape exits Cinema. Replay stores the last 300 display snapshots at two-second intervals in memory and opens a separate north-up 2D review. Playback advances one snapshot every half second. Browser throttling and simulation speed affect elapsed time. Each snapshot carries its own source and timestamp. Closing replay returns to the current scene.
+
+- The default stand reconstruction composites estimated gate footprints with vector-painted pavement at both overview and tile scale. It can leave photographic artifacts or cover small details. Use `?archive=1` to compare the underlying photography. Use `?vector=1` for painted pavement without the NAIP airfield layer. The source files are unchanged.
+- Terminal trim, curtain walls, boarding bridges, cabin windows, aircraft fans, contact shadows and pavement grain are illustrative. Simulated aircraft use wall clearance when parking. Bridges extend only for simulated parked aircraft. No surveyed architectural meshes or airline-specific model files were added.
+- The default weather mode reads [KPHX station observations](https://api.weather.gov/stations/KPHX/observations/latest) every five minutes, accepting observations up to 90 minutes old. It approximates visibility and wet surfaces. Presets are visual scenarios. In live mode the socks use station wind when available. Simulated socks follow synthetic flow.
+- Use `?eco=1` to limit resolution, tile count and geometry details or `?plan=1` for a static 2D fallback. The 2D plan also starts if the 3D module cannot initialize. Imagery and quality switches reload the page and reset replay.
+- The displayed airport reference is 1,135 ft MSL per the [FAA KPHX chart](https://aeronav.faa.gov/d-tpp/2612/00322RY25R.PDF). The source files retain the original reference. When loading terrain, the renderer corrects its datum away from the flattened apron and blends the correction across the original 500 m transition. AGL uses modeled terrain relief. Pavement remains planar and the absolute vertical alignment has not been surveyed.
+- Recent means a report up to two seconds old. Predicted positions use a four-second bounded turn model followed by straight-line motion. Stale begins after six seconds on the surface or 15 seconds airborne. Tracks expire at 60 seconds including during feed outages. Ages include relay cache delay when timestamped, but depend on clock agreement and upstream timestamps. The colors describe age, not measured accuracy.
+- Gate proximity uses distance, heading and competing stands. Flow estimates expire after three minutes without new approach evidence. Runway labels require two fresh reports near a unique threshold axis, classify arrival and departure independently, and expire after three minutes. They do not represent clearances or runway availability.
+
+Test from the repository root with `node --test tests/phx-fidelity.test.mjs`.
+
 ## What is real and what is simulated
 
 | Layer | Source | Fidelity |
@@ -16,18 +30,20 @@ Unofficial visualization. Not for navigation or operational use.
 | Metro photography | Same NAIP flight | 3 m per pixel over a 12.3 km square |
 | Regional imagery | Copernicus Sentinel-2 L2A, June 2025, 10 m | 30 x 30 km, toned to match the aerial photos |
 | Terrain | AWS Terrain Tiles (SRTM/USGS 3DEP) | 60 m inner grid, 120 km outer ring |
-| Buildings | Overture Maps 2026-10 (OSM footprints, USGS lidar heights) | 3,900 extruded footprints with roofs textured from the photos; flat roofs, generic walls. ATC tower modeled by hand at 326 ft |
-| Runway and taxiway lights, PAPIs, gates, taxi routing graph | X-Plane Scenery Gateway data for KPHX (via FlightGear, GPL) | Survey-grade positions; they line up with the photography |
+| Buildings | Overture Maps 2026-10 (OSM footprints, USGS lidar heights) | 3,900 extruded footprints with roofs textured from the photos; flat roofs, procedural facades. ATC tower modeled by hand at 326 ft |
+| Runway and taxiway lights, PAPIs, gates, taxi routing graph | X-Plane Scenery Gateway data for KPHX (via FlightGear, GPL) | Scenery positions, not independently surveyed |
 | PHX Sky Train | Overture transportation segments | Real alignment, estimated heights |
 | Aircraft, **Live ADS-B** mode | Community receivers through the relay | Real positions and identities every 2 s, dead-reckoned in between. See limits |
 | Aircraft, **Simulated** mode | Rules-based simulator in `app.js` | Plausible, not observed |
 | Aircraft 3D models | Procedural, generic color schemes by operator | Right size and layout class per type; not airline artwork |
 
+The Scene menu filters the list and tags by flight, airline, registration or type. The Taxiway U link opens the official project page. The model contains no verified current construction geometry.
+
 When the photo files are missing the page falls back to a painted airfield built from the X-Plane pavement polygons and markings.
 
 ## Live ADS-B
 
-The page starts in live mode whenever a feed answers and falls back to the simulator when none does. In live mode nothing is invented: the simulator is off, speed and the time slider are locked to now, and runway flow is inferred from landing traffic.
+The page starts in live mode whenever a feed answers and falls back to the simulator when none does. In live mode the traffic simulator is off, speed and the time slider are locked to now, and runway flow is inferred from landing traffic.
 
 **Data path.** Public ADS-B APIs send no CORS headers, so a browser cannot call them. `supabase/functions/adsb-relay` fetches one fixed area (40 NM around KPHX) server-side, trims the payload and returns it to the Pages origin. No secrets, no request parameters, 2 s cache. It tries `adsb.lol` then `adsb.fi` and keeps using whichever answered.
 
@@ -58,7 +74,7 @@ So today the live traffic most likely comes from adsb.fi. That is fine for a per
 
 ## Graphics limits
 
-The ground is a photograph, so it looks right from above and flat from low angles: there is no 3D photogrammetry. Buildings are extruded footprints. Getting textured 3D buildings and terrain needs Google Photorealistic 3D Tiles (API key with billing) or an Unreal Engine build.
+Most ground detail comes from photography, so it looks right from above and flat from low angles: there is no 3D photogrammetry. Buildings are extruded footprints. More precise geometry requires additional data such as surveyed elevations or registered architectural meshes.
 
 ## Controls
 

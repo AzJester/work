@@ -4,7 +4,7 @@
 export const FT = 0.3048, KT = 0.514444, DEG = Math.PI / 180;
 
 // KPHX datum. geoidM is the geoid undulation (GEOID18, about -30 m at Phoenix): MSL = ellipsoid height - geoidM.
-export const FIELD = { lat0: 33.434277778, lon0: -112.011583333, elevM: 1131 * FT, geoidM: -30.0 };
+export const FIELD = { lat0: 33.434277778, lon0: -112.011583333, elevM: 1135 * FT, geoidM: -30.0 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const hex6 = (v) => v.toString(16).toUpperCase().padStart(6, '0');
@@ -74,16 +74,23 @@ export function normalize(a, qnhOffsetM = 0) {
   return {
     hex, flight: (a.flight || '').trim(), reg: a.r || '', type: (a.t || '').toUpperCase(), category,
     lat: a.lat, lon: a.lon, x, n, ground, alt: ground ? 0 : Math.max(0, mslM - FIELD.elevM), mslFt: mslM / FT, altSrc,
-    gs, track: track ?? trueHdg ?? 0, hdg, vs: ground ? 0 : rate * FT / 60,
+    gs, hasTrack: track != null, track: track ?? trueHdg ?? 0, hdg, vs: ground ? 0 : rate * FT / 60,
     squawk: a.squawk || '', src: a.type || '', seenPos: typeof a.seen_pos === 'number' ? a.seen_pos : (typeof a.seen === 'number' ? a.seen : 0),
     mil: !!((a.dbFlags || 0) & 1), emergency: a.emergency && a.emergency !== 'none' ? a.emergency : '',
   };
 }
 
-// Straight-line extrapolation from the last report; capped so a dropped feed does not send aircraft into the next county.
+// Integrate a short turn, then coast along the tangent until the prediction cap.
 export function predict(rep, t) {
   const dt = clamp(t - rep.t, 0, rep.ground ? 6 : 15);
-  return { x: rep.x + rep.vx * dt, n: rep.n + rep.vn * dt, alt: rep.ground ? 0 : Math.max(0, rep.alt + rep.vs * Math.min(dt, 10)) };
+  let dx = rep.vx * dt, dn = rep.vn * dt;
+  const omega = rep.turn;
+  if (Math.abs(omega) > .0001) {
+    const t = Math.min(dt, 4), a = omega*t, c = Math.cos(a), s = Math.sin(a);
+    dx = (rep.vx*s + rep.vn*(1-c))/omega + (dt-t)*(rep.vx*c + rep.vn*s);
+    dn = (rep.vn*s - rep.vx*(1-c))/omega + (dt-t)*(rep.vn*c - rep.vx*s);
+  }
+  return { x: rep.x + dx, n: rep.n + dn, alt: rep.ground ? 0 : Math.max(0, rep.alt + rep.vs * Math.min(dt, 10)) };
 }
 
 // ---------------------------------------------------------------- type designator -> 3D model key
