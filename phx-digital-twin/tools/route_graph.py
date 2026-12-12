@@ -10,6 +10,9 @@ for l in ap['lines']:
     if l['t'] in (1,51):
         pts=list(zip(l['pts'][0::2],l['pts'][1::2]))
         if len(pts)>=2: segs.append(LineString(pts))
+# This is an undirected geometric mesh only. Preserve ap.nodes/ap.edges
+# unchanged in the output. data/runtime/taxi-routing.js binds final split
+# segments and painted bypasses to their source edges before making routes.
 N={n['id']:n['p'] for n in ap['nodes']}
 for e in ap['edges']:
     if e['a'] in N and e['b'] in N: segs.append(LineString([N[e['a']],N[e['b']]]))

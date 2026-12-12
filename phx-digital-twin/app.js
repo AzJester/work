@@ -2,23 +2,34 @@
 // World frame: meters, origin at the KPHX datum (33.434278N, -112.011583W, 1,135 ft MSL).
 // x = east, n = north, y = up. In three.js space: (x, y, -n).
 import * as THREE from 'three';
+import { graphicsRecovery } from './data/runtime/graphics.js';
+import { installReview } from './data/runtime/review.js';
+import { loadAirport, decodeImage, TileCache } from './data/runtime/assets.js';
+import { validSeed, scenarioRandom, simulationClock, tick } from './data/runtime/scenario.js';
+import { airfieldProfile, pavementGeometry, aircraftElevation, groundAttitude, runwaySurvey, approachStations } from './data/runtime/airfield.js';
+import { standCatalog, unmappedStands, appendUnavailable } from './data/runtime/stands.js';
+import { taxiRouter } from './data/runtime/taxi-routing.js';
 import { tourPath, shortestArc, response, startGlide, glide, stepTrain, resolutionBudget } from './data/runtime/motion.js';
+import { guideways, railProfile, stationStops } from './data/runtime/skytrain.js';
+import { installLayers, sceneWeather } from './data/runtime/layers.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { trafficBoard } from './data/runtime/traffic.js';
+import { trafficBoard, feedHealth } from './data/runtime/traffic.js';
 import { mst, sliderHour, atPhoenixHour, sunPosition, solarTime } from './data/runtime/clock.js';
 import { panelSurface, fuselagePrint } from './data/runtime/airframe.js';
+import { runwayState, connectedZones, scheduleArrival, timeToThreshold, runwayAvailable, takeRunway,
+  aircraftRadius, groundPlan, passesStand, yieldTo, stopAt, closePlan } from './data/runtime/simulation.js';
 import { flareHeight, steer, updateAttitude } from './data/runtime/aircraft-motion.js';
-import { cleanApron, installRamp, southwestApron } from './data/runtime/apron.js?v=phx-arch-1';
+import { cleanApron, installRamp, southwestApron } from './data/runtime/apron.js';
 import { desertSky } from './data/runtime/atmosphere.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { photoURL, surveyLabel } from './data/runtime/imagery.js?v=20250607';
+import { photoURL, surveyLabel } from './data/runtime/imagery.js';
 import { installGarages } from './data/runtime/garage.js';
 import { installTower } from './data/runtime/tower.js';
-import { installTerminalArchitecture, installBridges, parkingPoint, standAvailable } from './data/runtime/terminal.js?v=phx-arch-1';
-import { runwayEvidence, turnRate, reportAge, inferStand, status as trackStatus, weather, agl } from './data/runtime/fidelity.js?v=phx-ramp-2';
-import { FIELD, localToLL, nToIcao, hex6, normalize, estimateQnhOffset, predict, modelKey, operatorOf, flowVote } from './adsb.js?v=phx-clock-1';
-import { livePosition, reconcile, steerLive } from './data/runtime/live-motion.js';
+import { installTerminalArchitecture, installBridges, parkingPoint, standAvailable } from './data/runtime/terminal.js';
+import { confirmedRunway, stampFix, turnRate, reportAge, inferStand, status as trackStatus, weather, agl } from './data/runtime/fidelity.js';
+import { FIELD, localToLL, nToIcao, hex6, normalize, altitudeBias, setBaroEstimate, predict, modelKey, operatorOf, flowVote } from './adsb.js';
+import { livePosition, reconcile, steerLive, fixDecision } from './data/runtime/live-motion.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -29,8 +40,16 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const sstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const hdgOf = (dx, dn) => (Math.atan2(dx, dn) / DEG + 360) % 360;
 const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const rint = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+let seed=validSeed(new URLSearchParams(location.search).get('seed')) ?? crypto.getRandomValues(new Uint32Array(1))[0];
+const physics=simulationClock();
+let simulationRandom=scenarioRandom(seed), epoch=0;
+function resetSimulationSeed(){
+  simulationRandom=scenarioRandom(seed);
+  physics.reset();
+  epoch++;
+}
+const pick = (a) => a[Math.floor(simulationRandom() * a.length)];
+const rint = (a, b) => a + Math.floor(simulationRandom() * (b - a + 1));
 const fmt = (v, d = 0) => Number(v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
 const isNarrow = () => innerWidth <= 830 || innerHeight < 520;
 
@@ -42,30 +61,6 @@ const loadBar = $('#load-bar'), loadMsg = $('#load-msg');
 const progress = (msg, f) => { loadMsg.textContent = msg; loadBar.style.width = `${Math.round(f * 100)}%`; };
 const fail = (msg) => { $('#loading').classList.add('err'); loadMsg.textContent = msg; };
 window.addEventListener('error', (e) => { if ($('#loading') && !$('#loading').hidden) fail(`Could not start the twin: ${e.message}`); });
-
-async function getData() {
-  const get = async (u, t) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u} returned ${r.status}`); return t === 'json' ? r.json() : r.text(); };
-  const b64 = (txt) => { const s = atob(txt.trim()), u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); return u8.buffer; };
-  const img = new Image(); img.src = 'data/imagery.jpg';
-  // Aerial photography is optional: when the files are missing the airfield is painted from vector data instead.
-  const optImg = (u) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
-  const small = matchMedia('(pointer:coarse)').matches || innerWidth < 760 || !!window.__TWIN_LOWQ || new URLSearchParams(location.search).has('eco');
-  const compactPhoto = () => optImg(photoURL('photo_airfield_4k.jpg'));
-  const photos = Promise.all([
-    small ? compactPhoto() : optImg(photoURL('photo_airfield.jpg')).then(im => im || compactPhoto()),
-    optImg(photoURL('photo_metro.jpg')),
-    fetch(photoURL('photo_tiles/index.json')).then(r => r.ok ? r.json() : null).catch(() => null)
-  ]);
-  const fonts = document.fonts ? Promise.all([document.fonts.load('700 26px "Barlow Condensed"'), document.fonts.load('600 12px "Barlow Condensed"')]).catch(() => {}) : Promise.resolve();
-  const [airport, terrTxt, bldTxt] = await Promise.all([get('data/airport.json', 'json'), get('data/terrain.b64.txt'), get('data/buildings.b64.txt')]);
-  const terr = b64(terrTxt), bld = b64(bldTxt);
-  progress('Decoding Sentinel-2 imagery', 0.35);
-  await img.decode();
-  progress('Loading aerial photography', 0.4);
-  const [photoAir, photoMetro, photoInfo] = await photos;
-  await Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))]);
-  return { airport, terr, bld, img, photoAir, photoMetro, photoInfo: photoAir ? photoInfo : null };
-}
 
 // ---------------------------------------------------------------- reference data
 const APT = { LAX:[33.942,-118.408],SFO:[37.619,-122.375],SAN:[32.733,-117.19],LAS:[36.08,-115.152],DEN:[39.856,-104.674],DFW:[32.897,-97.038],ORD:[41.979,-87.904],ATL:[33.637,-84.428],SEA:[47.45,-122.309],JFK:[40.64,-73.779],CLT:[35.214,-80.943],MSP:[44.882,-93.222],SLC:[40.788,-111.978],IAH:[29.984,-95.341],EWR:[40.693,-74.169],BOS:[42.364,-71.005],MDW:[41.786,-87.752],OAK:[37.721,-122.221],BUR:[34.201,-118.359],SMF:[38.695,-121.591],PDX:[45.589,-122.597],ABQ:[35.04,-106.609],ELP:[31.807,-106.378],HOU:[29.645,-95.279],DAL:[32.847,-96.852],AUS:[30.195,-97.67],BWI:[39.175,-76.668],DTW:[42.212,-83.353],MIA:[25.795,-80.287],PHL:[39.872,-75.241],DCA:[38.852,-77.037],YYZ:[43.677,-79.631],YVR:[49.195,-123.184],YYC:[51.131,-114.01],YEG:[53.31,-113.58],LHR:[51.47,-0.454],MEX:[19.436,-99.072],GDL:[20.522,-103.311],SJD:[23.152,-109.721],MEM:[35.042,-89.977],IND:[39.717,-86.294],SDF:[38.174,-85.736],ONT:[34.056,-117.601],ASE:[39.223,-106.869],TEB:[40.85,-74.061],VNY:[34.21,-118.49],MCI:[39.298,-94.714],STL:[38.748,-90.37],MSY:[29.993,-90.258],BNA:[36.124,-86.678],OKC:[35.393,-97.601],RNO:[39.499,-119.768],BOI:[43.564,-116.223],SNA:[33.676,-117.868],PSP:[33.83,-116.507],MSN:[43.14,-89.34],FAT:[36.776,-119.718],OMA:[41.303,-95.894],SAT:[29.534,-98.47],TPA:[27.976,-82.533],MCO:[28.429,-81.309] };
@@ -159,14 +154,18 @@ const FEED_URL = (() => {
 const FEED_HOST = (() => { try { return new URL(FEED_URL).hostname; } catch { return 'feed'; } })();
 const initialFeed = startSim ? null : fetchFeed().catch(()=>null);
 let D;
-try { D = await getData(); } catch (e) { fail(`Could not load the airport data (${e.message}). Reload the page to try again.`); throw e; }
-const AP = D.airport;
 const vectorOnly=params.has('vector');
+const economy = !!window.__TWIN_LOWQ || params.has('eco') || navigator.deviceMemory <= 2;
+const compact = matchMedia('(pointer:coarse)').matches || innerWidth < 760 || economy;
+progress('Loading terrain and airfield geometry', .16);
+try { D = await loadAirport({vectorOnly, compact, economy}); } catch (e) { fail(`Could not load the airport data (${e.message}). Reload the page to try again.`); throw e; }
+const AP = D.airport;
+
 const lightChoice=params.get('light');
 $('#light').value=Array.from($('#light').options).some(o=>o.value===lightChoice)?lightChoice:'local';
 const archive = !vectorOnly && params.has('archive');
-let observation = null, skyMode = 'auto';
-const station = () => observation && Date.now() - observation.time <= 5400000 ? observation : null;
+let observation = null, skyMode = 'auto', matchWind = false;
+const station = () => observation && Date.now() - observation.time <= 5400000 && Date.now() >= observation.time-300000 ? observation : null;
 async function refreshWeather() {
   try {
     const res = await fetch('https://api.weather.gov/stations/KPHX/observations/latest', {signal: AbortSignal.timeout(8000)});
@@ -181,8 +180,16 @@ const canvas = $('#gl');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
 catch (e) { fail('This browser could not start WebGL, which the 3D twin needs. Try a desktop browser with hardware acceleration on.'); throw e; }
+const replayDialog=$('#replay');
+const graphics=graphicsRecovery(canvas,()=>{
+  if(!window.__twin)return;
+  ENV.lastEnvAlt=99;
+  uiT=skyT=lblT=1;
+  DETAIL.bad.clear();
+});
+replayDialog.addEventListener('close',()=>{ uiT=skyT=lblT=1; });
 const MOBILE = matchMedia('(pointer:coarse)').matches || innerWidth < 760;
-const LOWQ = !!window.__TWIN_LOWQ || params.has('eco'); // headless test hook: software GL cannot keep up with full quality
+const LOWQ = economy;
 const nativeRatio = Math.min(devicePixelRatio, LOWQ ? 1 : MOBILE ? 1.5 : 1.75);
 const frameBudget = resolutionBudget(nativeRatio);
 renderer.setPixelRatio(nativeRatio);
@@ -210,15 +217,16 @@ const tdv = new DataView(D.terr);
 const TN = tdv.getInt32(0, true), THALF = tdv.getInt32(4, true), TM = tdv.getInt32(8, true), THALF2 = tdv.getInt32(12, true);
 const tInner = new Int16Array(D.terr, 16, TN * TN), tOuter = new Int16Array(D.terr, 16 + TN * TN * 2, TM * TM);
 // The packed DEM stores decimetres relative to the source airport datum.
+const profile = airfieldProfile(AP, ELEV_FT);
 const correction = Math.round((AP.meta.elev_ft - ELEV_FT)*FT*10);
-if (correction) {
+{
   for (let i=0;i<tOuter.length;i++) tOuter[i]+=correction;
   const [west,east,south,north]=AP.meta.plane;
   for (let i=0;i<tInner.length;i++) {
     const x=((i%TN)*2/(TN-1)-1)*THALF;
     const n=(1-Math.floor(i/TN)*2/(TN-1))*THALF;
     const d=Math.hypot(Math.max(0,west-x,x-east),Math.max(0,south-n,n-north));
-    tInner[i]+=Math.round(correction*sstep(0,500,d));
+    tInner[i]+=Math.round(d === 0 ? 10*profile(x,n) : correction*sstep(0,500,d));
   }
 }
 function terrainH(x, n) {
@@ -235,8 +243,9 @@ function terrainH(x, n) {
 }
 function groundHeight(x,n) {
   const [west,east,south,north]=AP.meta.plane;
-  return x>=west && x<=east && n>=south && n<=north ? 0 : terrainH(x,n);
+  return x>=west && x<=east && n>=south && n<=north ? profile(x,n) : terrainH(x,n);
 }
+const aircraftHeight = ac => aircraftElevation(ac,groundHeight);
 function gridGeo(arr, size, half) {
   const g = new THREE.PlaneGeometry(2 * half, 2 * half, size - 1, size - 1);
   g.rotateX(-Math.PI / 2);
@@ -247,16 +256,17 @@ function gridGeo(arr, size, half) {
 }
 // When aerial photos are in use, tone the contrast-stretched Sentinel-2 base toward them (statistics from the bake)
 // so the hand-off between the two at the edge of the metro square does not show.
-const S2M = D.photoMetro && D.photoInfo && D.photoInfo.s2_match;
+let S2M = D.photoMetro && D.photoInfo?.s2_match;
 const s2Tone = (v, ch) => (S2M ? clamp(v * S2M.gain[ch] + S2M.offset[ch], 0, 255) : v);
-const baseImg = (() => {
+function regionalBase() {
   if (!S2M) return D.img;
   const c = document.createElement('canvas'); c.width = D.img.width; c.height = D.img.height;
   const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(D.img, 0, 0);
   const d = g.getImageData(0, 0, c.width, c.height), a = d.data, lut = [0, 1, 2].map((ch) => Uint8ClampedArray.from({ length: 256 }, (_, v) => s2Tone(v, ch)));
   for (let i = 0; i < a.length; i += 4) { a[i] = lut[0][a[i]]; a[i + 1] = lut[1][a[i + 1]]; a[i + 2] = lut[2][a[i + 2]]; }
   g.putImageData(d, 0, 0); return c;
-})();
+}
+const baseImg = regionalBase();
 const imgTex = baseImg === D.img ? new THREE.Texture(D.img) : new THREE.CanvasTexture(baseImg);
 imgTex.colorSpace = THREE.SRGBColorSpace; imgTex.anisotropy = ANISO; imgTex.needsUpdate = true;
 
@@ -277,8 +287,9 @@ function cityLights(img) {
 }
 const terrainMat = new THREE.MeshStandardMaterial({ map: imgTex, roughness: 1, metalness: 0, emissiveMap: cityLights(D.img), emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, envMapIntensity: 0.6 });
 const METRO_HALF = 6144;
-const midTex = D.photoMetro ? new THREE.Texture(D.photoMetro) : null;
-if (midTex) {
+let midTex = null;
+function addMetroLayer() {
+  midTex = new THREE.Texture(D.photoMetro);
   midTex.colorSpace = THREE.SRGBColorSpace; midTex.anisotropy = ANISO; midTex.needsUpdate = true;
   // inside the metro square the 3 m aerial photo replaces the 10 m satellite base, feathered at the edge
   terrainMat.onBeforeCompile = (sh) => {
@@ -291,6 +302,7 @@ if (midTex) {
       diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uMid, muv).rgb, mw);`);
   };
 }
+if (D.photoMetro) addMetroLayer();
 // Split only the index buffers. Shared positions, UVs and normals keep the
 // full survey resolution and continuous edges, with per-patch frustum culling.
 function addTerrain(grid, material, size, patch, y) {
@@ -389,7 +401,7 @@ const LSTY = { // line type -> [color, width m, dash, black border]
 };
 function paintAirfield() {
   const Wm = PX1 - PX0, Hm = PN1 - PN0;
-  const cw = Math.min(MAXTEX, (!MOBILE && !LOWQ && (vectorOnly || !D.photoAir)) ? 8192 : 4096), s = cw / Wm, ch = Math.round(Hm * s);
+  const cw = Math.min(MAXTEX, LOWQ ? 2048 : (!MOBILE && vectorOnly) ? 8192 : 4096), s = cw / Wm, ch = Math.round(Hm * s);
   const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
   const g = cv.getContext('2d');
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
@@ -484,8 +496,7 @@ function apronLayer(photo,left,north,width,height) {
   if (archive || vectorOnly) return photo;
   return cleanApron(photo,left,north,width,height,AP.gates,D.photoAir,AP.meta.plane);
 }
-function bakeAirfield() {
-  const Wm = PX1 - PX0, Hm = PN1 - PN0;
+function airfieldTexture(Wm,Hm) {
   let src = vectorOnly ? null : D.photoAir;
   if (src) { // real aerial photo: use it as is, only shrinking it when the GPU cannot take the full size
     const cap = Math.min(MAXTEX, LOWQ ? 4096 : 16384);
@@ -495,6 +506,11 @@ function bakeAirfield() {
   const tex = src instanceof HTMLCanvasElement ? new THREE.CanvasTexture(src) : new THREE.Texture(src);
   tex.needsUpdate = true;
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISO; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+  return tex;
+}
+function bakeAirfield() {
+  const Wm = PX1 - PX0, Hm = PN1 - PN0;
+  const tex = airfieldTexture(Wm,Hm);
   // night apron floodlight map
   const nc = document.createElement('canvas'); nc.width = 1024; nc.height = Math.round(1024 * Hm / Wm);
   const ng = nc.getContext('2d'); const ns = nc.width / Wm;
@@ -534,23 +550,27 @@ function pavement(mat) {
     `);
   };
 }
-const airfieldMat = new THREE.MeshStandardMaterial({ map: AF.tex, roughness: 0.92, metalness: 0, emissiveMap: AF.ntex, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, envMapIntensity: 0.6 });
+// Matching tile and overview geometry needs only a constant depth bias.
+// A slope-scaled bias pulls a shallow runway in front of its lamps.
+const airfieldMat = new THREE.MeshStandardMaterial({ map: AF.tex, roughness: 0.92, metalness: 0, emissiveMap: AF.ntex, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -1, envMapIntensity: 0.6 });
 {
   pavement(airfieldMat);
-  const g = new THREE.PlaneGeometry(AF.Wm, AF.Hm); g.rotateX(-Math.PI / 2);
+  const g = pavementGeometry(THREE, profile, PX0, PN1, AF.Wm, AF.Hm);
   const m = new THREE.Mesh(g, airfieldMat); m.position.set((PX0 + PX1) / 2, 0, -(PN0 + PN1) / 2); m.receiveShadow = true; scene.add(m);
 }
 
 // ---------------------------------------------------------------- full-detail aerial tiles
 // The overview is 0.86 m per pixel on desktop. Tiles from the 60 cm acquisition load around the camera focus
 // and dropped again when the view moves away, so close-ups stay sharp without holding the whole field in GPU memory.
-const DETAIL = { info: vectorOnly ? null : D.photoInfo, tiles: new Map(), bad: new Set(), busy: 0, cap: MOBILE || LOWQ ? 4 : 10, night: null };
-const tileLoader = new THREE.TextureLoader();
-function dropTile(key) {
-  const t = DETAIL.tiles.get(key); if (!t) return;
-  if (t.mesh) { scene.remove(t.mesh); t.mesh.material.map.dispose(); t.mesh.material.dispose(); t.mesh.geometry.dispose(); }
-  DETAIL.tiles.delete(key);
+function disposeTile(mesh) {
+  scene.remove(mesh);
+  mesh.material.map.dispose();
+  mesh.material.dispose();
+  mesh.geometry.dispose();
 }
+const DETAIL = new TileCache(MOBILE || LOWQ ? 4 : 10, loadTile, disposeTile);
+DETAIL.info = D.photoAir ? D.photoInfo : null;
+DETAIL.night = null;
 function updatePhotoTiles(focus) {
   const I = DETAIL.info; if (!I) return;
   const now = performance.now(), camDist = camera.position.distanceTo(focus);
@@ -562,31 +582,30 @@ function updatePhotoTiles(focus) {
     if (d < rad) want.push([d, r, c]);
   }
   want.sort((a, b) => a[0] - b[0]);
-  for (const [, r, c] of want.slice(0, DETAIL.cap)) {
-    const key = `${r}_${c}`, have = DETAIL.tiles.get(key);
-    if (have) { have.used = now; continue; }
-    if (DETAIL.busy >= 2 || DETAIL.bad.has(key)) continue;
-    const t = { used: now, mesh: null }; DETAIL.tiles.set(key, t); DETAIL.busy++;
-    tileLoader.load(photoURL(`photo_tiles/${key}.jpg`), (tex) => {
-      DETAIL.busy--;
-      if (DETAIL.tiles.get(key) !== t) { tex.dispose(); return; }
-      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISO;
-      const x0 = I.x0 + c * I.tile_m, n1 = I.n1 - r * I.tile_m, n0 = Math.max(n1 - I.tile_m, PN0), h = n1 - n0; // the last row is clipped to the plane
-      tex.image = apronLayer(tex.image,x0,n1,I.tile_m,I.tile_m);
-      const g = new THREE.PlaneGeometry(I.tile_m, h); g.rotateX(-Math.PI / 2);
-      const vb = 1 - h / I.tile_m; g.attributes.uv.setY(2, vb); g.attributes.uv.setY(3, vb);
-      const u0 = (x0 - PX0) / (PX1 - PX0), u1 = (x0 + I.tile_m - PX0) / (PX1 - PX0), v1 = (n1 - PN0) / (PN1 - PN0), v0 = (n0 - PN0) / (PN1 - PN0);
-      g.setAttribute('uv1', new THREE.Float32BufferAttribute([u0, v1, u1, v1, u0, v0, u1, v0], 2)); // night floodlight map shares the airfield layout
-      if (!DETAIL.night) { DETAIL.night = AF.ntex.clone(); DETAIL.night.channel = 1; DETAIL.night.needsUpdate = true; }
-      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0, emissiveMap: DETAIL.night, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: airfieldMat.emissiveIntensity, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, envMapIntensity: 0.6 }));
-      pavement(m.material);
-      m.position.set(x0 + I.tile_m / 2, 0.02, -(n1 - h / 2)); m.receiveShadow = true; scene.add(m); t.mesh = m;
-    }, undefined, () => { DETAIL.busy--; DETAIL.bad.add(key); DETAIL.tiles.delete(key); });
+  DETAIL.update(want.map(([,r,c]) => ({ key:r+'_'+c, r, c })), now);
+  imageryStatus();
+}
+async function loadTile({key, r, c}, signal) {
+  const I = DETAIL.info;
+  const image = await decodeImage(photoURL('photo_tiles/'+key+'.jpg'), signal);
+  signal.throwIfAborted();
+  const tex = new THREE.Texture(image);
+  tex.needsUpdate = true;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISO;
+  const x0 = I.x0 + c * I.tile_m, n1 = I.n1 - r * I.tile_m, n0 = Math.max(n1 - I.tile_m, PN0), h = n1 - n0; // the last row is clipped to the plane
+  tex.image = apronLayer(tex.image,x0,n1,I.tile_m,I.tile_m);
+  const g = pavementGeometry(THREE, profile, x0, n1, I.tile_m, h);
+  const uv = g.attributes.uv, nightUV = uv.clone();
+  for (let i=0;i<uv.count;i++) {
+    const u=uv.getX(i), v=1-(1-uv.getY(i))*h/I.tile_m;
+    uv.setY(i,v);
+    nightUV.setXY(i,(x0+u*I.tile_m-PX0)/(PX1-PX0),(n1+(v-1)*I.tile_m-PN0)/(PN1-PN0));
   }
-  if (DETAIL.tiles.size > DETAIL.cap) {
-    const old = [...DETAIL.tiles].filter(([, t]) => t.mesh && now - t.used > 3000).sort((a, b) => a[1].used - b[1].used);
-    for (const [key] of old.slice(0, DETAIL.tiles.size - DETAIL.cap)) dropTile(key);
-  }
+  g.setAttribute('uv1',nightUV);
+  if (!DETAIL.night) { DETAIL.night = AF.ntex.clone(); DETAIL.night.channel = 1; DETAIL.night.needsUpdate = true; }
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0, emissiveMap: DETAIL.night, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: airfieldMat.emissiveIntensity, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -3, envMapIntensity: 0.6 }));
+  pavement(m.material);
+  m.position.set(x0 + I.tile_m / 2, 0, -(n1 - h / 2)); m.receiveShadow = true; scene.add(m); return m;
 }
 
 // ---------------------------------------------------------------- static lights (runway, taxiway, approach, PAPI, beacon)
@@ -608,9 +627,9 @@ const LIGHT_FS = `
 varying vec3 vCol; varying float vA;
 void main(){
   float r = length(gl_PointCoord - 0.5) * 2.0;
-  float core = smoothstep(1.0, 0.0, r);
+  float core = 1.0 - smoothstep(0.0, 1.0, r);
   float a = (pow(core, 3.0) * 1.4 + pow(core, 1.2) * 0.25) * vA;
-  gl_FragColor = vec4(vCol * a, a);
+  gl_FragColor = vec4(vCol, min(1.0, a));
 }`;
 const lightUniforms = { uTime: { value: 0 }, uScale: { value: 600 }, uNight: { value: 0 }, uDay: { value: 0.35 } };
 const lightMat = new THREE.ShaderMaterial({ vertexShader: LIGHT_VS, fragmentShader: LIGHT_FS, uniforms: lightUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -623,7 +642,7 @@ function pointsFrom(arr) {
   const p = new THREE.Points(g, lightMat); p.frustumCulled = false; return p;
 }
 const C = { W: [1, 0.93, 0.78], Y: [1, 0.78, 0.25], G: [0.25, 1, 0.45], B: [0.25, 0.5, 1], R: [1, 0.15, 0.1], A: [1, 0.62, 0.12] };
-const staticLights = [];
+const staticLights = [], approachArrays = [];
 function alongPolyline(p, step, cb) {
   let acc = step * 0.5;
   for (let i = 0; i < p.length - 2; i += 2) {
@@ -633,7 +652,11 @@ function alongPolyline(p, step, cb) {
   }
 }
 for (const l of AP.lights) {
-  if (l.t === 101) alongPolyline(l.pts, 15, (x, n) => staticLights.push([x, n, 0.25, C.G, 1.0]));
+  if (l.t === 101) alongPolyline(l.pts, 15, (x, n) => {
+    // Painted taxi routes continue across the runway. They are not
+    // evidence of green centerline lamps on the runway itself.
+    if (rwyAt(x,n) < 0) staticLights.push([x, n, 0.25, C.G, 1.0]);
+  });
   else if (l.t === 102) alongPolyline(l.pts, 30, (x, n) => staticLights.push([x, n, 0.35, C.B, 1.1]));
   else if (l.t === 103) alongPolyline(l.pts, 1.6, (x, n) => staticLights.push([x, n, 0.25, C.A, 0.8]));
   else if (l.t === 104) { let k = 0; alongPolyline(l.pts, 3, (x, n) => staticLights.push([x, n, 0.5, C.Y, 1.2, [(k++ % 2) * 0.5, 1, 0.5]])); }
@@ -643,44 +666,43 @@ for (const r of RWY) {
     const lat = s * (r.hw + 1);
     staticLights.push([r.a.p[0] + r.ux * d - r.un * lat, r.a.p[1] + r.un * d + r.ux * lat, 0.4, C.W, 1.6]);
   }
-  for (let d = 7.5; d < r.len; d += 15) {
-    const edge = Math.min(d, r.len - d), c = edge < 300 ? C.R : C.W;
-    staticLights.push([r.a.p[0] + r.ux * d, r.a.p[1] + r.un * d, 0.15, c, 0.9]);
-  }
+  // A46 is No or unknown at all six ends. Draw no runway centerline lamps.
   for (const e of [ENDS[r.a.id], ENDS[r.b.id]]) {
-    const pX = -e.un, pN = e.ux;
+    const pX = -e.un, pN = e.ux, first = staticLights.length;
     for (let y = -r.hw; y <= r.hw + 0.1; y += 3) {
       staticLights.push([e.thr[0] - e.ux * 1 + pX * y, e.thr[1] - e.un * 1 + pN * y, 0.3, C.G, 1.2]);
       staticLights.push([e.p[0] - e.ux * 2 + pX * y, e.p[1] - e.un * 2 + pN * y, 0.3, C.R, 1.0]);
     }
-    const als = e.data.als;
-    if (als > 0) {
-      const len = als >= 7 ? 720 : 900;
-      for (let d = 30; d <= len; d += 30) {
-        const bx = e.thr[0] - e.ux * d, bn = e.thr[1] - e.un * d, hh = Math.max(0.5, terrainH(bx, bn) + 2.5 + d * 0.004);
-        for (let k = -2; k <= 2; k++) staticLights.push([bx + pX * k * 1.1, bn + pN * k * 1.1, hh, C.W, 1.6]);
-        if (d === 300) for (let k = -7; k <= 7; k++) if (Math.abs(k) > 2) staticLights.push([bx + pX * k * 1.5, bn + pN * k * 1.5, hh, C.W, 1.6]);
-        if (d >= 300) staticLights.push([bx, bn, hh + 0.6, [1, 1, 1], 3.2, [1 - d / len, 2, 0.06]]); // sequenced flashers
+    const thresholdEnd = staticLights.length;
+    for (const {distance:d,bars,flash,phase} of approachStations(e.id)) {
+      const bx = e.thr[0] - e.ux*d, bn = e.thr[1] - e.un*d;
+      const hh = d <= e.disp ? .12 : .4 + (d-e.disp)*.002;
+      for (const bar of bars) for (let k=-2;k<=2;k++) {
+        const lateral = bar+k*1.1;
+        staticLights.push([bx+pX*lateral,bn+pN*lateral,hh,C.W,1.6]);
       }
+      if (flash) staticLights.push([bx,bn,hh+.25,[1,1,1],3.2,[phase,2,.06]]);
     }
-    if (e.data.reil) for (const s of [-1, 1]) staticLights.push([e.thr[0] + pX * s * (r.hw + 12), e.thr[1] + pN * s * (r.hw + 12), 1.0, [1, 1, 1], 3, [0, 2, 0.05]]);
+    if (runwaySurvey.ends[e.id].reil === true) for (const s of [-1, 1]) staticLights.push([e.thr[0] + pX * s * (r.hw + 12), e.thr[1] + pN * s * (r.hw + 12), 1.0, [1, 1, 1], 3, [0, 2, 0.05]]);
+    approachArrays.push({e,first,thresholdEnd,end:staticLights.length});
   }
 }
 const papi = [];
 for (const P of AP.papi) {
   const k0 = P.rw.replace(/^(\d)([LRC]?)$/, '0$1$2'), e = ENDS[k0] || ENDS[k0.replace(/[LRC]$/, '')];
-  if (!e) continue;
+  if (!e || runwaySurvey.ends[e.id].visual !== 'P4L') continue;
   const pX = -e.un, pN = e.ux;
   // the PAPI box row sits on the left of the runway; light 0 is closest to the runway
   const side = ((P.p[0] - e.thr[0]) * pX + (P.p[1] - e.thr[1]) * pN) < 0 ? -1 : 1;
-  const unitAng = [3.5, 3.17, 2.83, 2.5];
+  const unitAng = [.5, 1/6, -1/6, -.5].map(offset => runwaySurvey.ends[e.id].angle + offset);
   for (let k = 0; k < 4; k++) {
     const i = staticLights.length;
     staticLights.push([P.p[0] + pX * side * (k - 1.5) * 9, P.p[1] + pN * side * (k - 1.5) * 9, 0.8, C.W, 2.0]);
-    papi.push({ i, x: P.p[0], n: P.p[1], ang: unitAng[k], e });
+    papi.push({ i, x: staticLights[i][0], n: staticLights[i][1], ang: unitAng[k], e });
   }
 }
 { const b = AP.misc.beacon; staticLights.push([b[0], b[1], 34, C.G, 6, [0, 0.4, 0.25]], [b[0], b[1], 34, [1, 1, 1], 6, [0.5, 0.4, 0.25]]); }
+for (const light of staticLights) light[2] += groundHeight(light[0],light[1]);
 const STATIC_PTS = pointsFrom(staticLights); scene.add(STATIC_PTS);
 
 // ---------------------------------------------------------------- buildings (Overture footprints, lidar heights)
@@ -873,20 +895,25 @@ const skyTrains = [];
   const beams = [], cols = [];
   const box = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(0.9, 1.1, 1, 10);
   const inPave = (x, n) => rwyAt(x, n, 40, 60) >= 0 || (Math.abs(x - 1660) < 140 && n > 120 && n < 470);
-  const lines = AP.skytrain.filter((p) => p.length >= 4);
-  for (const p of lines) {
-    const pts = [];
-    for (let i = 0; i < p.length; i += 2) pts.push({ x: p[i], n: p[i + 1] });
-    pts.forEach((q) => { q.h = inPave(q.x, q.n) ? 30 : 11; });
-    for (let k = 0; k < 3; k++) pts.forEach((q, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; q.h2 = Math.max(q.h, (a.h + q.h + b.h) / 3); });
-    pts.forEach((q) => { q.h = q.h2 ?? q.h; q.y = Math.min(terrainH(q.x, q.n), 0) + q.h; });
+  const services = [];
+  const railY = (x,n) => Math.min(terrainH(x,n),0) + (inPave(x,n)?30:11);
+  for (const {points,service} of guideways(AP.skytrain)) {
+    let pts = railProfile(points,railY);
+    if (service) {
+      const curve = new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(q.x,q.y,-q.n)),false,'centripetal');
+      curve.arcLengthDivisions = pts.length*4;
+      const len = curve.getLength();
+      pts = curve.getSpacedPoints(Math.ceil(len/10)).map(p=>({x:p.x,y:p.y,n:-p.z}));
+      const stops = stationStops(pts);
+      if (stops.length) services.push({curve,len,stops});
+    }
     let acc = 0;
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1], L = Math.hypot(b.x - a.x, b.n - a.n);
       if (L < 0.3) continue;
       const m = new THREE.Matrix4(), mid = new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2 - 0.9, -(a.n + b.n) / 2);
       const dir = new THREE.Vector3(b.x - a.x, b.y - a.y, -(b.n - a.n)).normalize();
-      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.asin(dir.y),Math.atan2(dir.x,dir.z),0,'YXZ'));
       m.compose(mid, q, new THREE.Vector3(6.4, 1.8, L + 0.4)); beams.push(box.clone().applyMatrix4(m));
       acc += L;
       if (acc > 34) { acc = 0; const y = a.y - 1.8, base = Math.min(terrainH(a.x, a.n), 0); const cm = new THREE.Matrix4().compose(new THREE.Vector3(a.x, (y + base) / 2, -a.n), new THREE.Quaternion(), new THREE.Vector3(1, y - base, 1)); cols.push(cyl.clone().applyMatrix4(cm)); }
@@ -894,13 +921,9 @@ const skyTrains = [];
   }
   if (beams.length) { const m = new THREE.Mesh(mergeGeometries(beams), concrete); m.castShadow = m.receiveShadow = true; scene.add(m); }
   if (cols.length) { const m = new THREE.Mesh(mergeGeometries(cols), concrete); m.castShadow = true; scene.add(m); }
-  // trains run on the two longest guideway polylines
-  const longest = lines.map((p) => { const pts = []; for (let i = 0; i < p.length; i += 2) pts.push(new THREE.Vector3(p[i], Math.min(terrainH(p[i], p[i + 1]), 0) + (inPave(p[i], p[i + 1]) ? 30 : 11), -p[i + 1])); return pts; })
-    .filter((p) => p.length > 30).sort((a, b) => b.length - a.length).slice(0, 2);
   const carMat = new THREE.MeshStandardMaterial({ color: '#eef1f3', roughness: 0.35, metalness: 0.2 });
   const bandMat = new THREE.MeshStandardMaterial({ color: '#1d3f6e', roughness: 0.4, emissive: new THREE.Color('#ffd9a0'), emissiveIntensity: 0 });
-  for (const pts of longest) {
-    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); const len = curve.getLength();
+  for (const {curve,len,stops} of services) {
     const grp = new THREE.Group();
     for (let k = 0; k < 3; k++) {
       const car = new THREE.Mesh(new THREE.BoxGeometry(2.9, 3.4, 11.5), carMat); car.castShadow = true;
@@ -908,7 +931,7 @@ const skyTrains = [];
       grp.add(car);
     }
     scene.add(grp);
-    skyTrains.push({ curve, len, grp, s: 20 + Math.random() * (len-40), dir: 1, speed: 0, wait: 0 });
+    skyTrains.push({ curve, len, stops, grp, s: stops[0]+Math.random()*(stops.at(-1)-stops[0]), dir: 1, speed: 0, wait: 0 });
   }
   skyTrains.bandMat = bandMat;
 }
@@ -945,19 +968,21 @@ const stars = (() => {
 const ENV = { night: 0, day: 1, lastEnvAlt: 99 };
 const fogDay = new THREE.Color(0xbacbd6), fogDusk = new THREE.Color(0xf0a472), fogNight = new THREE.Color(0x182442);
 function updateWind() {
-  const wx = station();
-  const bearing = LIVE.on ? wx?.direction : FLOWS[SIM.flow].windHdg;
+  const flow = FLOWS[SIM.flow];
+  const sceneWx = sceneWeather({observed:station(),live:LIVE.on,mode:skyMode,flow,matchWind});
+  const {bearing} = sceneWx;
   for (const arm of socks) {
-    arm.visible = bearing != null && (!LIVE.on || wx.knots !== 0);
+    arm.visible = bearing != null;
     if (arm.visible) arm.rotation.y = -((bearing + 180) % 360 - 90) * DEG;
   }
-  $('#station').textContent = wx ? [
-    'KPHX', new Date(wx.time).toISOString().slice(11,16)+'Z', wx.sky,
-    wx.temp == null ? '' : Math.round(wx.temp)+' °C',
-    wx.knots == null ? '' : wx.knots===0 ? 'Calm' :
-      (wx.direction == null ? 'VRB' : Math.round(wx.direction)+'°')+' '+wx.knots+(wx.gust>0?' G'+wx.gust:'')+' kt',
-    wx.visibility == null ? '' : (wx.visibility/1000).toFixed(1)+' km'
-  ].filter(Boolean).join(' · ') : 'KPHX observation unavailable';
+  writeLabel($('#station'),sceneWx.station);
+  writeLabel($('#scene-weather'),sceneWx.summary);
+  $('#sim-wind').hidden = LIVE.on || !matchWind;
+  $('#match-weather').setAttribute('aria-pressed',String(skyMode==='auto' && !sceneWx.simulated && !!station()));
+  if (!LIVE.on) writeLabel($('#chip-wx'),sceneWx.simulated ? 'Sim '+flow.wind.toLowerCase() :
+    (SIM.flow==='west'?'West':'East')+' flow · simulated');
+  writeLabel($('#preset-credit'),skyMode==='auto' ? '' : ' · '+$('#atmosphere').selectedOptions[0].textContent.split(' · ')[0]+' preset');
+  if ($('#layers-dialog').open) writeLabel($('#active-imagery'),layerSummary());
 }
 // Lighting presets are independent of the traffic clock, including in live mode.
 function updateSky(ms) {
@@ -1143,29 +1168,8 @@ function aircraftGeometry(T, liv) {
 const acMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.25, envMapIntensity: 1.1, side: THREE.DoubleSide });
 
 // ---------------------------------------------------------------- routing graph
-const GV = AP.graph.v, GE = AP.graph.e;
-const ADJ = GV.map(() => []);
-for (const [a, b, L, k, z] of GE) {
-  const w = L * (k >= 0 ? 30 : z >= 0 ? 2 : 1);
-  ADJ[a].push([b, w]); ADJ[b].push([a, w]);
-}
-function astar(s, t) {
-  if (s === t) return [s];
-  const g = new Float64Array(GV.length).fill(Infinity), prev = new Int32Array(GV.length).fill(-1), closed = new Uint8Array(GV.length);
-  const heap = [];
-  const push = (f, v) => { heap.push([f, v]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
-  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
-  const hx = GV[t][0], hn = GV[t][1], h = (v) => Math.hypot(GV[v][0] - hx, GV[v][1] - hn);
-  g[s] = 0; push(h(s), s);
-  while (heap.length) {
-    const [, u] = pop();
-    if (closed[u]) continue; closed[u] = 1;
-    if (u === t) break;
-    for (const [v, w] of ADJ[u]) { const nd = g[u] + w; if (nd < g[v]) { g[v] = nd; prev[v] = u; push(nd + h(v), v); } }
-  }
-  if (prev[t] < 0) return null;
-  const out = []; for (let v = t; v >= 0; v = prev[v]) out.push(v); return out.reverse();
-}
+const GV = AP.graph.v;
+const { astar } = taxiRouter(AP);
 function routeLen(route) { let d = 0; for (let i = 1; i < route.length; i++) d += Math.hypot(GV[route[i]][0] - GV[route[i - 1]][0], GV[route[i]][1] - GV[route[i - 1]][1]); return d; }
 function nearestV(x, n, filt) { let best = -1, bd = Infinity; for (let i = 0; i < GV.length; i++) { if (filt && !filt(i)) continue; const d = (GV[i][0] - x) ** 2 + (GV[i][1] - n) ** 2; if (d < bd) { bd = d; best = i; } } return best; }
 
@@ -1248,7 +1252,7 @@ function zonesOn(path, latM = 52) {
     else if (r < 0 && cur) { cur.sOut = path.cum[i]; z.push(cur); cur = null; }
   }
   if (cur) z.push(cur);
-  return z;
+  return connectedZones(z);
 }
 
 // ---------------------------------------------------------------- simulation
@@ -1256,7 +1260,8 @@ const FLOWS = {
   west: { arr: ['25L', '26'], dep: ['25R', '26'], wind: 'Wind 250° 9 kt', windHdg: 250 },
   east: { arr: ['07R', '08'], dep: ['07L', '08'], wind: 'Wind 090° 6 kt', windHdg: 90 },
 };
-const SIM = { t: 0, flow: 'west', ac: [], nextId: 1, arrTimer: {}, rw: RWY.map(() => ({ occ: new Set(), cross: new Set(), req: new Set(), lastTk: -999 })) };
+let simulatedFlow = params.get('flow') === 'east' ? 'east' : 'west';
+const SIM = { t: 0, flow: simulatedFlow, ac: [], nextId: 1, arrTimer: {}, rw: RWY.map(runwayState) };
 const acGroup = new THREE.Group(); scene.add(acGroup);
 let selected = null, camMode = 'tour';
 const labelsOn = { mode: 'off' };
@@ -1267,15 +1272,15 @@ const gateArea = (g) => {
   if (/cargo/i.test(nm)) return 'CARGO'; if (/GA Ramp/.test(nm)) return 'GA'; if (/Guard/.test(nm)) return 'MIL'; if (/Maintenance/.test(nm)) return 'MX';
   return 'X';
 };
-const GATES = AP.gates.map((g, i) => ({ ...g, i, area: gateArea(g), occ: null, linked: g.q !== undefined }));
+const GATES = standCatalog(AP.gates).map((g, i) => ({ ...g, i, area: gateArea(g), occ: null, linked: g.q !== undefined }));
 const bigGate = (g) => /[DEF]/.test(g.size || 'C');
 const moveBridges = installBridges(scene,GATES,concourseWalls);
 function freeGates(op, T) {
   const wide = T && (T.fam === 'wb' || T.fam === 'tri');
-  return GATES.filter((g) => g.linked && !g.occ && (g.area === op.area || (op.area === 'E' && g.area === 'F' && Math.random() < 0.3) || (op.area === 'F' && g.area === 'E' && Math.random() < 0.3)) && (!wide || bigGate(g) || g.area === 'CARGO') && standAvailable(g,T,GATES,concourseWalls));
+  return GATES.filter((g) => g.linked && !g.occ && (g.area === op.area || (op.area === 'E' && g.area === 'F' && simulationRandom() < 0.3) || (op.area === 'F' && g.area === 'E' && simulationRandom() < 0.3)) && (!wide || bigGate(g) || g.area === 'CARGO') && standAvailable(g,T,GATES,concourseWalls));
 }
-function pickOp(filter) { const list = OP_LIST.filter(filter || (() => true)); let tot = list.reduce((a, o) => a + o.w, 0), r = Math.random() * tot; for (const o of list) { r -= o.w; if (r <= 0) return o; } return list[0]; }
-function pickType(op) { let tot = op.fleet.reduce((a, f) => a + f[1], 0), r = Math.random() * tot; for (const [t, w] of op.fleet) { r -= w; if (r <= 0) return t; } return op.fleet[0][0]; }
+function pickOp(filter) { const list = OP_LIST.filter(filter || (() => true)); let tot = list.reduce((a, o) => a + o.w, 0), r = simulationRandom() * tot; for (const o of list) { r -= o.w; if (r <= 0) return o; } return list[0]; }
+function pickType(op) { let tot = op.fleet.reduce((a, f) => a + f[1], 0), r = simulationRandom() * tot; for (const [t, w] of op.fleet) { r -= w; if (r <= 0) return t; } return op.fleet[0][0]; }
 function bearingTo(code) {
   const [la, lo] = APT[code] || [LAT0 + 1, LON0]; const p1 = LAT0 * DEG, p2 = la * DEG, dl = (lo - LON0) * DEG;
   return (Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / DEG + 360) % 360;
@@ -1351,7 +1356,7 @@ class Aircraft {
     else { this.newFlight(); this.sq = squawk(); }
     this.x = 0; this.n = 0; this.alt = 0; this.hdg = 0; this.v = 0; this.vs = 0; this.pitch = 0; this.bank = 0; this.yawRate = 0;
     this.phase = 'gate'; this.path = null; this.s = 0; this.holds = []; this.gate = null; this.rwyEnd = null; this.static = !!opts.static;
-    this.engines = false; this.blockT = 0; this.lastHdg = null;
+    this.engines = false; this.holdReason = ''; this.lastHdg = null;
     const liv = LIV[op.liv || op.code] || LIV.GA;
     const geo = aircraftGeometry(this.T, liv);
     this.obj = new THREE.Group(); this.obj.rotation.order = 'YXZ';
@@ -1381,15 +1386,24 @@ class Aircraft {
   dispose() {
     this.contact.removeFromParent(); this.contact.material.dispose();
     acGroup.remove(this.obj); this.label.element.remove(); this.label.removeFromParent();
-    for (const r of SIM.rw) { r.occ.delete(this); r.cross.delete(this); r.req.delete(this); }
+    closePlan(this);
+    for (const r of SIM.rw) { r.arrivals.delete(this); r.departures.delete(this); r.occ.delete(this); r.cross.delete(this); r.req.delete(this); }
     if (this.gate && this.gate.occ === this) this.gate.occ = null;
     SIM.ac.splice(SIM.ac.indexOf(this), 1);
     if (this.live) LIVE.map.delete(this.hex);
-    if (selected === this) select(null);
+    if (selected === this) {
+      const focused=$('#detail').contains(document.activeElement);
+      select(null);
+      if(focused)$('#tbtn').focus();
+      notice(this.callsign+(this.live?' · Track expired':' · Flight ended'));
+    }
   }
 }
 
 function parkAt(ac, gate, timer) {
+  closePlan(ac);
+  ac.holding = false; ac.holdReason = ''; ac.onRw = false;
+  ac.zones = [];
   ac.gate = gate; gate.occ = ac; [ac.x,ac.n] = parkingPoint(gate,ac.T,concourseWalls); ac.hdg = gate.h; ac.alt = 0; ac.v = 0;
   ac.phase = 'gate'; ac.timer = timer; ac.engines = false; ac.path = null; ac.holds = [];
   ac.vs = ac.yawRate = 0;
@@ -1425,7 +1439,7 @@ function arrivalPath(ac, endId) {
   }
   pts[pts.length - 1].tag = 'thr';
   // runway: flare to touchdown then roll-out to exit
-  const tdD = 300 + Math.random() * 120;
+  const tdD = 300 + simulationRandom() * 120;
   pts.push({ x: tx + ux * tdD, n: tn + un * tdD, alt: 0, v: T.vref * 0.96, dec: 2.4, acc: 0.5, ground: true, rwy: true });
   const need = E.disp + tdD + (T.vref ** 2 - 16 ** 2) / (2 * 2.1);
   const exits = E.exits.filter(([al]) => al >= need && al <= E.rw.len - 120);
@@ -1449,24 +1463,52 @@ function arrivalPath(ac, endId) {
   return path;
 }
 function spawnArrival(endId, preProgress = 0) {
-  const op = pickOp((o) => o.code !== 'BAW' || Math.random() < 0.5);
+  const op = pickOp((o) => o.code !== 'BAW' || simulationRandom() < 0.5);
   const type = pickType(op), T = typeSpec(type);
   const gates = freeGates(op, T); if (!gates.length) return null;
   const ac = new Aircraft(op, type);
-  ac.gate = pick(gates); ac.gate.occ = ac;
+  // A later spawn can reach the stands before an earlier, longer approach.
+  // Do not give it a gate inside someone else's remaining taxi corridor.
+  const choices = gates.filter(g => {
+    const [x,n] = parkingPoint(g,T,concourseWalls);
+    return !SIM.ac.some(a => (a.plan || a.pendingPlan) &&
+      passesStand(a.plan || a.pendingPlan, x, n, T));
+  });
+  if (!choices.length) { ac.dispose(); return null; }
+  ac.gate = pick(choices); ac.gate.occ = ac;
   // choose the arrival runway whose exits give the shorter taxi to this gate
   const arrs = FLOWS[SIM.flow].arr;
   if (!endId) {
     const costs = arrs.map((id) => { const e = ENDS[id]; const ex = e.exits[Math.floor(e.exits.length / 2)]; const r = ex && astar(ex[1], ac.gate.q); return r ? routeLen(r) : 1e9; });
     endId = costs[0] <= costs[1] ? arrs[0] : arrs[1];
-    if (Math.random() < 0.2) endId = pick(arrs);
+    if (simulationRandom() < 0.2) endId = pick(arrs);
   }
   const path = arrivalPath(ac, endId);
   if (!path) { ac.dispose(); return null; }
+  // Check the reserved stand and arrival path before adding an aircraft
+  // to the visible scene. A failed route simply leaves demand queued.
+  const plan = groundPlan(ac.T, path, path.sExitRwy, path.len);
+  if (obstructedStand(ac, plan)) { ac.dispose(); return null; }
+  const runway = SIM.rw[ENDS[endId].rw.idx];
+  const eta = SIM.t + timeToThreshold(path, preProgress * path.sThr);
+  // Leave room for an outbound movement between mixed-use arrivals.
+  const duration = FLOWS[SIM.flow].dep.includes(endId) ? 175 : 38 + (path.sExitRwy - path.sThr) / 46;
+  if (!scheduleArrival(runway, ac, eta, duration)) {
+    SIM.stats.slotRetries++;
+    ac.dispose();
+    return null;
+  }
+  ac.pendingPlan = plan;
   ac.rwyEnd = ENDS[endId]; ac.setPath(path, 'arr'); ac.engines = true;
   ac.s = preProgress * path.sThr; ac.v = path.vlim(ac.s); ac.dir = 'in';
   const p = path.at(ac.s); ac.x = p.x; ac.n = p.n; ac.alt = p.alt; ac.hdg = path.heading(ac.s, 60) ?? 0;
-  ac.zones = zonesOn(path).filter((z) => z.sIn > path.sExitRwy - 5);
+  // Some exits bend back toward the centerline before leaving the runway
+  // zone. Keep the landing lock across the entire connected portion.
+  const zones = zonesOn(path);
+  const exit = zones.find(z => z.r === ac.rwyEnd.rw.idx &&
+    z.sIn <= path.sExitRwy && z.sOut >= path.sExitRwy);
+  path.sClear = Math.max(path.sExitRwy + 50, exit?.sOut ?? 0);
+  ac.zones = zones.filter(z => z !== exit && z.sIn > path.sExitRwy - 5);
   return ac;
 }
 
@@ -1506,41 +1548,71 @@ function departurePath(ac, endId) {
 }
 function startDeparture(ac) {
   const deps = FLOWS[SIM.flow].dep;
-  ac.newFlight(); ac.dir = 'out';
+  if (ac.dir !== 'out') { ac.newFlight(); ac.dir = 'out'; }
   const queue = (id) => SIM.ac.filter((o) => o.phase === 'taxiout' && o.rwyEnd && o.rwyEnd.id === id).length;
   const opts = deps.map((id) => { const r = astar(ac.gate.q, ENDS[id].entry); return r ? routeLen(r) + queue(id) * 900 + (FLOWS[SIM.flow].arr.includes(id) ? 1200 : 0) : 1e9; });
   let endId = opts[0] <= opts[1] ? deps[0] : deps[1];
-  if (Math.random() < 0.15) endId = pick(deps);
-  const pp = departurePath(ac, endId);
-  if (!pp) { ac.timer = 120; return; }
-  ac.rwyEnd = ENDS[endId]; ac.depPath = pp.path; ac.engines = true;
-  ac.setPath(pp.push, 'push'); ac.pushHdgFix = true;
-  ac.zones = zonesOn(pp.path).filter((z) => !(z.r === ac.rwyEnd.rw.idx && z.sIn >= pp.path.sHold - 1));
+  if (simulationRandom() < 0.15) endId = pick(deps);
+  let reason = 'No taxi route';
+  for (const id of [endId, ...deps.filter(d => d !== endId)]) {
+    const pp = departurePath(ac, id);
+    if (!pp) continue;
+    const plan = groundPlan(ac.T, pp.path, 0, pp.path.sEntry, pp.push);
+    if (obstructedStand(ac, plan)) { reason = 'Stand blocked'; continue; }
+    plan.runway = ENDS[id].rw;
+    plan.hold = pp.path.sHold;
+    joinQueue(ac, plan);
+    ac.rwyEnd = ENDS[id]; ac.depPath = pp.path; ac.engines = true;
+    ac.setPath(pp.push, 'push');
+    ac.holdReason = '';
+    ac.zones = zonesOn(pp.path).filter(z => !(z.r === ac.rwyEnd.rw.idx && z.sIn >= pp.path.sHold - 1));
+    return;
+  }
+  ac.holdReason = reason;
+  ac.timer = 90;
 }
 
-// ---- runway logic
-function arrivalsNear(r, dist) {
-  return SIM.ac.some((a) => a.phase === 'arr' && a.rwyEnd && a.rwyEnd.rw.idx === r && a.path && (a.path.sThr - a.s) < dist && a.s < a.path.sThr + 10);
+// A parked or assigned aircraft is not a timed obstacle. Reject a route
+// through its stand rather than admitting a movement we cannot clear.
+function obstructedStand(ac, plan) {
+  for (const g of GATES) {
+    const other = g.occ;
+    if (!other || other === ac || other.phase === 'push') continue;
+    const [x,n] = parkingPoint(g, other.T, concourseWalls);
+    if (passesStand(plan, x, n, other.T)) return true;
+  }
+  return false;
 }
-function canDepart(r) { const R = SIM.rw[r]; return R.occ.size === 0 && R.cross.size === 0 && R.req.size === 0 && !arrivalsNear(r, 3700) && SIM.t - R.lastTk > 50; }
-function canCross(r) { const R = SIM.rw[r]; return R.occ.size === 0 && !arrivalsNear(r, 3200); }
+
+function joinQueue(ac, plan) {
+  for (const other of SIM.ac) if (other.plan) yieldTo(plan, other.plan);
+  plan.waits.sort((a,b) => b.at - a.at);
+  ac.plan = plan;
+}
+
+function beginFinal(ac) {
+  const e = ac.rwyEnd, rw = SIM.rw[e.rw.idx];
+  joinQueue(ac, ac.pendingPlan);
+  ac.pendingPlan = null;
+  // Never land if the exit is blocked or a previous movement is running
+  // late. A visual missed approach continues straight ahead and climbs.
+  if (stopAt(ac.plan) > Math.max(ac.path.sClear + 10, ac.path.sExitRwy + 130) && takeRunway(rw, ac, 'land')) {
+    ac.onRw = true;
+    return;
+  }
+  SIM.stats.goArounds++;
+  closePlan(ac);
+  rw.arrivals.delete(ac);
+  ac.gate.occ = null; ac.gate = null;
+  ac.zones = []; ac.missed = true;
+  ac.setPath(new Path([
+    { x:ac.x, n:ac.n, v:115, acc:1, alt:NaN },
+    { x:ac.x+e.ux*18000, n:ac.n+e.un*18000, alt:NaN, v:115, vEnd:115 }
+  ]), 'climb');
+}
 
 // ---- per-aircraft step
 const tmpV = new THREE.Vector3();
-function groundConflict(ac) {
-  let lim = Infinity;
-  const hr = ac.hdg * DEG, fx = Math.sin(hr), fn = Math.cos(hr);
-  for (const o of SIM.ac) {
-    if (o === ac || !o.grounded || o.phase === 'gate' || o.phase === 'parked' || (o.ignoreUntil && o.ignoreUntil > SIM.t && ac.ignoreId === o.id)) continue;
-    const dx = o.x - ac.x, dn = o.n - ac.n; if (Math.abs(dx) > 160 || Math.abs(dn) > 160) continue;
-    const ahead = dx * fx + dn * fn, lat = Math.abs(-dx * fn + dn * fx);
-    if (ahead <= 0 || ahead > 140 || lat > 16) continue;
-    const gap = ahead - (ac.T.L + o.T.L) / 2 - 18;
-    const v = Math.sqrt(2 * 1.2 * Math.max(0, gap));
-    if (v < lim) { lim = v; ac.blocker = o; }
-  }
-  return lim;
-}
 function stepAircraft(ac, dt) {
   if (ac.phase === 'gate') {
     if (ac.static) return;
@@ -1551,48 +1623,60 @@ function stepAircraft(ac, dt) {
   if (ac.phase === 'start') { ac.timer -= dt; if (ac.timer <= 0) { ac.setPath(ac.depPath, 'taxiout'); ac.v = 0; } return; }
   const P = ac.path; if (!P) return;
   let vt = P.vlim(ac.s);
-  // holds: runway crossings, departure release
-  if (ac.grounded || ac.phase === 'taxiout') {
-    if (ac.zones) for (const z of ac.zones) {
-      if (z.passed || ac.s > z.sIn) continue;
-      const dist = z.sIn - ac.s;
-      if (dist < 140) {
-        if (canCross(z.r)) { z.passed = true; SIM.rw[z.r].cross.add(ac); SIM.rw[z.r].req.delete(ac); z.active = true; }
-        else { vt = Math.min(vt, Math.sqrt(2 * 1.0 * Math.max(0, dist - 2))); ac.holding = true; if (dist < 40) SIM.rw[z.r].req.add(ac); }
+  const offset = ac.phase === 'push' ? -P.len : 0;
+  const fence = ac.plan ? stopAt(ac.plan) - offset : Infinity;
+  let limit = fence, reason = 'Taxi queue';
+  if (ac.zones && ac.phase !== 'push' && ac.grounded) {
+    for (const z of ac.zones) {
+      const rw = SIM.rw[z.r];
+      if (z.active && ac.s > z.sOut) { z.active = false; rw.cross.delete(ac); }
+      if (z.passed || z.sIn - ac.s > 100) continue;
+      // Wait outside the runway until the entire crossing and exit are clear.
+      const ready = fence > z.sOut + 10 && z.sIn - ac.s < 35;
+      if (ready) rw.req.add(ac);
+      if (ready && rw.req.values().next().value === ac &&
+          runwayAvailable(rw, SIM.t, 48) && takeRunway(rw, ac, 'cross')) {
+        z.passed = z.active = true;
+      } else if (z.sIn - 2 < limit) {
+        limit = z.sIn - 2;
+        reason = 'Crossing queue';
       }
     }
-    if (ac.zones) for (const z of ac.zones) if (z.active && ac.s > z.sOut) { z.active = false; SIM.rw[z.r].cross.delete(ac); }
   }
   if (ac.phase === 'taxiout') {
-    const dHold = P.sHold - ac.s, r = ac.rwyEnd.rw.idx;
+    const rw = SIM.rw[ac.rwyEnd.rw.idx];
     if (!ac.released) {
-      if (dHold < 140) {
-        if (dHold < 30 && !ac.holdSince) ac.holdSince = SIM.t;
-        const first = ac.holdSince && SIM.ac.every((o) => o === ac || !(o.phase === 'taxiout' && o.rwyEnd && o.rwyEnd.rw.idx === r && (o.released || (o.holdSince && o.holdSince < ac.holdSince))));
-        if (dHold < 30 && first && canDepart(r)) { ac.released = true; SIM.rw[r].occ.add(ac); }
-        else vt = Math.min(vt, Math.sqrt(2 * 1.0 * Math.max(0, dHold)));
+      // Queue by arrival at the hold point, after any taxi conflicts clear.
+      if (P.sHold - ac.s < 30 && fence > P.sEntry) rw.departures.add(ac);
+      if (rw.departures.values().next().value === ac && !rw.req.size &&
+          SIM.t - rw.lastTk > 50 && runwayAvailable(rw, SIM.t, 85) &&
+          takeRunway(rw, ac, 'depart')) ac.released = true;
+      else if (P.sHold < limit) { limit = P.sHold; reason = 'Holding short'; }
+    }
+    if (ac.released) {
+      limit = P.sEntry;
+      reason = 'Line up';
+      if (ac.s >= P.sEntry - 2 && ac.v < 0.6 && !ac.luaw) ac.luaw = SIM.t + 6 + simulationRandom() * 6;
+      if (ac.luaw && SIM.t >= ac.luaw) {
+        ac.phase = 'tkof';
+        rw.lastTk = SIM.t;
+        SIM.stats.departures++;
+        closePlan(ac);
+        limit = Infinity;
       }
     }
-    if (ac.released && !ac.rolled) {
-      // line up and wait briefly on the centerline
-      vt = Math.min(vt, Math.sqrt(2 * 1.2 * Math.max(0, P.sEntry - ac.s)));
-      if (ac.s >= P.sEntry - 2 && ac.v < 0.6 && !ac.luaw) { ac.luaw = SIM.t + 6 + Math.random() * 6; }
-      if (ac.luaw && SIM.t >= ac.luaw) { ac.rolled = true; ac.phase = 'tkof'; SIM.rw[r].lastTk = SIM.t; }
-    }
   }
-  const crossing = ac.zones && ac.zones.some((z) => z.active);
-  if (ac.grounded && ['taxi', 'taxiout', 'push'].includes(ac.phase) && !ac.released && !crossing) {
-    const c = groundConflict(ac);
-    if (c < vt) {
-      vt = c;
-      if (ac.v < 0.3) { ac.blockT += dt; if (ac.blockT > 35 && ac.blocker && Math.abs(angDiff(ac.hdg, ac.blocker.hdg)) > 100) { ac.ignoreId = ac.blocker.id; ac.blocker.ignoreUntil = SIM.t + 25; ac.blockT = 0; } }
-    } else ac.blockT = 0;
-  }
-  ac.holding = ac.v < 0.3 && vt < 0.3;
+  // Decelerate toward the next occupied section. Clamp distance as well as
+  // speed so even a coarse warmup step cannot overrun the reservation.
+  const room = Math.max(0, limit - ac.s);
+  vt = Math.min(vt, Math.sqrt(2 * room));
+  ac.holding = ac.v < 0.3 && vt < 0.3 && room < 1;
+  ac.holdReason = ac.holding ? reason : '';
   const segAcc = P.at(ac.s).a.acc || 0.7;
   const acc = ac.phase === 'tkof' ? ac.T.acc : segAcc;
   if (ac.v < vt) ac.v = Math.min(vt, ac.v + acc * dt); else ac.v = Math.max(vt, ac.v - 3.0 * dt);
-  ac.s += ac.v * dt;
+  ac.s += Math.min(room, ac.v * dt);
+  if (ac.plan) ac.plan.cursor = ac.s + offset;
   const p = P.at(Math.min(ac.s, P.len));
   ac.x = p.x; ac.n = p.n;
   // heading
@@ -1608,11 +1692,11 @@ function stepAircraft(ac, dt) {
     const old = ac.alt;
     ac.alt = ac.s < P.sThr ? p.alt : flareHeight(ac.s - P.sThr, P.flareLength);
     ac.vs = (ac.alt - old) / Math.max(dt, 1e-3);
-    if (ac.s > P.sThr - 1200 && !ac.onRw) { ac.onRw = true; SIM.rw[ac.rwyEnd.rw.idx].occ.add(ac); }
-    if (ac.s >= P.sThr + P.flareLength) { ac.phase = 'roll'; ac.vs = 0; }
+    if (ac.s > P.sThr - 2000 && !ac.onRw) beginFinal(ac);
+    if (ac.s >= P.sThr + P.flareLength) { ac.phase = 'roll'; ac.vs = 0; SIM.stats.landings++; }
   } else if (ac.phase === 'roll') {
     ac.alt = 0; ac.vs = 0;
-    if (ac.s > P.sExitRwy + 50 && rwyAt(ac.x, ac.n, 8) < 0) { SIM.rw[ac.rwyEnd.rw.idx].occ.delete(ac); ac.onRw = false; ac.phase = 'taxi'; }
+    if (ac.s > P.sClear && rwyAt(ac.x, ac.n, aircraftRadius(ac.T)) < 0) { SIM.rw[ac.rwyEnd.rw.idx].occ.delete(ac); ac.onRw = false; ac.phase = 'taxi'; }
   } else if (ac.phase === 'tkof' || ac.phase === 'climb') {
     const Vr = ac.T.vr;
     if (ac.v >= Vr || ac.alt > 0) {
@@ -1626,34 +1710,42 @@ function stepAircraft(ac, dt) {
   } else { ac.alt = 0; ac.vs = 0; }
   // end of path
   if (ac.s >= P.len - 0.05 && ac.v < 0.05) {
-    if (ac.phase === 'push') { ac.phase = 'start'; ac.timer = 12 + Math.random() * 14; if (ac.gate) { ac.gate.occ = null; ac.gate = null; } }
-    else if (ac.phase === 'taxi' || ac.phase === 'roll') { parkAt(ac, ac.gate, 2100 + Math.random() * 2400); for (const z of ac.zones || []) { SIM.rw[z.r].cross.delete(ac); SIM.rw[z.r].req.delete(ac); } }
+    if (ac.phase === 'push') { ac.phase = 'start'; ac.timer = 12 + simulationRandom() * 14; if (ac.gate) { ac.gate.occ = null; ac.gate = null; } }
+    else if (ac.phase === 'taxi' || ac.phase === 'roll') {
+      for (const rw of SIM.rw) { rw.cross.delete(ac); rw.req.delete(ac); rw.occ.delete(ac); }
+      parkAt(ac, ac.gate, 2100 + simulationRandom() * 2400);
+    }
   }
 }
 function simStep(dt) {
   SIM.t += dt;
   // spawn arrivals on each arrival runway
   for (const id of FLOWS[SIM.flow].arr) {
-    if (SIM.arrTimer[id] === undefined) SIM.arrTimer[id] = SIM.t + 20 + Math.random() * 60;
-    if (SIM.t >= SIM.arrTimer[id]) { spawnArrival(id); const mixed = FLOWS[SIM.flow].dep.includes(id === '26' ? '26' : id === '08' ? '08' : '_'); SIM.arrTimer[id] = SIM.t + (mixed ? 150 + Math.random() * 80 : 90 + Math.random() * 60); }
+    if (SIM.arrTimer[id] === undefined) SIM.arrTimer[id] = SIM.t + 20 + simulationRandom() * 60;
+    if (SIM.t >= SIM.arrTimer[id]) {
+      const arrived = spawnArrival(id);
+      const mixed = FLOWS[SIM.flow].dep.includes(id);
+      SIM.arrTimer[id] = SIM.t + (!arrived ? 18 : mixed ? 165 + simulationRandom()*70 : 90 + simulationRandom()*45);
+    }
   }
   for (const ac of [...SIM.ac]) stepAircraft(ac, dt);
 }
 // ---- initial population
 function populate() {
+  SIM.stats = { departures:0, landings:0, goArounds:0, slotRetries:0 };
   for (const g of GATES) {
     if (g.area === 'MIL') { const ac = new Aircraft({ code: 'MIL', name: 'Arizona Air National Guard', liv: 'MIL', reg: () => `${rint(57, 64)}-${rint(1400, 1500)}`, hex: () => hex6(rint(0xAE0000, 0xAE7FFF)), fn: null, dest: ['LUF'] }, 'K35R', { static: true }); ac.callsign = `RCH${rint(100, 999)}`; parkAt(ac, g, Infinity); ac.static = true; continue; }
-    if (g.area === 'MX') { if (Math.random() < 0.6) { const op = OPS[pick(['AAL', 'SWA'])]; const ac = new Aircraft({ code: op === OPS.AAL ? 'AAL' : 'SWA', ...op }, pickType(op), { static: true }); parkAt(ac, g, Infinity); ac.static = true; ac.phase = 'parked'; } continue; }
-    if (!g.linked) { if (g.area === 'GA' && Math.random() < 0.7) { const op = { code: 'GA', ...OPS.GA }; const ac = new Aircraft(op, pickType(op), { static: true }); parkAt(ac, g, Infinity); ac.static = true; ac.phase = 'parked'; } continue; }
+    if (g.area === 'MX') { if (simulationRandom() < 0.6) { const op = OPS[pick(['AAL', 'SWA'])]; const ac = new Aircraft({ code: op === OPS.AAL ? 'AAL' : 'SWA', ...op }, pickType(op), { static: true }); parkAt(ac, g, Infinity); ac.static = true; ac.phase = 'parked'; } continue; }
+    if (!g.linked) { if (g.area === 'GA' && simulationRandom() < 0.7) { const op = { code: 'GA', ...OPS.GA }; const ac = new Aircraft(op, pickType(op), { static: true }); parkAt(ac, g, Infinity); ac.static = true; ac.phase = 'parked'; } continue; }
     // A repeatable close-up for the explicitly simulated gate preview only.
     if(startSim && params.get('view')==='gates' && ['E9','E7'].includes(g.name)){
       const model=g.name==='E9'?'B739':'A320';
       const op=OP_LIST.find(o=>o.code==='DAL');
       if(standAvailable(g,typeSpec(model),GATES,concourseWalls))
-        parkAt(new Aircraft(op,model),g,1800+Math.random()*1200);
+        parkAt(new Aircraft(op,model),g,1800+simulationRandom()*1200);
       continue;
     }
-    if (Math.random() > 0.74) continue;
+    if (simulationRandom() > 0.74) continue;
     const op = pickOp((o) => o.area === g.area && (o.code !== 'BAW' || bigGate(g)));
     if (!op || op.area !== g.area) continue;
     let type = pickType(op), T = typeSpec(type), tries = 0;
@@ -1661,7 +1753,13 @@ function populate() {
     if ((T.fam === 'wb' || T.fam === 'tri') && !bigGate(g) && g.area !== 'CARGO') continue;
     if(!standAvailable(g,T,GATES,concourseWalls))continue;
     const ac = new Aircraft(op, type);
-    parkAt(ac, g, 20 + Math.random() * 4200);
+    parkAt(ac, g, 20 + simulationRandom() * 4200);
+  }
+  // Non-terminal scenery stands lack the terminal-specific spacing check.
+  const parked = [];
+  for (const ac of [...SIM.ac]) {
+    if (parked.some(a => Math.hypot(ac.x-a.x, ac.n-a.n) < aircraftRadius(ac.T)+aircraftRadius(a.T))) ac.dispose();
+    else parked.push(ac);
   }
   for (const id of FLOWS[SIM.flow].arr) for (const f of [0.35, 0.62, 0.86]) spawnArrival(id, f);
   // run the simulator forward so taxiing traffic exists on first frame
@@ -1669,9 +1767,8 @@ function populate() {
 }
 
 // ---------------------------------------------------------------- live ADS-B feed
-// The page polls a relay (or any readsb-format endpoint given as ?feed=URL) and renders exactly what the feed reports.
-// Between reports each aircraft is dead-reckoned along its track; corrections are blended in rather than snapped.
-const LIVE = { on: false, map: new Map(), timer: 0, fails: 0, lastOk: 0, src: '', qnh: 0, qnhSet: false, votes: { west: 0, east: 0 }, flowSeen: false, err: '' };
+// Keep reported fixes separate from the predicted and smoothed scene.
+const LIVE = { on: false, map: new Map(), timer: 0, fails: 0, lastOk: 0, src: '', bias: null, flowSeen: false, err: '' };
 async function fetchFeed(timeoutMs = 12000) {
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -1703,42 +1800,57 @@ function makeLiveAircraft(r) {
 const evidence=new Map(), axes=Object.values(ENDS);
 function refreshRunways(now) {
   const arrival=new Set(),departure=new Set();
+  const votes={west:0,east:0};
   for (const [hex,hit] of evidence) {
     if (now-hit.time>180) { evidence.delete(hex);continue; }
-    if (hit.samples>=2) (hit.kind==='arrival'?arrival:departure).add(hit.id.replace(/^0/,''));
+    (hit.kind==='arrival'?arrival:departure).add(hit.id.replace(/^0/,''));
+    if (hit.vote) votes[hit.vote]++;
+  }
+  // At most one vote per aircraft. Expire by real time, not poll count.
+  const {west,east}=votes;
+  const flow=west>=2 && west>2*east ? 'west' : east>=2 && east>2*west ? 'east' : null;
+  if (flow && (!LIVE.flowSeen || SIM.flow !== flow)) {
+    LIVE.flowSeen=true;
+    setFlow(flow);
+  } else if (!flow && LIVE.flowSeen) {
+    LIVE.flowSeen=false;
+    for (const b of [$('#flow-west'),$('#flow-east')]) b.setAttribute('aria-pressed','false');
+    $('#chip-wx').textContent='Flow unconfirmed';
   }
   const names=set=>[...set].sort().join(' · ') || '—';
   $('#flow-arr').textContent=names(arrival);
   $('#flow-dep').textContent=names(departure);
 }
 function liveIngest(j) {
-  const tNow = performance.now() / 1000, list = j.ac || j.aircraft || [];
-  LIVE.snapshot=tNow-reportAge(j,0);
+  const tNow = performance.now() / 1000, receivedMs = Date.now(), list = j.ac || j.aircraft || [];
+  const provider = j.src || FEED_HOST, age = reportAge(j,0,receivedMs);
+  LIVE.snapshot=age == null ? null : tNow-age;
   LIVE.cached=!!j.relayStale;
-  const q = estimateQnhOffset(list);
-  if (q !== null) { LIVE.qnh = LIVE.qnhSet ? lerp(LIVE.qnh, q, 0.3) : q; LIVE.qnhSet = true; }
-  LIVE.votes.west *= 0.97; LIVE.votes.east *= 0.97;
-  const seen = new Set();
+  if (LIVE.provider !== provider) evidence.clear();
+  LIVE.provider=provider;
+  const candidates=new Map(), accepted=[];
   for (const raw of list) {
-    const r = normalize(raw, LIVE.qnh);
+    const r = normalize(raw);
     if (!r) continue;
-    r.seenPos = reportAge(j, r.seenPos);
+    stampFix(r,j,provider,receivedMs,tNow);
     if (r.seenPos > 45 || Math.hypot(r.x, r.n) > 62000) continue;
-    seen.add(r.hex);
-    r.t = tNow - r.seenPos;
+    const other=candidates.get(r.hex);
+    if (!other || (r.fixMs ?? 0) > (other.fixMs ?? 0)) candidates.set(r.hex,r);
+  }
+  for (const r of candidates.values()) {
     const existing = LIVE.map.get(r.hex);
-    if (existing && existing.rep.t >= r.t - 0.05) continue;
-    r.turn = turnRate(existing?.rep,r);
-    const tr = r.track * DEG, speed = r.hasTrack || r.hdg != null ? r.gs : 0;
-    r.vx = Math.sin(tr) * speed; r.vn = Math.cos(tr) * speed;
-    const match=r.hasAge ? runwayEvidence(r,axes) : null;
-    if(match) {
-      const last=evidence.get(r.hex);
-      const repeat=last && last.id===match.id && last.kind===match.kind && r.t-last.time<=10;
-      evidence.set(r.hex,{...match,time:r.t,samples:repeat ? last.samples+1 : 1});
-    }
-    const vote = match?.kind==='arrival' && evidence.get(r.hex)?.samples>=2 && flowVote(r);
-    if (vote) { LIVE.votes[vote] += 1; LIVE.lastVote=tNow; }
+    const decision=fixDecision(existing?.rep,existing?.suspect,r);
+    if (decision==='ignore') continue;
+    if (decision==='hold') { existing.suspect=r;continue; }
+    if (existing) existing.suspect=null;
+    r.segment=(existing?.rep.segment ?? 0) + (decision==='break' ? 1 : 0);
+    r.turn=decision==='accept' && r.hasAge ? turnRate(existing?.rep,r) : 0;
+    accepted.push(r);
+  }
+  LIVE.bias=altitudeBias(LIVE.bias,LIVE.cached ? [] : accepted,provider,tNow);
+  for (const r of accepted) {
+    setBaroEstimate(r,LIVE.bias?.offset);
+    if (r.altSrc==='baro' && LIVE.bias) r.biasUntil=LIVE.bias.time+60;
     let ac = LIVE.map.get(r.hex);
     if (!ac) {
       ac = makeLiveAircraft(r); LIVE.map.set(r.hex, ac);
@@ -1749,21 +1861,32 @@ function liveIngest(j) {
     } else {
       liveIdentity(ac, r);
       ac.correction = reconcile(ac.rep, ac.correction, r, tNow);
+      if (!ac.correction) {
+        r.segment=ac.rep.segment+1;
+        r.turn=0;
+        ac.yawRate=0;
+        ac.hdg=r.hdg ?? ac.hdg;
+        ac.breakAt=tNow;
+      }
+    }
+    r.runway=LIVE.cached ? null : confirmedRunway(ac.rep,r,axes);
+    if (r.runway) {
+      const vote=r.runway.kind==='arrival' ? flowVote(r) : null;
+      evidence.set(r.hex,{...r.runway,time:r.t,vote});
+    } else if (ac.rep?.runway && !r.ground) {
+      // Keep the historical runway activity separate from a current vote.
+      const last=evidence.get(r.hex);
+      if (last) last.vote=null;
     }
     ac.rep = r;
-    if (r.ground) { const g = r.hasSpeed && r.gs < 1.2 ? nearestGate(r.x, r.n, r.hdg) : null, rw = rwyAt(r.x, r.n, 4); ac.liveSpot = g ? `Near ${g.name} (inferred)` : rw >= 0 ? `Runway ${RWY[rw].name.replace(/\b0/g, '')}` : ''; } else ac.liveSpot = '';
+    if (r.ground) { const g = r.hasSpeed && r.gs < 1.2 ? nearestGate(r.x, r.n, r.hdg) : null, rw = rwyAt(r.x, r.n, 4); ac.liveSpot = g ? `Near ${g.displayName} (inferred)` : rw >= 0 ? `Runway ${RWY[rw].name.replace(/\b0/g, '')}` : ''; } else ac.liveSpot = '';
   }
-  for (const [hex, ac] of [...LIVE.map]) if (!seen.has(hex) && tNow - ac.rep.t > 60) ac.dispose();
-  const { west, east } = LIVE.votes;
-  if (Math.max(west, east) > 1.5 && Math.max(west, east) > 2 * Math.min(west, east)) { const f = west > east ? 'west' : 'east'; if (!LIVE.flowSeen || SIM.flow !== f) { LIVE.flowSeen = true; setFlow(f); } }
+  for (const ac of LIVE.map.values()) if (tNow - ac.rep.t > 60) ac.dispose();
+  refreshRunways(tNow);
 }
 function liveStep(dt) {
   const tNow = performance.now() / 1000;
-  if (LIVE.flowSeen && tNow-LIVE.lastVote > 180) {
-    LIVE.flowSeen=false;
-    LIVE.votes={west:0,east:0};
-    syncModeUi();
-  }
+  if (LIVE.bias && tNow-LIVE.bias.time >= 60) LIVE.bias=null;
   for (const ac of LIVE.map.values()) {
     const r = ac.rep, age = tNow-r.t;
     if (age >= 60) { ac.dispose(); continue; }
@@ -1786,18 +1909,22 @@ async function pollLive() {
     if (!LIVE.on || generation!==pollVersion) return;
     liveIngest(j); LIVE.fails = 0; LIVE.lastOk = performance.now();
     if ((j.src || FEED_HOST) !== LIVE.src) { LIVE.src = j.src || FEED_HOST; syncModeUi(); }
+    else updateModeChip();
     schedulePoll(document.hidden ? 15000 : 2000);
   } catch (e) {
     if (!LIVE.on || generation!==pollVersion) return;
     LIVE.fails++; LIVE.err = e.message; schedulePoll(Math.min(15000, 3000 * LIVE.fails));
+    updateModeChip();
   }
 }
 function clearAircraft() {
+  // Replacing a scenario or data source is not an individual track expiry.
+  if(selected)select(null);
   for (const a of [...SIM.ac]) a.dispose();
   LIVE.map.clear(); evidence.clear();
   board.clear();
   for (const g of GATES) g.occ = null;
-  for (const r of SIM.rw) { r.occ.clear(); r.cross.clear(); r.req.clear(); }
+  SIM.rw = RWY.map(runwayState);
 }
 
 // Start on live traffic when a feed answers; otherwise run the simulator. The claude.ai preview blocks outside calls, so it always simulates.
@@ -1807,7 +1934,7 @@ const firstPayload = initialFeed && await Promise.race([
   initialFeed, new Promise(resolve=>setTimeout(()=>resolve(pendingFeed),3000))
 ]);
 if (firstPayload && firstPayload!==pendingFeed) { LIVE.on = true; LIVE.lastOk = performance.now(); LIVE.src = firstPayload.src || FEED_HOST; liveIngest(firstPayload); }
-else { progress('Generating traffic', 0.85); await new Promise((r) => setTimeout(r, 0)); populate(); }
+else { progress('Generating traffic', 0.85); await new Promise((r) => setTimeout(r, 0)); resetSimulationSeed(); populate(); }
 
 // ---------------------------------------------------------------- aircraft lights (nav, beacon, strobe, landing)
 const MAXL = 12 * 160;
@@ -1836,26 +1963,40 @@ function updateAcLights() {
 }
 
 // ---------------------------------------------------------------- visuals per frame
-function updateAircraftVisual(ac, dtR) {
+function updateAircraftVisual(ac, dtR, alpha=1) {
   const o = ac.obj;
   updateAttitude(ac, ac.live ? dtR : dtR * simSpeed);
   // Pitch around the main wheels near the runway, preserving model clearance.
   const gearZ = ac.T.L * (ac.T.sweep < 10 ? -.016 : ac.T.fam === 'bj' ? .0354 : .0478);
   const lift = gearZ * Math.sin(ac.pitch * DEG) * (1 - sstep(0, 12, ac.alt));
-  o.position.set(ac.x, ac.alt + lift, -ac.n);
+  // The scene blends the two last simulation poses. Render interpolation
+  // must never feed back into routing, selection data or the physics clock.
+  let pose=ac;
+  if(!ac.live && ac.prevX!=null && alpha<1 && Math.hypot(ac.prevX-ac.x,ac.prevN-ac.n)<25){
+    pose=ac.renderPose??={};
+    pose.x=lerp(ac.prevX,ac.x,alpha);pose.n=lerp(ac.prevN,ac.n,alpha);
+    pose.alt=lerp(ac.prevAlt,ac.alt,alpha);pose.hdg=ac.prevHdg+angDiff(ac.hdg,ac.prevHdg)*alpha;
+    pose.grounded=ac.grounded;pose.rwyEnd=ac.rwyEnd;pose.phase=ac.phase;
+  }
+  const y = aircraftHeight(pose);
+  const surface = groundHeight(pose.x,pose.n);
+  const onSurface = 1 - sstep(0, 4, y - surface);
+  const slope = onSurface ? groundAttitude(groundHeight,pose.x,pose.n,pose.hdg*DEG) : null;
+  o.position.set(pose.x, y + lift, -pose.n);
   const dist = camera.position.distanceTo(o.position);
   if(ac.print)ac.print.visible=dist<690;
   if(ac.windows)ac.windows.visible=dist < 950;
   ac.rotors.visible = dist < 260 && !LOWQ;
   if (ac.rotors.visible && ac.engines) for(const r of ac.rotors.children) r.rotation.z += dtR*16;
-  ac.contact.visible = ac.alt < 4 && dist < 1800;
+  ac.contact.visible = onSurface > 0 && dist < 1800;
   if (ac.contact.visible) {
-    ac.contact.material.opacity = 1 - sstep(0, 4, ac.alt);
-    ac.contact.position.set(ac.x,.12,-ac.n);
-    ac.contact.rotation.y = -ac.hdg*DEG;
+    ac.contact.material.opacity = onSurface;
+    ac.contact.position.set(pose.x,surface+.09,-pose.n);
+    ac.contact.rotation.set(slope.pitch,-pose.hdg*DEG,slope.roll,'YXZ');
     ac.contact.scale.set(ac.T.R*6.8,1,ac.T.L*1.27);
   }
-  o.rotation.set(ac.pitch * DEG, -ac.hdg * DEG, -ac.bank * DEG);
+  o.rotation.set(ac.pitch*DEG + (slope?.pitch ?? 0)*onSurface, -pose.hdg*DEG,
+    -ac.bank*DEG + (slope?.roll ?? 0)*onSurface);
   ac.gearMesh.visible = ac.grounded || (ac.phase === 'arr' && ac.alt < 650) || (ac.phase === 'climb' && ac.alt < 70);
 }
 
@@ -1865,7 +2006,7 @@ const PH = {
   push: ['Pushback', 'ph-hold'], start: ['Engine start', 'ph-hold'], taxiout: ['Taxi out', 'ph-taxi'], tkof: ['Takeoff', 'ph-rwy'], climb: ['Departure', 'ph-dep'],
 };
 const PH_LIVE = { unknown:['Airborne','ph-dep'], surface:['On ground','ph-gate'], arr: ['Descending', 'ph-arr'], climb: ['Climbing', 'ph-dep'], lvl: ['Level', 'ph-dep'], roll: ['On runway', 'ph-rwy'], taxi: ['Taxiing', 'ph-taxi'], stop: ['Stopped', 'ph-gate'] };
-const phaseOf = (ac) => ac.live ? (ac.phase==='arr' && evidence.get(ac.hex)?.kind==='arrival' && evidence.get(ac.hex).samples>=2 && performance.now()/1000-evidence.get(ac.hex).time<10 ? ['Approach', 'ph-arr'] : PH_LIVE[ac.phase] || ['—', 'ph-gate']) : (ac.phase === 'taxiout' && ac.holding && ac.v < 0.3 ? ['Holding short', 'ph-hold'] : ac.holding && ac.phase === 'taxi' ? ['Holding', 'ph-hold'] : PH[ac.phase] || [ac.phase, 'ph-gate']);
+const phaseOf = (ac) => ac.live ? (ac.phase==='arr' && !ac.suspect && ac.rep.runway?.kind==='arrival' && performance.now()/1000-ac.rep.t<10 ? ['Approach', 'ph-arr'] : PH_LIVE[ac.phase] || ['—', 'ph-gate']) : (ac.missed ? ['Go-around','ph-dep'] : ac.holdReason ? [ac.holdReason, 'ph-hold'] : PH[ac.phase] || [ac.phase, 'ph-gate']);
 function select(ac) {
   if (acquiring && acquiring !== ac) cancelTravel();
   if (selected) selected.lblEl.classList.remove('sel');
@@ -1884,7 +2025,7 @@ function select(ac) {
   ac.lblEl.classList.add('sel');
   $('#detail').hidden = false; updateDetail(); board.update();
 }
-const altFt = (ac) => Math.round(ELEV_FT + ac.alt / FT);
+const altFt = (ac) => Math.round(ELEV_FT + aircraftHeight(ac) / FT);
 function updateDetail() {
   const ac = selected; if (!ac) return;
   const [ph] = phaseOf(ac);
@@ -1895,22 +2036,50 @@ function updateDetail() {
   $('#d-ph').textContent = ph; $('#d-ty').textContent = TYPE_NAMES[ac.type] ? `${ac.type} · ${TYPE_NAMES[ac.type]}` : ac.type;
   $('#d-reg').textContent = ac.reg; $('#d-hex').textContent = ac.hex; $('#d-sq').textContent = ac.live ? (ac.sq || '—') : ac.engines ? ac.sq : '—';
   $('#d-gate').textContent=ac.live ? ac.liveSpot||'—' :
-    ac.gate ? (ac.phase==='gate'||ac.phase==='parked'?'At ':'Assigned ')+ac.gate.name :
+    ac.gate ? (ac.phase==='gate'||ac.phase==='parked'?'At ':'Assigned ')+ac.gate.displayName :
     ac.rwyEnd ? 'Runway '+ac.rwyEnd.id.replace(/^0/,'') : '—';
-  $('#d-src').textContent = ac.live ? ({ adsb_icao: 'ADS-B', adsb_icao_nt: 'ADS-B (non-transponder)', adsr_icao: 'ADS-R rebroadcast', tisb_icao: 'TIS-B', mlat: 'MLAT (multilateration)', mode_s: 'Mode S', adsc: 'ADS-C', other: 'Other' }[ac.rep.src] || ac.rep.src || 'ADS-B') + (ac.rep.altSrc === 'baro' ? ' · baro alt' : '') : 'Simulator';
+  const r=ac.live ? ac.rep : null;
+  $('#d-src').textContent = r ? positionSource(r) : 'Simulator';
   const age=ac.live ? Math.max(0,performance.now()/1000-ac.rep.t) : 0;
   const ageNode=$('#d-age');
   ageNode.dataset.state=ageState(ac);
-  ageNode.textContent=ac.live ? ac.rep.hasAge ? ageNode.dataset.state+' · '+age.toFixed(1)+' s' : 'Age unknown' : 'Simulated';
+  const held=r && (!r.hasTrack || !r.hasSpeed || r.gs===0);
+  const ageLabel=held && ageNode.dataset.state==='Predicted' ? 'Position held' : ageNode.dataset.state;
+  const state=r ? r.hasAge ? ageLabel+' · '+age.toFixed(1)+' s' : 'Unknown' : 'Simulated';
+  const msl=r && (r.altSrc!=='baro' || (r.provider===LIVE.provider && performance.now()/1000<r.biasUntil)) ? r.mslFt : null;
+  const below=r && !r.ground && (msl ?? r.baroFt)<ELEV_FT;
+  const note=ac.suspect ? 'Fix held' : performance.now()/1000-ac.breakAt<6 ? 'Reacquired' :
+    r?.hasSpeed && r.gs>1.2 && !r.hasTrack ? 'No track' : '';
+  ageNode.textContent=[state,note,below?'Below field elevation':''].filter(Boolean).join(' · ');
   $('#d-summary').textContent=ph+' · '+ageNode.textContent;
-  $('#d-alt').textContent=altText(ac);
-  $('#d-agl').textContent=ac.grounded?'0 ft':fmt(Math.round(agl(ac.alt,groundHeight(ac.x,ac.n),false)/FT/10)*10)+' ft';
+  $('#d-alt-label').textContent=!r ? 'Altitude MSL' : r.altSrc==='baro' ? 'Baro altitude' : 'Est. MSL';
+  $('#d-alt').textContent=altText(ac,false);
+  $('#d-agl').textContent=ac.grounded?'0 ft':r && msl==null ? 'Unavailable' :
+    fmt(Math.round(agl(aircraftHeight(ac),groundHeight(ac.x,ac.n),false)/FT/10)*10)+' ft';
   $('#d-gs').textContent=speedText(ac);
-  $('#d-vs').textContent=ac.live&&!ac.rep.hasRate ? '—' : (ac.vs>=0?'+':'−')+fmt(Math.abs(Math.round(ac.vs/FT*6)*10))+' ft/min';
+  const rate=r ? r.vs : ac.vs;
+  $('#d-vs').textContent=r&&!r.hasRate ? '—' : (rate>=0?'+':'−')+fmt(Math.abs(Math.round(rate/FT*60)))+' ft/min';
   $('#d-trk').textContent=ac.live ? ac.rep.hasTrack ? degrees(ac.rep.track) : '—' : degrees(ac.hdg);
   $('#d-heading').textContent=ac.live && ac.rep.trueHeading==null?'—':degrees(ac.live?ac.rep.trueHeading:ac.hdg);
-  const [la, lo] = localToLL(ac.x, ac.n); $('#d-ll').textContent = `${la.toFixed(5)}, ${lo.toFixed(5)}`;
-  $('#d-xyz').textContent = `${fmt(ac.x)} / ${fmt(ac.n)} / ${fmt(ac.alt)} m`;
+  const [la,lo]=localToLL(ac.x,ac.n);
+  $('#d-ll-label').textContent=r ? 'Fix lat / lon' : 'Latitude / longitude';
+  $('#d-ll').textContent=coordinates(r?.lat ?? la,r?.lon ?? lo);
+  $('#d-live-data').hidden=!r;
+  $('#d-position-note').textContent=r
+    ? 'WGS84 fix and ellipsoid altitude are reported values. Model coordinates may be predicted or smoothed. Height uses modeled terrain.'
+    : 'Simulated coordinates. Height uses modeled terrain.';
+  if (r) {
+    $('#d-model-ll').textContent=coordinates(la,lo);
+    $('#d-provider').textContent=r.provider;
+    $('#d-fix').textContent=utcFixTime(r.fixMs);
+    $('#d-received').textContent=utcFixTime(r.receivedMs);
+    $('#d-baro').textContent=r.baroFt==null ? '—' : fmt(r.baroFt)+' ft';
+    $('#d-geom').textContent=r.geomFt==null ? '—' : fmt(r.geomFt)+' ft';
+    $('#d-msl').textContent=r.ground ? 'On surface' : msl==null ? 'Unavailable' : fmt(msl)+' ft';
+    $('#d-quality').textContent=Object.entries(r.quality).filter(([,v])=>!Array.isArray(v)||v.length)
+      .map(([k,v])=>k.toUpperCase()+' '+(Array.isArray(v)?v.join(', '):v)+(k==='rc'?' m':'')).join(' · ')||'Unknown';
+  }
+  $('#d-xyz').textContent = `${fmt(ac.x)} / ${fmt(ac.n)} / ${fmt(aircraftHeight(ac))} m`;
   $('#d-gnd').textContent=ac.grounded?'Yes':'No';
   $('#d-follow').textContent=camMode==='follow'?'Unfollow':'Follow';
   $('#d-follow').setAttribute('aria-pressed',String(camMode==='follow'));
@@ -1920,8 +2089,22 @@ function degrees(value){return String((Math.round(value)%360+360)%360).padStart(
 function ageState(a){
   return !a.live?'Simulated':!a.rep.hasAge?'Unknown':trackStatus(performance.now()/1000-a.rep.t,a.rep.ground);
 }
-function speedText(a){return a.live&&!a.rep.hasSpeed?'—':fmt(a.v/KT)+' kt';}
-function altText(a){return fmt(a.grounded?altFt(a):Math.round(altFt(a)/10)*10)+' ft';}
+function coordinates(lat,lon){return lat.toFixed(6)+', '+lon.toFixed(6);}
+function utcFixTime(ms){return ms==null ? 'Unknown' : new Date(ms).toISOString().replace('T',' ').slice(0,21);}
+function positionSource(r){
+  if (r.quality.mlat?.some(k=>k==='lat'||k==='lon')) return 'MLAT';
+  if (r.quality.tisb?.some(k=>k==='lat'||k==='lon')) return 'TIS-B';
+  const names={adsb_icao:'ADS-B',adsb_icao_nt:'ADS-B (non-transponder)',adsr_icao:'ADS-R rebroadcast',tisb_icao:'TIS-B',mlat:'MLAT',mode_s:'Mode S',adsc:'ADS-C',other:'Other'};
+  return Object.hasOwn(names,r.src) ? names[r.src] : r.src||'Unknown';
+}
+function speedText(a){return a.live&&!a.rep.hasSpeed?'—':fmt((a.live?a.rep.gs:a.v)/KT)+' kt';}
+function altText(a,reference=true){
+  if (a.live && !a.grounded) {
+    const baro=a.rep.altSrc==='baro';
+    return fmt(baro ? a.rep.baroFt : a.rep.mslFt)+' ft'+(reference ? baro?' baro':' est. MSL' : '');
+  }
+  return fmt(a.grounded?altFt(a):Math.round(altFt(a)/10)*10)+' ft';
+}
 
 const board=trafficBoard({
   fleet:()=>SIM.ac,selected:()=>selected,phaseOf,altitude:altText,refreshTags:updateLabels,
@@ -1931,10 +2114,6 @@ const board=trafficBoard({
     $('#d-cs').focus({preventScroll:true});
   }
 });
-function toggleBoard(on,focus){
-  if(on&&isNarrow()&&selected)select(null);
-  board.open(on,focus);
-}
 function writeLabel(node, text) {
   if (node.textContent !== text) node.textContent = text;
 }
@@ -1970,12 +2149,13 @@ function updateLabels() {
       ac.lblEl.title = state;
     }
     const p = ac.lblParts;
-    writeLabel(p[0], compact ? `${ac.callsign} ${ac.grounded ? '' : `${fmt(Math.round(altFt(ac) / 100) * 100)}`}`.trim() : ac.callsign);
+    const labelFt=ac.live ? ac.rep.altSrc==='baro' ? ac.rep.baroFt : ac.rep.mslFt : altFt(ac);
+    writeLabel(p[0], compact && !ac.grounded ? ac.callsign+' '+fmt(Math.round(labelFt/100)*100) : ac.callsign);
     if (!compact) {
       writeLabel(p[1], ac.op.name);
       writeLabel(p[2], [ac.type,ac.reg].filter(Boolean).join(' · '));
       writeLabel(p[3], phaseOf(ac)[0]+' · '+speedText(ac));
-      writeLabel(p[4], ac.grounded ? 'On surface' : fmt(Math.round(altFt(ac)))+' ft MSL');
+      writeLabel(p[4], ac.grounded ? 'On surface' : ac.live ? altText(ac) : fmt(Math.round(altFt(ac)))+' ft MSL');
       writeLabel(p[5], state);
     }
     ac.lblEl.style.opacity = ac === selected ? 1 : clamp(1.15 - d / 16000, 0.45, 1);
@@ -2133,32 +2313,95 @@ for (const node of [canvas, $('#labels')]) {
   node.addEventListener('wheel', wheelZoom, {capture:true, passive:false});
 }
 
+// Keyboard and touch use the same camera goals, clamps and reduced-motion
+// transitions as the view presets. Panning moves the aim across the ground.
+const directions={up:[0,1],down:[0,-1],left:[-1,0],right:[1,0]};
+function moveCamera(direction,pan){
+  const [x,y]=directions[direction], tower=camMode==='tower';
+  if(pan&&tower){notice('Choose Orbit to pan outside the tower.');return;}
+  leaveTour();
+  if(pan&&camMode==='follow')setCam('orbit');
+  zoomGoal=null;
+  goal.eye.copy(camera.position);
+  goal.aim.copy(controls.target);
+  goal.fov=camera.fov;
+  if(pan){
+    const step=controls.getDistance()*Math.tan(camera.fov*DEG/2)*.35;
+    const offset=new THREE.Vector3(x,0,-y).applyAxisAngle(new THREE.Vector3(0,1,0),controls.getAzimuthalAngle());
+    goal.aim.addScaledVector(offset,step);
+    goal.eye.addScaledVector(offset,step);
+  }else{
+    const offset=goal.eye.clone().sub(goal.aim);
+    const orbit=new THREE.Spherical().setFromVector3(offset);
+    orbit.theta-=x*12*DEG;
+    orbit.phi=clamp(orbit.phi+(tower?y:-y)*8*DEG,DEG,controls.maxPolarAngle);
+    offset.setFromSpherical(orbit);
+    if(tower)goal.aim.subVectors(goal.eye,offset);
+    else goal.eye.addVectors(goal.aim,offset);
+  }
+  transition();
+}
+const cameraPad=$('#camera-pad');
+function padMode(pan){
+  $('#pad-pan').setAttribute('aria-pressed',String(pan));
+  $('#pad-orbit').setAttribute('aria-pressed',String(!pan));
+}
+$('#move-camera').onclick=()=>{
+  $('#studio').open=false;
+  $('#pad-pan').disabled=camMode==='tower';
+  padMode(false);
+  cameraPad.showModal();
+};
+$('#close-camera').onclick=()=>cameraPad.close();
+cameraPad.onclose=focusSceneToggle;
+$('#pad-pan').onclick=()=>padMode(true);
+$('#pad-orbit').onclick=()=>padMode(false);
+$('#pad-reset').onclick=()=>{resetView();$('#pad-pan').disabled=false;};
+for(const b of $$('#camera-pad [data-direction]')){
+  b.onclick=()=>moveCamera(b.dataset.direction,$('#pad-pan').getAttribute('aria-pressed')==='true');
+}
+
 addEventListener('keydown',e=>{
-  if(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || $('#replay').open)return;
+  if(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || $('dialog[open]'))return;
   const key=e.key.toLowerCase();
   if(key==='escape'){
     if($('#app').classList.contains('film'))exitFilm();
-    else if($('#studio').open){$('#studio').open=false;$('#studio summary').focus();}
+    else if(studio.open){studio.open=false;focusSceneToggle();}
+    else if(board.isOpen()&&!$('#detail').contains(e.target))board.open(false);
     else if(selected)$('#d-close').click();
-    else if(board.isOpen())board.open(false);
     else return;
     e.preventDefault();return;
   }
-  if(e.target.matches('input,select,textarea,[contenteditable]'))return;
-  if(key==='c')$('#app').classList.contains('film')?exitFilm():$('#cinema').click();
-  else if(key==='h')resetView();
-  else if(key==='/'&&!$('#app').classList.contains('film'))toggleBoard(true,true);
+  if(e.target===canvas&&key.startsWith('arrow')&&Object.hasOwn(directions,key.slice(5))){
+    e.preventDefault();moveCamera(key.slice(5),e.shiftKey);return;
+  }
+  if(!$('#keyboard-shortcuts').checked||e.target.closest('input,select,textarea,[contenteditable],#studio'))return;
+  const viewKey=e.target===document.body||e.target===canvas||e.target===$('#film');
+  if(key==='c'&&viewKey&&!e.repeat)$('#app').classList.contains('film')?exitFilm():$('#cinema').click();
+  else if(key==='h'&&viewKey)resetView();
+  else if(key==='/'&&!$('#app').classList.contains('film'))board.open(true,true);
   else if(key==='+'||key==='=')zoomBy(.7);
   else if(key==='-'||key==='_')zoomBy(1.43);
   else return;
   e.preventDefault();
 });
 for (const [id, f] of [['zin', 0.7], ['zout', 1.43]]) {
-  const b = $(`#${id}`); let hold = 0;
-  const stop = () => clearInterval(hold);
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); zoomBy(f); stop(); hold = setInterval(() => zoomBy(f ** 0.5), 180); });
+  const b=$('#'+id);
+  let hold=0, repeated=false;
+  const stop=()=>{clearTimeout(hold);clearInterval(hold);};
+  b.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    stop();
+    repeated=false;
+    hold=setTimeout(()=>{
+      repeated=true;
+      zoomBy(f);
+      hold=setInterval(()=>zoomBy(Math.sqrt(f)),180);
+    },400);
+  });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop);
-  b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoomBy(f); } });
+  window.addEventListener('blur',stop);
+  b.addEventListener('click',e=>{if(!repeated||e.detail===0)zoomBy(f);repeated=false;});
 }
 $('#zhome').onclick = resetView;
 $('#north').onclick=()=>{
@@ -2184,9 +2427,58 @@ canvas.addEventListener('pointerup', (e) => {
 
 // ---------------------------------------------------------------- controls wiring
 let simSpeed=1, live=true, clockMs=Date.now();
+let simOrigin=clockMs, simElapsed=0, fps=0, sampled=0, framesDrawn=0;
+const build=document.querySelector('meta[name="phx-build"]')?.content || 'development';
+const reviewState=()=>({
+  build, seed, fps, status:$('#chip-mode').textContent, speed:simSpeed,
+  effective:physics.effective, dropped:physics.lostSeconds, lagging:physics.lagging,
+  flow:SIM.flow, paused:physics.paused, live:LIVE.on, start:simOrigin, elapsed:simElapsed,
+  gateView:startSim && params.get('view')==='gates',
+  age:Number.isFinite(LIVE.snapshot)?Math.max(0,Math.round(performance.now()/1000-LIVE.snapshot)):null,
+  assets:renderer.getContext().isContextLost()?'Graphics interrupted':
+    (vectorOnly?'Vector':D.photoAir?'Photography':'Base map')+' · '+DETAIL.bad.size+' tile failures'
+});
+function pauseSimulation(paused){
+  if(LIVE.on)return;
+  physics.setPaused(paused);
+  if(!paused)for(const ac of SIM.ac)ac.prevX=null;
+  if(paused)setLive(false);
+  drawClock();
+}
+const refreshReview=installReview({
+  state:reviewState,pause:pauseSimulation,step:()=>{if(!LIVE.on)physics.step();},
+  restart:value=>{
+    if(LIVE.on)return;
+    ++modeVersion;feedNote('');
+    seed=value;
+    clockMs=simOrigin;
+    pauseSimulation(true);
+    resetSimulation();
+    drawClock();updateSky(clockMs);
+  }
+});
 const p2 = (v) => String(v).padStart(2, '0');
+// Direction is part of the scenario. Restart before publishing new runway
+// labels, so an old approach cannot meet traffic assigned to the opposite end.
+function resetSimulation(flow = simulatedFlow) {
+  if (LIVE.on || !Object.hasOwn(FLOWS, flow)) return;
+  clearAircraft();
+  resetSimulationSeed();
+  simOrigin=clockMs;simElapsed=0;
+  simulatedFlow = SIM.flow = flow;
+  SIM.t = 0;
+  SIM.arrTimer = {};
+  populate();
+  syncModeUi();
+}
 function setFlow(f) {
-  SIM.flow = f; SIM.arrTimer = {};
+  if (!Object.hasOwn(FLOWS, f)) return;
+  if (!LIVE.on && f !== SIM.flow) {
+    resetSimulation(f);
+    feedNote('Simulation restarted with ' + f + ' flow.');
+    return;
+  }
+  SIM.flow = f;
   const known=!LIVE.on||LIVE.flowSeen;
   $('#flow-west').setAttribute('aria-pressed', String(known && f==='west'));
   $('#flow-east').setAttribute('aria-pressed', String(known && f==='east'));
@@ -2195,7 +2487,11 @@ function setFlow(f) {
   $('#chip-wx').textContent = LIVE.on ? `${f === 'west' ? 'West' : 'East'} flow inferred` : FLOWS[f].wind;
   updateWind();
 }
-$('#flow-west').onclick = () => setFlow('west'); $('#flow-east').onclick = () => setFlow('east');
+for (const flow of ['west','east']) {
+  const button = $('#flow-' + flow);
+  button.title = 'Changing flow restarts the simulation';
+  button.onclick = () => setFlow(flow);
+}
 $$('[data-cam]').forEach((b) => (b.onclick = () => { if (b.dataset.cam === 'tour') { tourT = 0; } setCam(b.dataset.cam); }));
 function setSpeed(speed){
   simSpeed=speed;
@@ -2213,7 +2509,9 @@ function drawClock(){
   $('#clk').textContent=hhmm+':'+p2(t.getUTCSeconds());
   $('#clkz').textContent='MST · '+p2(z.getUTCHours())+':'+p2(z.getUTCMinutes())+'Z';
   $('#local-date').textContent=dateLabel.format(z);
-  const timeLabel=live?'Phoenix time':'Sim time · '+simSpeed+'×';
+  const timeLabel=!LIVE.on && physics.paused?'Paused':
+    !LIVE.on && physics.lagging?'Slow · '+(physics.effective??0).toFixed(1)+'×':
+    live?'Phoenix time':'Sim time · '+simSpeed+'×';
   $('#time-state').textContent=timeLabel;
   $('#time-state').classList.toggle('shifted',!live);
   if(document.activeElement!==tod || live)tod.value=sliderHour(clockMs);
@@ -2222,19 +2520,25 @@ function drawClock(){
   tod.setAttribute('aria-valuetext',p2(Math.floor(quarter/60))+':'+p2(quarter%60)+' MST');
 }
 function setLive(on) { live = on; $('#live').setAttribute('aria-pressed', String(on)); if (on) clockMs = Date.now(); }
-const feedNote = (msg) => { const n = $('#feed-note'); n.textContent = msg; n.hidden = !msg; };
+let connecting=firstPayload===pendingFeed;
+function feedNote(msg,pending=false) {
+  connecting=pending;
+  const n=$('#feed-note');
+  n.textContent=msg;
+  n.hidden=!msg;
+  updateModeChip();
+}
 function syncModeUi() {
   const on = LIVE.on;
   $('#live-explain').hidden=!on;
   $('#sim-controls').hidden=on;
-  if($('#app').classList.contains('film'))$('#film').textContent='Exit cinema · '+(on ? 'ADS-B' : 'Simulation')+' · '+$('#light').selectedOptions[0].textContent;
   $('#mode-sim').setAttribute('aria-pressed', String(!on)); $('#mode-live').setAttribute('aria-pressed', String(on));
   for (const b of [$('#flow-west'), $('#flow-east'), ...$$('[data-spd]')]) b.disabled = on;
   tod.disabled = on; $('#live').disabled = on;
-  $('#flow-arr-l').textContent = on ? 'Landing (inferred)' : 'Arrivals'; $('#flow-dep-l').textContent = on ? 'Departing (inferred)' : 'Departures';
+  $('#flow-arr-l').textContent = on ? 'Inferred arrivals · 3 min' : 'Arrivals'; $('#flow-dep-l').textContent = on ? 'Inferred departures · 3 min' : 'Departures';
   const lab = on ? ['Descending', 'Climbing', 'Surface', 'Other air'] : ['Inbound', 'Outbound', 'Taxiing', 'Parked'];
   ['l-arr', 'l-dep', 'l-taxi', 'l-gate'].forEach((id, i) => { $(`#${id}`).textContent = lab[i]; });
-  const ct = $('#credit-traffic'); ct.textContent = on ? 'Live ADS-B via ' : 'Traffic: simulated';
+  const ct = $('#credit-traffic'); ct.textContent = on ? ' · ' : '';
   if (on) { // the feeds ask for a credit with a link
     const home = { 'adsb.fi': 'https://adsb.fi', 'adsb.lol': 'https://adsb.lol', 'airplanes.live': 'https://airplanes.live' }[LIVE.src];
     const el = document.createElement(home ? 'a' : 'span'); el.textContent = LIVE.src || FEED_HOST;
@@ -2249,23 +2553,28 @@ function syncModeUi() {
   updateModeChip();drawClock();
 }
 function updateModeChip() {
-  const chip = $('#chip-mode');
-  if (!LIVE.on) { chip.textContent = 'Simulated ADS-B'; chip.className = 'chip sim'; chip.title = 'Aircraft movements come from a rules-based simulator. They follow the ADS-B data format but are not live.'; return; }
-  const age=Math.max(0,Math.round(performance.now()/1000-LIVE.snapshot));
-  const delayed=LIVE.cached||age>12;
-  chip.className=LIVE.fails||delayed?'chip warn':'chip live';
-  chip.textContent=LIVE.fails?'Feed lost · '+age+' s':delayed?'Delayed · '+age+' s':'Live ADS-B';
-  chip.title = LIVE.fails ? `No answer from the feed (${LIVE.err}). Holding last known tracks and retrying.` : `Real aircraft positions from ${LIVE.src || FEED_HOST}, with a two-second pause between requests. Aircraft with transponders off do not appear.`;
+  const health=feedHealth(LIVE,connecting,performance.now()/1000);
+  for(const chip of [$('#chip-mode'),$('#film-health')]) {
+    writeLabel(chip,health.label);
+    chip.className='chip '+health.tone;
+    chip.title=!LIVE.on ? health.announcement : LIVE.fails
+      ? 'No answer from the ADS-B feed. Holding last known tracks and retrying.'
+      : 'ADS-B snapshot age in seconds. Individual positions can be older.';
+  }
+  writeLabel($('#mode-live'),LIVE.on && health.tone!=='live'?'ADS-B':'Live ADS-B');
+  writeLabel($('#source-state'),health.label);
+  // Announce transitions once. Refreshing the visible age must stay silent.
+  writeLabel($('#feed-status'),health.announcement);
 }
 function useLiveFeed(j) {
+  physics.setPaused(false);physics.reset();epoch++;
   clearAircraft();
   LIVE.on=true;
-  LIVE.qnh=0;LIVE.qnhSet=false;
+  LIVE.bias=null;
   LIVE.fails=0;
   LIVE.lastOk=performance.now();
   LIVE.src=j.src || FEED_HOST;
   LIVE.flowSeen=false;
-  LIVE.votes={west:0,east:0};
   liveIngest(j);
   schedulePoll();
   feedNote('');
@@ -2273,9 +2582,8 @@ function useLiveFeed(j) {
 }
 async function setDataMode(mode) {
   const version=++modeVersion;
-  feedNote('');
   if (mode==='live' && !LIVE.on) {
-    feedNote('Connecting to live ADS-B…');
+    feedNote('Connecting to ADS-B…',true);
     let j;
     try { j=await fetchFeed(); }
     catch {
@@ -2287,20 +2595,19 @@ async function setDataMode(mode) {
     ++pollVersion;
     LIVE.on=false;
     clearTimeout(LIVE.timer);
-    clearAircraft();
-    SIM.t=0; SIM.arrTimer={};
-    populate();
-    syncModeUi();
-  }
+    resetSimulation();
+  } else feedNote('');
 }
 $('#mode-sim').onclick = () => setDataMode('sim'); $('#mode-live').onclick = () => setDataMode('live');
 document.addEventListener('visibilitychange', () => { if (LIVE.on && !document.hidden) schedulePoll(200); });
 $('#live').onclick = () => {
+  physics.setPaused(false);refreshReview();
   setSpeed(1);setLive(true);$('#light').value='local';updateSky(clockMs);drawClock();
 };
 tod.oninput = () => {
   $('#light').value='local';
   clockMs=atPhoenixHour(clockMs,+tod.value);
+  simOrigin=clockMs-simElapsed*1000;
   setLive(false);updateSky(clockMs);drawClock();
 };
 function showFlightInfo(expanded){
@@ -2338,16 +2645,31 @@ $('#d-follow').onclick=()=>{
 };
 $('#d-chase').onclick=()=>setCam(camMode==='chase'?'orbit':'chase');
 $('#d-center').onclick = () => selected && centerOn(selected);
-$('#tbtn').onclick=()=>toggleBoard(!board.isOpen(),!isNarrow());
-$('#studio').ontoggle=()=>{
-  if(!$('#studio').open)return;
-  board.open(false);
-  if(isNarrow()&&selected)select(null);
+$('#tbtn').onclick=e=>board.open(!board.isOpen(),!isNarrow()||e.detail===0);
+const studio=$('#studio'),sceneToggle=$('#studio>summary');
+function focusSceneToggle(){
+  (sceneToggle.getClientRects().length?sceneToggle:$('#d-scene')).focus();
+}
+$('#d-scene').onclick=()=>{
+  studio.open=true;
+  sceneToggle.focus();
 };
+$('#studio').ontoggle=()=>{
+  if(!studio.open){
+    if(studio.contains(document.activeElement))focusSceneToggle();
+    return;
+  }
+  board.open(false);
+};
+// The Scene disclosure overlaps the dock. Close before Tab or reverse Tab
+// takes focus behind it. A child dialog temporarily owns focus instead.
+document.addEventListener('focusin',e=>{
+  if(studio.open&&!studio.contains(e.target)&&!e.target.closest('dialog'))studio.open=false;
+});
 addEventListener('resize', () => {
-  if(isNarrow()&&selected){
-    board.open(false);
-    $('#studio').open=false;
+  if(isNarrow()&&$('#detail').contains(document.activeElement)){
+    if(board.isOpen())$('#aircraft-search').focus();
+    else if(studio.open)sceneToggle.focus();
   }
   camera.aspect=innerWidth/innerHeight;
   if(camMode==='tour')camera.fov=camera.aspect<1?48:31;
@@ -2355,15 +2677,23 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight, false); labelRenderer.setSize(innerWidth, innerHeight);
   frameFlight();
 });
-if (D.photoAir || D.photoMetro) $('#credit-imagery').textContent = `USDA NAIP · ${surveyLabel} · 60 cm source imagery via Microsoft Planetary Computer · Copernicus Sentinel-2 regional base`;
 setFlow(SIM.flow);
 syncModeUi();
+if(startSim){
+  const start=Number(params.get('start')), speed=Number(params.get('rate'));
+  if(start>=Date.UTC(2000,0,1) && start<Date.UTC(2100,0,1)){clockMs=start;setLive(false);}
+  if([1,4,12].includes(speed))setSpeed(speed);
+  if(params.get('paused')==='1')pauseSimulation(true);
+  simOrigin=clockMs;
+  drawClock();
+}
+refreshReview();
 if (LIVE.on) schedulePoll();
 if(initialFeed&&!firstPayload)feedNote('Live feed unavailable. Showing simulation.');
 if(firstPayload===pendingFeed) {
-  feedNote('Showing simulation while live ADS-B connects…');
+  feedNote('Showing simulation while ADS-B connects…',true);
   // A simulation control also counts as a deliberate choice of mode.
-  const actions=$$('#flow-west,#flow-east,[data-spd],#tod,#live');
+  const actions=$$('#flow-west,#flow-east,[data-spd],#tod,#live,#sim-pause,#sim-step');
   const stay=()=>{ if(!LIVE.on)void setDataMode('sim'); };
   for (const el of actions) el.addEventListener(el===tod?'input':'click',stay);
   initialFeed.then(j=>{
@@ -2381,9 +2711,27 @@ updateCamera(0);
 progress('Ready', 1);
 let last = performance.now(), uiT = 1, skyT = 0, lblT = 0;
 $('#atmosphere').onchange = e => { skyMode=e.target.value; ENV.lastEnvAlt=99; updateSky(clockMs); };
+$('#match-weather').onclick=()=>{
+  matchWind=true;
+  $('#atmosphere').value=skyMode='auto';
+  ENV.lastEnvAlt=99;
+  updateSky(clockMs);
+};
+$('#sim-wind').onclick=()=>{matchWind=false;updateWind();$('#match-weather').focus();};
+function layerSummary(){
+  return [
+    vectorOnly||!D.photoAir?'Vector pavement':archive?'Original aerial':'Reconstructed stands',
+    D.photoMetro?'Metro aerial':'Regional base',
+    $('#scene-weather').textContent
+  ].join(' · ');
+}
+$('#layer-survey').textContent=surveyLabel;
+installLayers(AP,GATES,astar,layerSummary);
+let cinemaInvoker=null;
 function exitFilm(){
   $('#app').classList.remove('film');
-  $('#cinema').focus({preventScroll:true});
+  (cinemaInvoker?.getClientRects().length?cinemaInvoker:$('#cinema')).focus({preventScroll:true});
+  cinemaInvoker=null;
 }
 $('#film').onclick=exitFilm;
 for(const [key,id] of [['archive','surface'],['vector','vector-link'],['eco','quality'],['plan','map-link']]){
@@ -2478,7 +2826,13 @@ function frame(now) {
   const elapsed = Math.max(0, (now-last)/1000);
   last = now;
   const dtR = Math.min(.1, elapsed);
-  const dt = dtR * (LIVE.on ? 1 : simSpeed);
+  // Graphics and simulation clocks are separate. Pausing a flyover never
+  // pauses traffic. Live data always age against monotonic receipt time.
+  const timing=LIVE.on ? null : physics.advance(elapsed,simSpeed);
+  const dt = LIVE.on ? Math.min(.25,elapsed) : timing.dt;
+  if(!LIVE.on)simElapsed+=dt;
+  sampled+=elapsed;framesDrawn++;
+  if(sampled>=1){fps=framesDrawn/sampled;framesDrawn=sampled=0;}
   clockMs = live ? Date.now() : clockMs + dt*1000;
   const ratio = frameBudget(elapsed);
   if (ratio !== null) {
@@ -2492,22 +2846,33 @@ function frame(now) {
   }
   if (LIVE.on) liveStep(dtR);
   // Keep turns, nose rotation and braking stable even at accelerated time.
-  const steps = Math.ceil(dt * 30);
+  const steps = timing ? timing.steps : Math.ceil(dt * 30);
   for (let i=0; i<steps; i++) {
-    if (!LIVE.on) simStep(dt / steps);
+    if (!LIVE.on) {
+      if(i===steps-1)for(const ac of SIM.ac){
+        ac.prevX=ac.x;ac.prevN=ac.n;ac.prevAlt=ac.alt;ac.prevHdg=ac.hdg;
+      }
+      simStep(tick);
+    }
     for (const tr of skyTrains) stepTrain(tr, dt / steps);
   }
   moveBridges(ENV.night,dt);
-  for (const ac of SIM.ac) updateAircraftVisual(ac, dtR);
+  // Keep time, traffic and replay capture running. Preserve the camera
+  // pose and skip both renderers while the 3D view is covered.
+  if (graphics.suspended || replayDialog.open) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  for (const ac of SIM.ac) updateAircraftVisual(ac, !LIVE.on && physics.paused ? dt/simSpeed : dtR, timing?.alpha??1);
   for (const tr of skyTrains) {
     tr.grp.children.forEach((car, k) => {
       const s = clamp(tr.s + (k-1) * 12.2, 0, tr.len), u = s / tr.len;
       const p = tr.curve.getPointAt(u), t = tr.curve.getTangentAt(u);
-      car.position.set(p.x, p.y + 1.9, p.z); car.rotation.set(0, Math.atan2(t.x, t.z), 0);
+      car.position.set(p.x, p.y + 1.9, p.z); car.rotation.set(-Math.asin(t.y), Math.atan2(t.x, t.z), 0, 'YXZ');
     });
   }
   updateCamera(dtR);
-  const camAgl = camera.position.y - Math.min(terrainH(camera.position.x, -camera.position.z), 0);
+  const camAgl = camera.position.y - groundHeight(camera.position.x, -camera.position.z);
   const near = clamp(Math.min(camAgl * 0.1, camMode === 'tour' ? 1e9 : controls.getDistance() * 0.2), 0.3, 40);
   if (Math.abs(near - camera.near) / camera.near > 0.15) { camera.near = near; camera.updateProjectionMatrix(); }
   // shadows follow the view
@@ -2519,9 +2884,19 @@ function frame(now) {
   skyT += elapsed; if (skyT > 0.5) { skyT = 0; updateSky(clockMs); }
   // PAPI colors from the camera's angle above each light
   const pc = STATIC_PTS.geometry.attributes.color;
+  // Opposing red end lamps and green threshold lamps should not combine
+  // into one white row. Show each bank only from its intended side.
+  for (const {e,first,thresholdEnd,end} of approachArrays) {
+    const approach = (camera.position.x-e.thr[0])*e.ux + (-camera.position.z-e.thr[1])*e.un < 0;
+    for (let i=first;i<end;i++) {
+      const facesRunway = i<thresholdEnd && (i-first)%2===1;
+      if (facesRunway === approach) pc.array.fill(0,i*3,i*3+3);
+      else pc.array.set(staticLights[i][3],i*3);
+    }
+  }
   for (const P of papi) {
     const dx = camera.position.x - P.x, dz = -camera.position.z - P.n, along = dx * -P.e.ux + dz * -P.e.un;
-    const ang = Math.atan2(camera.position.y, Math.max(1, Math.hypot(dx, dz))) / DEG;
+    const ang = Math.atan2(camera.position.y-staticLights[P.i][2], Math.max(1, Math.hypot(dx, dz))) / DEG;
     const c = along > 0 && ang > P.ang ? [1, 1, 1] : along > 0 ? C.R : [0, 0, 0];
     pc.array.set(c, P.i * 3);
   }
@@ -2544,19 +2919,24 @@ function frame(now) {
   }
   if (uiT > 0.5) {
     uiT = 0; if (LIVE.on) refreshRunways(performance.now()/1000); board.update(); updateDetail(); updateModeChip();
-    drawClock();
+    drawClock();refreshReview();
   }
   renderer.render(scene, camera);
+  graphics.presented();
   if (labelsOn.mode !== 'off' && !$('#app').classList.contains('film')) labelRenderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame((t) => { last = t; frame(t); });
-setTimeout(() => { $('#loading').hidden = true; }, 150);
 
-window.__twin = { SIM, LIVE, DETAIL, ENDS, RWY, GATES, select, setCam, camera, controls, nToIcao, updateSky, setFlow, astar, simStep, liveIngest, setDataMode, zoomBy, resetView };
 
-$('#cinema').onclick=()=>{ $('#studio').open=false; $('#app').classList.add('film');
-  $('#film').textContent='Exit cinema · '+(LIVE.on ? 'ADS-B' : 'Simulation')+' · '+$('#light').selectedOptions[0].textContent;
+window.__twin = { resetSimulation, reviewState, get seed(){return seed}, physics, SIM, LIVE, DETAIL, ENDS, RWY, GATES, select, setCam, camera, controls, nToIcao, updateSky, setFlow, astar, simStep, liveIngest, setDataMode, zoomBy, resetView };
+
+$('#cinema').onclick=()=>{
+  cinemaInvoker=document.activeElement===document.body?canvas:document.activeElement;
+  studio.open=false;
+  $('#app').classList.add('film');
+  $('#film-light').textContent=$('#light').selectedOptions[0].textContent;
+  updateModeChip();
   $('#film').focus({preventScroll:true});
 };
 // Use the same world coordinates as the 3D scene and retain both entries
@@ -2565,7 +2945,7 @@ const places=$('#places');
 const views=new Map();
 function look(x,n,height,east,north,up){
   setCam('orbit');
-  goal.aim.set(x,height,-n);
+  goal.aim.set(x,groundHeight(x,n)+height,-n);
   goal.eye.set(east,up,-north).add(goal.aim);
   goal.fov = 48;
   transition();
@@ -2589,26 +2969,26 @@ for(const e of axes){
     e.thr[0]+e.ux*200,e.thr[1]+e.un*200,2,-e.ux*525,-e.un*525,95));
 }
 places.append(ends);
+const unavailableGates = unmappedStands(GATES);
 for(const pier of 'ABCDEF'){
   const group=document.createElement('optgroup');
   group.label='Terminal '+('EF'.includes(pier)?3:4)+' · '+pier+' gates';
   const gates=GATES.filter(g=>/^[A-F][0-9]+$/.test(g.name)&&g.name[0]===pier);
   gates.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
   for(const g of gates){
-    const peers=gates.filter(a=>a.name===g.name);
-    const suffix=peers.length>1?(g.p[0]===Math.min(...peers.map(a=>a.p[0]))?' west':' east'):'';
-    const key=g.name+suffix.trim();
     const visit=()=>{
       const a=g.h*DEG+.57;
       if(g.name==='E9')look(...g.p,5,89,34,29);
       else look(...g.p,5,-Math.sin(a)*83,-Math.cos(a)*83,34);
     };
     if(g.name==='E9')views.set('gates',visit);
-    else addPlace(group,'Gate '+g.name+suffix,key,visit);
+    else addPlace(group,'Gate '+g.displayName,g.standId,visit);
   }
+  if (pier==='D') appendUnavailable(group,unavailableGates);
   places.append(group);
 }
 function jump(key){
+  if (unavailableGates.includes(key)) return notice('Gate '+key+' has no verified location in this model.');
   if(!views.has(key))return;
   $('#studio').open=false;
   if(selected)select(null);
@@ -2625,10 +3005,103 @@ else if(matchMedia('(prefers-reduced-motion: reduce)').matches)pauseTour(true);
 started = true;
 if(vectorOnly) $('#surface-note').textContent='Vector pavement on regional imagery. Buildings, bridges and movements are modeled.';
 else if (archive) $('#surface-note').textContent='Original aerial imagery includes historical aircraft at gates.';
-import { installReplay } from './data/runtime/replay.js?v=motion1';
-installReplay(AP, () => ({
-  time:clockMs, source: LIVE.on ? LIVE.src : 'Simulation',
-  tracks:SIM.ac.filter(a=> Math.abs(a.x)<2800 && Math.abs(a.n)<1550).map(a=>[
-    a.x,a.n,a.hdg,a.callsign,ageState(a),a.id
-  ])
-}));
+
+// Optional layers refine the current surface without recreating the renderer,
+// resetting the camera or discarding the user's selected aircraft.
+const imageryState=document.createElement('span'), retryPhotos=document.createElement('button');
+imageryState.id='imagery-state';
+imageryState.setAttribute('role','status');
+retryPhotos.textContent='Retry imagery';
+retryPhotos.type='button';
+$('#surface-note').after(imageryState,retryPhotos);
+const pendingPhotos=new Set(Object.keys(D.photos));
+function imageryStatus() {
+  const missing = Object.keys(D.loaders).filter(key=>!D[key]&&!pendingPhotos.has(key));
+  const retrying = [...DETAIL.visible].some(key=>DETAIL.bad.has(key));
+  const parts = [];
+  if (!vectorOnly) {
+    if (!D.photoAir) parts.push('Vector pavement');
+    if (pendingPhotos.size) parts.push('Loading photography');
+    if (missing.length) parts.push('Unavailable '+missing.map(key=>({photoAir:'airfield photo',photoMetro:'metro photo',photoInfo:'tile index'})[key]).join(', '));
+    if (retrying) parts.push('Retrying close-up imagery');
+    if (!parts.length) parts.push('Aerial photography ready');
+  }
+  const message=parts.join(' · ');
+  if(imageryState.textContent!==message) imageryState.textContent=message;
+  retryPhotos.hidden=!missing.length&&!retrying;
+}
+function attachPhoto(key, promise) {
+  pendingPhotos.add(key);
+  promise.then(value=>{
+    if (!value || D[key]===value) return;
+    D[key]=value;
+    if (key==='photoAir') {
+      const old = AF.tex;
+      AF.tex = airfieldMat.map = airfieldTexture(AF.Wm,AF.Hm);
+      old.dispose();
+    }
+    if (key==='photoMetro') {
+      addMetroLayer();
+      terrainMat.needsUpdate = true;
+    }
+    if (!S2M && D.photoMetro && D.photoInfo?.s2_match) {
+      S2M = D.photoInfo.s2_match;
+      imgTex.image = regionalBase();
+      imgTex.needsUpdate = true;
+    }
+    const uniforms = bldShader.ref?.uniforms;
+    if (uniforms) {
+      uniforms.uAir.value = D.photoAir ? AF.tex : imgTex;
+      uniforms.uMid.value = midTex || imgTex;
+      uniforms.uPhoto.value.set(midTex ? 1 : 0, D.photoAir ? 1 : 0);
+    }
+  }).catch(()=>{D[key]=null;}).finally(()=>{
+    pendingPhotos.delete(key);
+    DETAIL.info = D.photoAir ? D.photoInfo : null;
+    if (D.photoAir || D.photoMetro) $('#credit-imagery').textContent = 'USDA NAIP · '+surveyLabel+' · 60 cm source imagery via Microsoft Planetary Computer · Copernicus Sentinel-2 regional base';
+    imageryStatus();
+  });
+}
+for(const [key,promise] of Object.entries(D.photos)) attachPhoto(key,promise);
+function retryImagery() {
+  DETAIL.bad.clear();
+  for(const [key,load] of Object.entries(D.loaders)) if(!D[key]&&!pendingPhotos.has(key)) attachPhoto(key,load());
+  imageryStatus();
+}
+retryPhotos.onclick=retryImagery;
+window.addEventListener('online', retryImagery);
+imageryStatus();
+function sessionSnapshot(){
+  return {
+    time:clockMs, capturedMs:Date.now(), source: LIVE.on ? LIVE.src : 'Simulation',
+    epoch, build, simulated:!LIVE.on, seed:LIVE.on?null:seed, flow:!LIVE.on||LIVE.flowSeen?SIM.flow:null,
+    simTime:LIVE.on?null:SIM.t, speed:LIVE.on?1:physics.paused?0:simSpeed,
+    status:feedHealth(LIVE,connecting,performance.now()/1000).label, elapsed:LIVE.on?null:simElapsed,
+    effective:LIVE.on?1:physics.effective, lostSeconds:physics.lostSeconds,
+    wind:matchWind||LIVE.on?'station':'simulated', observationMs:station()?.time??null,
+    startMs:LIVE.on?null:simOrigin, weather:skyMode, lighting:$('#light').value,
+    gateView:startSim && params.get('view')==='gates',
+    tracks:SIM.ac.filter(a=> Math.abs(a.x)<2800 && Math.abs(a.n)<1550).map(a=>{
+      const r=a.rep;
+      return [a.x,a.n,a.hdg,a.callsign,ageState(a),a.id,{
+        ground:a.grounded, gs:a.live?(r.hasSpeed?r.gs:null):a.v, segment:r?.segment??0,
+        quality:r?.quality??null, altM:a.alt, phase:a.phase, vs:a.live?(r.hasRate?r.vs:null):a.vs,
+        observed:a.live?{
+          provider:r.provider||LIVE.src, type:r.src||null, fixMs:r.fixMs??null, snapshotMs:r.snapshotMs??null,
+          receivedMs:r.receivedMs??null, relayMs:r.relayMs??null, lat:r.lat,lon:r.lon,
+          baroFt:r.baroFt??null,geomFt:r.geomFt??null,mslFt:r.mslFt??null,
+          track:r.hasTrack?r.track:null,heading:r.trueHeading??null
+        }:null
+      }];
+    })
+  };
+}
+const reviewButton=$('#review');
+reviewButton.disabled=true;
+import('./data/runtime/replay.js').then(({installReplay})=>{
+  installReplay(AP,sessionSnapshot);
+  reviewButton.disabled=false;
+}).catch(()=>{
+  reviewButton.textContent='Replay unavailable';
+  reviewButton.title='Reload to retry the replay module. The 3D view is still available.';
+});

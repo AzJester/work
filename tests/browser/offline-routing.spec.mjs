@@ -39,3 +39,38 @@ test("offline GeoPresence navigation never falls back to the tracker shell", asy
     await context.setOffline(false);
   }
 });
+
+test("offline PHX navigation never substitutes the tracker or cached live data", async ({ page, context, baseURL }) => {
+  const site = new URL("../",baseURL);
+  const plan = new URL("phx-digital-twin/?plan=1",site);
+  await page.goto(plan.href,{waitUntil:"domcontentloaded"});
+  await expect(page.locator("#map-fit")).toBeEnabled();
+  await page.evaluate(async scriptURL => {
+    await navigator.serviceWorker.register(scriptURL);
+    await navigator.serviceWorker.ready;
+  },new URL("sw.js",site).href);
+  await page.reload({waitUntil:"domcontentloaded"});
+  expect(await page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
+  // Also interrupt the worker's own request. Chromium can otherwise keep
+  // its process online while the controlled page is offline.
+  const airportRequests = /\/phx-digital-twin\/\?/;
+  const interrupt = route => route.request().serviceWorker() ? route.abort('internetdisconnected') : route.continue();
+  await context.route(airportRequests,interrupt);
+  await context.setOffline(true);
+  try {
+    for (const target of [new URL("phx-digital-twin/?traffic=sim&seed=4",site),plan]) {
+      const response = await page.goto(target.href);
+      expect(response.fromServiceWorker()).toBe(true);
+      expect(response.status()).toBe(503);
+      await expect(page.getByRole("heading")).toHaveText("PHX Sky Harbor");
+      await expect(page.locator("body")).toContainText("Offline");
+      await expect(page.locator("body")).not.toContainText("Weekly Tracker");
+    }
+  } finally {
+    await context.setOffline(false);
+    await context.unroute(airportRequests,interrupt);
+  }
+  await page.getByRole("button",{name:"Retry"}).click();
+  await expect(page.locator("#map-fit")).toBeEnabled();
+  await expect(page.locator("#plan")).toHaveCount(1);
+});

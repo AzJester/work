@@ -34,7 +34,8 @@ test('a reported heading can orient the model but cannot substitute for a measur
   assert.equal(r.hdg,258);
   assert.equal(r.hasTrack,false);
   assert.equal(flowVote(r),null);
-  assert.equal(r.seenPos,3);
+  assert.equal(r.hasAge,false,'message age is unrelated to the last position');
+  assert.equal(r.seenPos,0,'internal fallback is not a known age');
   assert.equal(r.hasRate,true);
   assert.equal(r.vs,-700*FT/60);
   const ground = normalize({...sample,alt_baro:'ground',true_heading:360,track:125,geom_rate:-700});
@@ -65,7 +66,9 @@ test('both feed formats keep upstream and relay delay in the age of the position
   }
   for(const now of [undefined,NaN,0,Infinity,receive+100000]){
     const packet=shapePayload({ac:[null,sample,{...sample,lat:122},{...sample,lon:Infinity}],now},'adsb.fi',receive);
-    assert.equal(packet.now,receive);
+    assert.equal(packet.relayMs,receive);
+    assert.equal(packet.now,now===receive+100000 ? now : null);
+    assert.equal(reportAge(packet,1,display),null);
     assert.deepEqual(packet.ac,[sample]);
   }
 });

@@ -55,8 +55,11 @@ test("altitude: geometric height is preferred, pressure altitude is corrected, g
   assert.equal(ground.hdg, 90, "reported heading beats course-over-ground while parked");
   assert.equal(normalize({ hex: "a1b2c3", lat: 33.4, lon: -112, alt_baro: "ground", gs: 0.4, track: 200 }).hdg, null, "no trustworthy heading when stopped");
 
-  assert.equal(estimateQnhOffset([{ alt_geom: 5300, alt_baro: 5000 }, { alt_geom: 3200, alt_baro: 3000 }, { alt_geom: 40000, alt_baro: 38000 }, { alt_baro: 900 }]),
-    300 * FT - FIELD.geoidM);
+  const pairs=[300,200,400].map((diff,i)=>({...normalize({
+    hex:"ABC00"+i, lat:33.44, lon:-112, alt_geom:5000+diff, alt_baro:5000, seen_pos:1
+  }),fixMs:1800000000000}));
+  assert.equal(estimateQnhOffset(pairs),300 * FT - FIELD.geoidM);
+  assert.equal(estimateQnhOffset(pairs.slice(0,2)),null);
   assert.equal(estimateQnhOffset([{ alt_baro: 900 }]), null);
 });
 
@@ -139,7 +142,7 @@ test("relay CORS allow-list and payload trimming", () => {
   assert.ok(KEEP.includes("alt_geom") && KEEP.includes("true_heading") && KEEP.includes("seen_pos"));
 
   const shaped = shapePayload({ ac: [{ hex: "a", lat: 1, lon: 2, junk: 1 }, { hex: "b" }], total: 2 }, "adsb.lol", 1234);
-  assert.deepEqual(shaped, { now: 1234, src: "adsb.lol", area: "KPHX", ac: [{ hex: "a", lat: 1, lon: 2 }] });
+  assert.deepEqual(shaped, { now: null, relayMs: 1234, timeStatus: "missing", src: "adsb.lol", area: "KPHX", ac: [{ hex: "a", lat: 1, lon: 2 }] });
   assert.equal(shapePayload({ now: 1794421442, aircraft: [{ hex: "a", lat: 1, lon: 2 }], resultCount: 1, ptime: 0 }, "adsb.fi", 1).ac.length, 1, "accepts the adsb.fi and aircraft.json shape");
   assert.throws(() => shapePayload({ msg: "rate limited" }, "x", 1));
 });

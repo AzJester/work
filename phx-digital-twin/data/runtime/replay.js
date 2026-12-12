@@ -1,5 +1,7 @@
-import { mapCanvas } from './overview.js?v=motion1';
+import {trackKey, transitions, exportReview, describeTrack} from './record.js';
+import { mapCanvas } from './overview.js';
 import { mst } from './clock.js';
+import { plausibleTravel } from './fidelity.js';
 
 // A frozen review reads from the local buffer only. The active simulation and
 // ADS-B feed continue to advance, independently of the review controls.
@@ -9,7 +11,8 @@ export function replayTime(ms){
 }
 
 export function replayTracks(frame,selected){
-  return selected ? frame.tracks.filter(t=>t[3]===selected) : frame.tracks;
+  if(!selected)return frame.tracks;
+  return frame.tracks.filter(t=>selected.startsWith('track/')?trackKey(frame,t)===selected:t[3]===selected);
 }
 
 const sampleMs=2000,rate=4;
@@ -25,7 +28,7 @@ export function replaySpan(a,b){
 export function replaySample(a,b,fraction,selected=''){
   if(fraction>=1 && b)return replayTracks(b,selected);
   const current=replayTracks(a,selected);
-  if(!b || !(fraction>0) || a.source!==b.source)return current;
+  if(!b || !(fraction>0) || a.source!==b.source || a.epoch!==b.epoch)return current;
   const elapsed=b.recordedAt-a.recordedAt,dt=b.time-a.time;
   // The fastest simulation runs at 12×. Reject clock jumps and missing samples.
   if(!(elapsed>0 && elapsed<=sampleMs*1.5 && dt>0 && dt<=elapsed*12+250))return current;
@@ -36,9 +39,13 @@ export function replaySample(a,b,fraction,selected=''){
     if(id==null || !end || end[3]!==callsign || !usable.has(state) || !usable.has(end[4]))return track;
     const dx=end[0]-x,dn=end[1]-n;
     // A surface reset or a new remote fix must not draw a flight across the field.
-    if(Math.hypot(dx,dn)>20+dt*.25)return track;
+    const before=track[6], after=end[6], distance=Math.hypot(dx,dn);
+    if(before || after){
+      if(!before || !after || before.segment!==after.segment ||
+          !plausibleTravel(before,after,dt/1000,distance))return track;
+    }else if(distance>20+dt*.03)return track; // Legacy samples lack speed and surface state.
     const turn=((end[2]-heading+540)%360)-180;
-    return [x+dx*fraction,n+dn*fraction,(heading+turn*fraction+360)%360,callsign,state,id];
+    return [x+dx*fraction,n+dn*fraction,(heading+turn*fraction+360)%360,...track.slice(3)];
   });
 }
 
@@ -57,6 +64,15 @@ export function installReplay(ap,snapshot){
       #replay button,#replay select{font:600 14px var(--f-body);background:#20363e;border:1px solid #43616c;border-radius:7px;color:#e7f4ff;padding:8px;min-height:40px;margin:0}
       #replay #playback{background:#ffbe58;color:#0d1720;min-width:64px}
       #replay #return{margin-left:auto}
+      #replay .replay-alt{white-space:pre-line;font-size:13px;color:#cde9f4;line-height:1.5;margin:8px 0}
+      #replay .replay-break{color:var(--accent);font-size:14px;margin:6px 0}
+      #replay details{margin-top:10px;color:#d6e5ed;font-size:14px}
+      #replay summary{cursor:pointer;padding:6px 0}
+      #replay .replay-share{display:flex;gap:12px;align-items:center;margin:8px 0}
+      #replay .replay-share button{flex-shrink:0}
+      #replay select{min-width:0;max-width:100%}
+      #replay .replay-controls button{white-space:nowrap}
+      #replay .replay-alt:empty,#replay .replay-break:empty{display:none}
       #replay button:disabled,#replay input:disabled{opacity:.52;cursor:default}
       #replay input{accent-color:#ffbe58;margin:3px 0;min-height:34px}
       #replay output{font:12px var(--f-mono);color:#fff1cb}
@@ -73,13 +89,20 @@ export function installReplay(ap,snapshot){
     <button type="button" data-step="-1" aria-label="Previous frame" title="Previous frame">‹ Back</button>
     <button type="button" data-step="1" aria-label="Next frame" title="Next frame">Next ›</button>
     <button type="button" data-latest title="Load the latest recorded frame">Latest</button>
-    <select aria-label="Filter replay by callsign"></select>`;
+    <select aria-label="Filter replay by callsign and track number"></select>`;
   slider.after(controls);
   const prev=$('[data-step="-1"]'),next=$('[data-step="1"]'),filter=$('select');
   prev.after(play);controls.append(exit);
-  exit.textContent='Close replay';canvas.setAttribute('role','img');
+  exit.textContent='Exit replay';canvas.setAttribute('role','img');
   const summary=document.createElement('div'),count=document.createElement('span');
   summary.className='replay-summary';summary.append(out,count);canvas.before(summary);
+  const alert=document.createElement('div'),inspector=document.createElement('div');
+  alert.className='replay-break';inspector.className='replay-alt';
+  const details=document.createElement('details');
+  details.innerHTML=`<summary>Coverage and review export</summary>
+    <p>5.6 km east to west by 3.1 km north to south. Up to 300 samples, normally every two seconds while visible. The map shows a recorded snapshot. Recording continues in the background.</p>
+    <div class="replay-share">Save the reviewed frames and filter to this device. Callsigns and registration numbers are omitted. Positions and times can still identify flights. Share only as permitted.<button type="button" data-export>Save JSON</button></div>`;
+  dialog.append(alert,inspector,details);
   const keys=new Map(),legend=document.createElement('div');legend.className='replay-key';
   for(const [state,color] of Object.entries(colors)){
     const key=document.createElement('span');
@@ -91,6 +114,12 @@ export function installReplay(ap,snapshot){
   out.setAttribute('aria-live','off');slider.setAttribute('aria-label','Recorded frame, use arrow keys to step');
   let review=[],timer=null,last=0,offset=0,base=null;
   const capture=()=>({...snapshot(),recordedAt:performance.now()});
+  $('[data-export]').onclick=()=>{
+    const blob=new Blob([JSON.stringify(exportReview(review,filter.value))],{type:'application/json'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download='PHX-review-'+Date.now()+'.json';
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  };
   setInterval(()=>{if(!document.hidden){frames.push(capture());if(frames.length>300)frames.shift();}},sampleMs);
 
   // Paint pavement, gates and runways once per size. Only the aircraft move.
@@ -132,6 +161,11 @@ export function installReplay(ap,snapshot){
     for(const [state,item] of keys)item.hidden=!tracks.some(t=>t[4]===state);
     const descriptions=tracks.map(t=>t[3]+' '+t[4]);
     const title=f.source+' · '+replayTime(f.time);
+    const flags=transitions(review[index-1],f);
+    if(offset && to)flags.push(...transitions(f,to));
+    if(!f.simulated && f.status)flags.push(f.status+' at capture');
+    alert.textContent=flags.join(' · ');
+    inspector.textContent=filter.value?describeTrack(replayTracks(f,filter.value)[0]):'';
     out.textContent=title;
     count.textContent=(offset?'After frame ':'Frame ')+(index+1)+' / '+review.length+' · '+(
       filter.value ? (tracks.length===0?'Outside frame':tracks.map(t=>t[4]).join(', ')) : tracks.length+' aircraft');
@@ -140,7 +174,7 @@ export function installReplay(ap,snapshot){
     prev.disabled=index===0 && !offset;next.disabled=index===review.length-1;
     play.disabled=slider.disabled=review.length<2;
     hint.textContent=review.length<2?'Recording has just started. Choose Latest in a few seconds.':
-      'Playback runs at 4× recording speed. Positions between frames are interpolated. Step to inspect exact recordings. Latest refreshes the timeline.';
+      '4× recording time · 5.6 × 3.1 km. Movement between valid frames is interpolated. Select a track for its last sample. Latest refreshes the snapshot.';
   }
   function stop(){
     if(timer!==null)cancelAnimationFrame(timer);
@@ -152,13 +186,22 @@ export function installReplay(ap,snapshot){
   function refresh(){
     stop();offset=0;delete out.dataset.key;
     review=frames.concat(capture());
-    const ids=new Set();
-    for(const frame of review)for(const track of frame.tracks)if(track[3])ids.add(track[3]);
+    const ids=new Map();
+    for(const frame of review)for(const track of frame.tracks)
+      ids.set(trackKey(frame,track),track[3]+' · #'+track[5]+' · '+frame.source);
     const selected=filter.value;
     filter.replaceChildren(new Option('All aircraft',''));
-    for(const id of [...ids].sort())filter.add(new Option(id,id));
+    for(const [id,label] of [...ids].sort((a,b)=>a[1].localeCompare(b[1])))filter.add(new Option(label,id));
     if(ids.has(selected))filter.value=selected;
-    slider.max=String(review.length-1);slider.value=slider.max;draw();
+    slider.max=String(review.length-1);slider.value=slider.max;
+    const gaps=review.flatMap((frame,i)=>transitions(review[i-1],frame).map(text=>'Frame '+(i+1)+' · '+text));
+    slider.title=gaps.join('\n');
+    details.querySelector('.replay-alt')?.remove();
+    const list=document.createElement('div');list.className='replay-alt';
+    list.textContent=gaps.length ? gaps.join('\n') : 'No session changes or capture gaps detected.';
+    details.querySelector('summary').after(list);
+    exit.textContent=review.at(-1).simulated?'Back to simulation':'Back to current view';
+    draw();
   }
   function animate(now){
     offset+=Math.max(0,now-last);last=now;
@@ -181,10 +224,10 @@ export function installReplay(ap,snapshot){
   next.onclick=()=>seek(Number(slider.value)+1);
   $('[data-latest]').onclick=refresh;
   slider.oninput=()=>seek(slider.value);
-  filter.onchange=draw;
+  filter.onchange=()=>{stop();offset=0;draw();};
   document.addEventListener('visibilitychange',()=>{if(document.hidden && timer!==null)stop();});
   dialog.onclose=()=>{
-    stop();review=[];filter.replaceChildren();base=null;
+    stop();review=[];filter.replaceChildren();base=null;details.open=false;inspector.textContent=alert.textContent='';
     background.width=background.height=0;
   };
   exit.onclick=()=>dialog.close();

@@ -1,10 +1,39 @@
-// Times on the wire are Unix milliseconds (relay) or seconds (readsb).
+// Custom readsb endpoints may bypass the relay. Apply the same validation
+// here and retain the relay's invalid/future verdict even after a cache hit.
+export function snapshotTime(payload, now = Date.now()) {
+  if (payload.timeStatus != null && payload.timeStatus !== 'valid') return null;
+  const raw = payload.now;
+  const stamp = typeof raw === 'string' && /^\d+(?:\.\d+)?$/.test(raw.trim()) ? Number(raw) : raw;
+  const ms = !Number.isFinite(stamp) ? null
+    : stamp >= 1e9 && stamp < 1e10 ? Math.round(stamp * 1000)
+    : stamp >= 1e12 && stamp < 1e13 ? Math.round(stamp) : null;
+  return ms == null || ms > now || (Number.isFinite(payload.relayMs) && ms > payload.relayMs) ? null : ms;
+}
 export function reportAge(payload, seen, now = Date.now()) {
-  const stamp = Number(payload.now);
-  const transport = stamp > 1e9 ? (now - (stamp < 1e11 ? stamp * 1000 : stamp)) / 1000 : 0;
-  return Math.max(0, transport) + Math.max(0, seen);
+  const stamp = snapshotTime(payload,now);
+  return stamp == null || !Number.isFinite(seen) || seen < 0 ? null : (now - stamp) / 1000 + seen;
+}
+
+// t is monotonic seconds for animation/expiry. Keep all UTC clocks separate
+// for inspection. Receipt time is only a retirement timer for unknown fixes.
+export function stampFix(r, payload, provider, receivedMs, tNow) {
+  r.provider = provider;
+  r.receivedMs = receivedMs;
+  r.snapshotMs = snapshotTime(payload,receivedMs);
+  r.relayMs = Number.isFinite(payload.relayMs) ? payload.relayMs : null;
+  r.fixMs = r.hasAge && r.snapshotMs != null ? r.snapshotMs - Math.round(r.seenPos * 1000) : null;
+  r.hasAge = r.fixMs != null;
+  r.seenPos = r.hasAge ? (receivedMs - r.fixMs) / 1000 : r.seenPos;
+  r.t = tNow - (r.hasAge ? r.seenPos : 0);
+  // Heading describes the nose, not the velocity over the ground.
+  const speed = r.hasAge && r.hasSpeed && r.hasTrack ? r.gs : 0;
+  const angle = r.track * Math.PI / 180;
+  r.vx = Math.sin(angle) * speed;
+  r.vn = Math.cos(angle) * speed;
+  return r;
 }
 export function status(age, ground) {
+  if (!Number.isFinite(age)) return 'Unknown';
   if (age >= 60) return 'Expired';
   if (age > (ground ? 6 : 15)) return 'Stale';
   return age > 2 ? 'Predicted' : 'Recent';
@@ -58,7 +87,7 @@ export function turnRate(previous, current) {
 // Classify observations against the actual threshold axes in the local grid.
 // A parallel or crossing track alone cannot identify a runway.
 export function runwayEvidence(r, ends) {
-  if (!r.hasTrack || r.ground || r.seenPos>6 || r.alt<8 || r.alt>600 || Math.abs(r.vs)<.65) return null;
+  if (r.hasAge===false || !r.hasTrack || r.ground || r.seenPos>6 || r.alt<8 || r.alt>600 || Math.abs(r.vs)<.65) return null;
   const kind=r.vs<0?'arrival':'departure';
   const matches=[];
   for (const e of ends) {
@@ -69,4 +98,38 @@ export function runwayEvidence(r, ends) {
     matches.push({kind,id:e.id});
   }
   return matches.length===1 ? matches[0] : null;
+}
+
+// Require movement *along* the same uniquely identified runway direction.
+// Repeated coordinates, a perpendicular turn and a provider switch cannot
+// confirm an approach. This is display evidence, never a runway assignment.
+export function confirmedRunway(previous, current, ends) {
+  if (!previous?.hasAge || !current.hasAge || previous.provider !== current.provider ||
+      previous.segment !== current.segment) return null;
+  const dt = (current.fixMs - previous.fixMs) / 1000;
+  if (!(dt >= .25 && dt <= 10)) return null;
+  const hit = runwayEvidence(current, ends), prior = runwayEvidence(previous, ends);
+  if (!hit || prior?.id !== hit.id || prior.kind !== hit.kind) return null;
+  const e = ends.find(axis => axis.id === hit.id);
+  const dx = current.x - previous.x, dn = current.n - previous.n;
+  const advance = dx * e.ux + dn * e.un, drift = Math.abs(dx * e.un - dn * e.ux);
+  const expected = current.hasSpeed ? current.gs * dt : null;
+  if (advance < Math.max(3, 8 * dt) || advance > 180 * dt + 20 || drift > 15 + .3 * advance ||
+      (expected != null && Math.abs(advance - expected) > 20 + .55 * expected)) return null;
+  return hit;
+}
+
+// A shared display sanity check for live corrections and recorded segments.
+// rc is an integrity radius, not a measured error. Cap its contribution so
+// uncertain data cannot justify animating a stopped aircraft across stands.
+export function plausibleTravel(a, b, seconds, distance) {
+  if (!(seconds > 0 && distance >= 0)) return false;
+  const surface = a.ground && b.ground;
+  const radius = Math.max(a.quality?.rc ?? 0, b.quality?.rc ?? 0);
+  const margin = surface ? 5 + Math.min(7, radius) : 25 + Math.min(35, radius);
+  const speeds = [a,b].map(r => r.hasSpeed === false ? null : r.gs);
+  const known = speeds.every(Number.isFinite);
+  const peak = known ? Math.max(...speeds) : (surface ? 45 : 300);
+  if (surface && peak < 1.2) return distance <= margin;
+  return distance <= margin + seconds * Math.min(surface ? 115 : 420, peak * 1.35 + (surface ? 3 : 10));
 }

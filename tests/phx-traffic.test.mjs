@@ -1,9 +1,30 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { category, matchesText, trafficView } from '../phx-digital-twin/data/runtime/traffic.js';
+import { category, matchesText, trafficView, feedHealth } from '../phx-digital-twin/data/runtime/traffic.js';
 
 const op = { code:'ASA', name:'Alaska Airlines' };
+test('one traffic status distinguishes simulation, connection, stale snapshots, loss and recovery',()=>{
+  const live={on:false,snapshot:20};
+  assert.match(feedHealth(live,false,20).label,/Simulated/);
+  assert.match(feedHealth(live,true,20).label,/Sim.*Connecting/);
+  live.on=true;
+  const healthy=feedHealth(live,false,20);
+  assert.equal(healthy.label,'Live ADS-B · 0 s');
+  assert.equal(healthy.announcement,feedHealth(live,false,32).announcement);
+  assert.equal(feedHealth(live,false,33).label,'Delayed · 13 s');
+  live.cached=true;
+  assert.equal(feedHealth(live,false,22).label,'Cached · 2 s');
+  live.fails=1;
+  assert.equal(feedHealth(live,false,42).label,'Feed lost · 22 s');
+  live.snapshot=null;
+  assert.equal(feedHealth(live,false,42).label,'Feed lost · Time unknown');
+  live.fails=0;live.cached=false;
+  assert.equal(feedHealth(live,false,50).label,'Time unknown');
+  live.snapshot=50;
+  assert.deepEqual(feedHealth(live,false,50),healthy);
+});
+
 const plane = { id:1, callsign:'ASA841', op, x:9, n:0, type:'B739', hex:'AE9AB1', reg:'N369AS', phase:'gate', gate:{name:'E9'} };
 const fleet = [plane, { ...plane, callsign:'ASA200', id:2, x:5, phase:'arr', gate:{name:'E10'} },
   { ...plane, callsign:'ASA100', id:3, x:-7, phase:'push', gate:{name:'E1'} }];

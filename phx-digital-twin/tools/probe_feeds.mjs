@@ -1,6 +1,7 @@
 // Checks, from a machine with open internet, what the public ADS-B APIs actually return for the KPHX area
 // and whether the twin's parser accepts it. Run by .github/workflows/phx-twin-data.yml. Always exits 0: it reports.
 import { estimateQnhOffset, normalize } from "../adsb.js";
+import { stampFix } from "../data/runtime/fidelity.js";
 import { AREA, UPSTREAMS, shapePayload } from "../../supabase/functions/adsb-relay/relay.mjs";
 
 for (const [name, build] of Object.entries(UPSTREAMS)) {
@@ -19,15 +20,17 @@ for (const [name, build] of Object.entries(UPSTREAMS)) {
     const json = JSON.parse(text);
     console.log("  top-level keys:", Object.keys(json).join(", "), "| now:", json.now);
     const shaped = shapePayload(json, name, Date.now());
-    const qnh = estimateQnhOffset(shaped.ac) ?? 0;
-    const norm = shaped.ac.map((a) => normalize(a, qnh)).filter(Boolean);
+    const receivedMs = Date.now();
+    const norm = shaped.ac.map(a => normalize(a)).filter(Boolean)
+      .map(r => stampFix(r, shaped, name, receivedMs, 0))
+      .filter(r => r.seenPos <= 45 && Math.hypot(r.x, r.n) <= 62000);
+    const qnh = estimateQnhOffset(norm);
     const ground = norm.filter((a) => a.ground), near = norm.filter((a) => Math.hypot(a.x, a.n) < 6000);
     console.log(`  aircraft: ${shaped.ac.length} with position, ${norm.length} accepted by the twin, ${ground.length} on the ground, ${near.length} within 6 km of the field`);
-    console.log(`  pressure-to-true altitude correction: ${qnh.toFixed(0)} m; with type code: ${norm.filter((a) => a.type).length}; with callsign: ${norm.filter((a) => a.flight).length}; position sources: ${[...new Set(shaped.ac.map((a) => a.type))].join(", ")}`);
+    console.log(`  estimated pressure altitude offset: ${qnh == null ? "unavailable" : qnh.toFixed(0) + " m"}; with type code: ${norm.filter((a) => a.type).length}; with callsign: ${norm.filter((a) => a.flight).length}; position sources: ${[...new Set(shaped.ac.map((a) => a.type))].join(", ")}`);
     const keys = new Set(); for (const a of json.ac || json.aircraft || []) for (const k of Object.keys(a)) keys.add(k);
     console.log("  fields seen:", [...keys].sort().join(" "));
-    const show = (a) => `${a.hex} ${a.flight || "-"} ${a.type || "-"} ${a.ground ? "GND" : Math.round(a.mslFt) + "ft"} gs=${Math.round(a.gs / 0.514444)}kt trk=${Math.round(a.track)} x=${Math.round(a.x)} n=${Math.round(a.n)} src=${a.src} age=${a.seenPos}s`;
-    for (const a of [...ground.slice(0, 4), ...norm.filter((a) => !a.ground).slice(0, 4)]) console.log("   ", show(a));
+    console.log(`  provider clock: ${shaped.timeStatus}; known fix time: ${norm.filter(a => a.hasAge).length}; with integrity category: ${norm.filter(a => a.quality.nic != null).length}`);
   } catch (err) {
     console.log("  FAILED:", err?.message || err);
   }
