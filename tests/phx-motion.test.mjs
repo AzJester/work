@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
-import { tourPath, shortestArc, response, startGlide, glide, resolutionBudget, stepTrain } from '../phx-digital-twin/data/runtime/motion.js';
+import { frameQueue, shadowSchedule } from '../phx-digital-twin/data/runtime/graphics.js';
+import { orbitTurn, tourPath, shortestArc, response, startGlide, glide, resolutionBudget, stepTrain } from '../phx-digital-twin/data/runtime/motion.js';
 
 const near = (a, b, epsilon = 1e-6) => assert.ok(Math.abs(a-b) < epsilon, `${a} vs ${b}`);
 
@@ -70,4 +71,58 @@ test('render budget ignores one isolated stall, scales on sustained load, recove
   assert.ok(ratios.length>0 && ratios[0]<1.5 && Math.min(...ratios)>=.825);
   assert.deepEqual(run(180,1/60),[]);
   near(run(2600,1/60).at(-1),1.5);
+});
+
+test('automatic orbit reaches the same heading at every cadence and turns a full circle in two minutes at speed',()=>{
+  assert.equal(orbitTurn(3,0),0);
+  assert(orbitTurn(0,.1)<orbitTurn(1,.1));
+  for(const hz of [2,5,24,30,60,120,144]){
+    let angle=0;
+    for(let i=0;i<120*hz;i++)angle+=orbitTurn(i/hz,1/hz);
+    near(angle,2*Math.PI-Math.PI/240);
+    near(orbitTurn(10,1/hz)*120*hz,2*Math.PI);
+  }
+});
+
+test('shadow refresh respects the frame budget and invalidates on view changes',()=>{
+  const refresh=shadowSchedule();
+  assert(refresh(0,false,false));
+  assert(!refresh(16,false,false));
+  assert(refresh(33,false,false));
+  assert(!refresh(50,true,false));
+  assert(refresh(51,true,false,true));
+  assert(!refresh(90,true,false));
+  assert(refresh(132,true,false));
+  assert(!refresh(500,true,true));
+  assert(!refresh(850,true,true));
+  assert(!refresh(1200,true,true));
+  assert(refresh(1550,true,true));
+  assert(refresh(1600,true,true,true));
+});
+
+test('slow graphics defer stale frames without blocking input or hanging on a lost fence',()=>{
+  let deleted=0, busy=true;
+  const gl={
+    TIMEOUT_EXPIRED:1, SYNC_GPU_COMMANDS_COMPLETE:2,
+    fenceSync(type,flags){assert.equal(type,2);assert.equal(flags,0);return {};},
+    clientWaitSync(fence,flags,timeout){assert.equal(flags,0);assert.equal(timeout,0);return busy?1:0;},
+    deleteSync(){deleted++;}
+  };
+  const queue=frameQueue(gl);
+  assert.equal(queue.busy(0),false);
+  queue.submitted(1);
+  assert(queue.busy(18));
+  busy=false;
+  assert.equal(queue.busy(34),false);
+  assert.equal(deleted,1);
+  queue.submitted(45);
+  busy=true;
+  queue.lost();
+  assert.equal(queue.busy(50),false);
+  queue.submitted(60);
+  assert.equal(queue.busy(1560),false);
+  assert.equal(deleted,2);
+  const fallback=frameQueue({});
+  fallback.submitted(60);
+  assert.equal(fallback.busy(100),false);
 });

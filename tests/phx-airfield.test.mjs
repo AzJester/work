@@ -141,3 +141,13 @@ test('B14 identity agrees across inference, traffic and plan, with no invented D
   }
   assert.deepEqual(unmappedStands(stands),['D11','D12','D13','D14','D15','D16','D17','D18']);
 });
+
+test('reusing a route keeps work zones and callers independent',()=>{
+  const path=astar(11843,11643);
+  const copy=path.slice();
+  path.splice(0,2);
+  assert.deepEqual(astar(11843,11643),copy);
+  assert.equal(astar(11843,11643,()=>true),null);
+  assert.deepEqual(astar(11843,11643),copy);
+  assert.equal(astar('11843',11643),null);
+});

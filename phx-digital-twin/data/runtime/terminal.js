@@ -2,6 +2,71 @@
 // concourse wall. Skip stands with no compatible wall instead of guessing.
 import * as THREE from 'three';
 
+// One draw per material even when a batch spans both terminals. Partition
+// stationary, world-space instances once. Only upload a new visible prefix
+// when a sector enters or leaves the view. Moving bridges use separate batches.
+export function sectorVisibility(mesh, range=Infinity) {
+  if(!mesh)return ()=>{};
+  const cells=new Map(),matrix=new THREE.Matrix4(),box=new THREE.Box3();
+  const bounds=new THREE.Box3(), frustum=new THREE.Frustum();
+  const attributes=[mesh.instanceMatrix,mesh.instanceColor].filter(Boolean);
+  for(const attr of attributes)attr.setUsage(THREE.DynamicDrawUsage);
+  mesh.geometry.computeBoundingBox();
+  for(let i=0;i<mesh.count;i++){
+    mesh.getMatrixAt(i,matrix);
+    const key=Math.floor(matrix.elements[12]/80)+':'+Math.floor(matrix.elements[14]/80);
+    if(!cells.has(key))cells.set(key,{ids:[],bounds:new THREE.Box3()});
+    const cell=cells.get(key);
+    cell.ids.push(i);
+    cell.bounds.union(box.copy(mesh.geometry.boundingBox).applyMatrix4(matrix));
+  }
+  const sectors=[];
+  for(const cell of cells.values()){
+    bounds.union(cell.bounds);
+    const sphere=cell.bounds.getBoundingSphere(new THREE.Sphere());
+    // Include nearby offscreen casters and avoid clipping long roof sections.
+    sphere.radius+=mesh.castShadow?60:8;
+    const data=attributes.map(({array,itemSize})=>{
+      const copy=new Float32Array(cell.ids.length*itemSize);
+      for(const [i,id] of cell.ids.entries()){
+        for(let j=0;j<itemSize;j++)copy[i*itemSize+j]=array[id*itemSize+j];
+      }
+      return copy;
+    });
+    sectors.push({sphere,data,count:cell.ids.length,visible:true});
+  }
+  // The first view may include just one sector. Keep the full extent for
+  // Three.js culling when the viewer moves to another part of the airport.
+  mesh.boundingSphere=bounds.getBoundingSphere(new THREE.Sphere());
+  return camera=>{
+    if(!camera)return;
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    const distance=range*camera.projectionMatrix.elements[5]/2.25;
+    let changed=false;
+    for(const cell of sectors){
+      const limit=distance+cell.sphere.radius+(cell.visible?25:0);
+      const show=cell.sphere.center.distanceToSquared(camera.position)<limit*limit && frustum.intersectsSphere(cell.sphere);
+      if(cell.visible!==show){cell.visible=show; changed=true;}
+    }
+    if(!changed)return;
+    let count=0;
+    for(const cell of sectors)if(cell.visible){
+      for(let i=0;i<attributes.length;i++){
+        const attr=attributes[i];
+        attr.array.set(cell.data[i],count*attr.itemSize);
+      }
+      count+=cell.count;
+    }
+    mesh.count=count;
+    mesh.visible=count>0;
+    if(count)for(const attr of attributes){
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0,count*attr.itemSize);
+      attr.needsUpdate=true;
+    }
+  };
+}
+
 export function wallDistance(g, walls, offset=7) {
   const a = g.h*Math.PI/180, u=Math.sin(a), v=Math.cos(a);
   const x = g.p[0]-v*offset, n=g.p[1]+u*offset;
@@ -517,7 +582,7 @@ export function installTerminalArchitecture(scene,terminals,gates,low=false){
     group.add(mesh);
     return mesh;
   }
-  batch('Parapets, piers and canopies',slab,solid,bands,!low);
+  const updateBands=sectorVisibility(batch('Parapets, piers and canopies',slab,solid,bands,!low));
   batch('Curtain walls',new THREE.PlaneGeometry(),glazing,panes);
   batch('Apron soffit lights',slab,lamp,lit);
   batch('Skylights and clerestories',slab,lantern,roofs,!low);
@@ -533,6 +598,8 @@ export function installTerminalArchitecture(scene,terminals,gates,low=false){
     lantern.emissiveIntensity=.26*level;
     const pos=camera.position;
     group.visible=pos.y<1800&&Math.abs(pos.x-800)<4500&&Math.abs(pos.z)<3800;
-    if(group.visible)for(const mesh of sections)mesh.visible=mesh.boundingBox.distanceToPoint(pos)<450;
+    if(!group.visible)return;
+    updateBands(camera);
+    for(const mesh of sections)mesh.visible=mesh.boundingBox.distanceToPoint(pos)<450;
   };
 }

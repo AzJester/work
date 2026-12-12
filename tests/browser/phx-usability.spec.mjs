@@ -115,3 +115,57 @@ test('Cinema and main view agree through delayed traffic, an outage and recovery
   await expect(page.locator('#chip-mode')).toContainText('Live ADS-B');
   await expect(page.locator('#cinema')).toBeFocused();
 });
+
+test('Flyover survives a tap and Orbit circles, pauses, zooms and hands off on drag',async({page,baseURL})=>{
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await launchTwin(page,baseURL,'traffic=sim&eco=1&paused=1&vector=1&seed=11573');
+  const play=page.locator('#pause-tour'),tour=page.locator('[data-cam=tour]');
+  const orbit=page.locator('[data-cam=orbit]');
+  const eye=()=>page.evaluate(()=>__twin.camera.position.toArray());
+  const angle=()=>page.evaluate(()=>__twin.controls.getAzimuthalAngle());
+  const aim=()=>page.evaluate(()=>__twin.controls.target.toArray());
+  const frames=()=>page.evaluate(async()=>{
+    for(let i=0;i<5;i++)await new Promise(done=>requestAnimationFrame(done));
+  });
+  // Reduced motion pauses the initial tour. An explicit camera command works
+  // even while the simulation clock is paused.
+  await expect(play).toHaveAccessibleName('Resume flyover');
+  await play.press('Enter');
+  await page.touchscreen.tap(173,244);
+  await expect(tour).toHaveAttribute('aria-pressed','true');
+  await expect(play).toHaveAccessibleName('Pause flyover');
+  const start=await eye();
+  await expect.poll(eye).not.toEqual(start);
+  await orbit.press('Enter');
+  await expect(play).toHaveAccessibleName('Pause orbit');
+  const center=await aim();
+  const first=await angle();
+  await expect.poll(async()=>Math.abs(await angle()-first)).toBeGreaterThan(.003);
+  expect(await aim()).toEqual(center);
+  await play.tap();
+  await expect(play).toHaveAccessibleName('Resume orbit');
+  const paused=await eye();
+  await frames();
+  expect(Math.hypot(...(await eye()).map((v,i)=>v-paused[i]))).toBeLessThan(.00001);
+  await play.tap();
+  await page.mouse.click(170,244);
+  await page.locator('#zin').press('Enter');
+  await expect(play).toHaveAccessibleName('Pause orbit');
+  const before=await angle();
+  await expect.poll(async()=>Math.abs(await angle()-before)).toBeGreaterThan(.002);
+  await page.mouse.move(155,240);
+  await page.mouse.down();
+  await page.mouse.move(227,240,{steps:4});
+  await page.mouse.up();
+  await expect(play).toHaveAccessibleName('Resume orbit');
+  expect(Math.abs(await angle()-before)).toBeGreaterThan(.1);
+  await page.locator('#places').selectOption('t4');
+  const target=await aim();
+  await orbit.tap();
+  await expect(play).toHaveAccessibleName('Pause orbit');
+  expect(await aim()).toEqual(target);
+  expect(await page.evaluate(()=>__twin.reviewState().elapsed)).toBe(0);
+  expect(errors).toEqual([]);
+});

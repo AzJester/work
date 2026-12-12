@@ -1,3 +1,56 @@
+// MSAA is fixed at context creation. Probe the graphics path before creating
+// the scene so software rasterizers can skip multisampling. Discard the probe
+// immediately, retain only the boolean, and default to hardware quality.
+export function softwareGraphics() {
+  let gl;
+  try {
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=1;
+    gl=canvas.getContext('webgl2',{powerPreference:'high-performance'});
+    const info=gl?.getExtension('WEBGL_debug_renderer_info');
+    return !!info && /swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render/i.test(
+      gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  } catch { return false; }
+  finally { gl?.getExtension('WEBGL_lose_context')?.loseContext(); }
+}
+
+// Reuse the last light projection between updates. A jump, lighting change or
+// graphics restore must refresh the map immediately, even on a slow machine.
+export function shadowSchedule() {
+  let last=-Infinity, count=0;
+  return (now, constrained, software, invalidated=false)=>{
+    count++;
+    const interval=software?250:constrained?80:1000/30;
+    const stride=software?4:constrained?2:1;
+    if(last!==-Infinity && !invalidated && (count<stride || now-last<interval-.5))return false;
+    last=now;
+    count=0;
+    return true;
+  };
+}
+
+// Avoid queuing obsolete camera views behind a slow GPU. A zero timeout
+// keeps input responsive. Unsupported drivers and lost contexts fall back
+// to ordinary animation frames. Never wait indefinitely on a driver fence.
+export function frameQueue(gl) {
+  let fence=null, issued=0;
+  return {
+    busy(now) {
+      if(!fence)return false;
+      if(now-issued<1500 && gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)return true;
+      gl.deleteSync(fence);
+      fence=null;
+      return false;
+    },
+    submitted(now) {
+      if(!gl.fenceSync || fence)return;
+      issued=now;
+      fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    },
+    lost(){fence=null;}
+  };
+}
+
 // Three.js restores its own buffers. Keep the view visibly suspended until
 // the existing animation loop presents a frame with current data again.
 export function graphicsRecovery(canvas, onRestore) {

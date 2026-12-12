@@ -3,6 +3,13 @@ import { CatmullRomCurve3, Spherical, Vector3 } from 'three';
 export const shortestArc = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 export const response = (dt, rate) => -Math.expm1(-dt * rate);
 
+// Accelerate smoothly from rest. Integrate the angular velocity over each
+// frame so the camera covers the same arc at 30, 60 and 144 Hz.
+export function orbitTurn(seconds, dt) {
+  const rate = Math.PI / 60;
+  return rate * (dt - Math.exp(-4 * seconds) * response(dt,4) / 4);
+}
+
 // Retain the paired camera/target route. Equal time per original waypoint made
 // short legs crawl and long legs race. Account for how quickly the view turns,
 // too, then fit a periodic spline with continuous tangents through the samples.

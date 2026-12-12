@@ -1,7 +1,7 @@
 // T3 / T4 ramp dressing. Gate positions and linework come from airport.json.
 // Vehicles, lead-ins, lighting fixtures and service stains are illustrative.
 import * as THREE from 'three';
-import { wallDistance } from './terminal.js';
+import { sectorVisibility, wallDistance } from './terminal.js';
 
 const terminal = g => /^[A-F]\d+$/.test(g.name);
 const radians = Math.PI/180;
@@ -235,8 +235,9 @@ export function installRamp(scene,airport,walls,styles,low) {
   const tex=new THREE.CanvasTexture(atlas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
   plate(new THREE.PlaneGeometry(),signUV,signs);plate(horizontal,labelUV,labels);
   const metal=new THREE.MeshStandardMaterial({roughness:.66,metalness:.17});
-  batch(enamel,unit,metal);batch(cones,new THREE.CylinderGeometry(.1,1,1,6),metal);
-  batch(wheels,new THREE.CylinderGeometry(1,1,1,8),metal,false);
+  const updateVehicles=sectorVisibility(batch(enamel,unit,metal));
+  const updateCones=sectorVisibility(batch(cones,new THREE.CylinderGeometry(.1,1,1,6),metal),low?180:310);
+  const updateWheels=sectorVisibility(batch(wheels,new THREE.CylinderGeometry(1,1,1,8),metal,false),low?200:350);
   batch(paint,horizontal,new THREE.MeshStandardMaterial({roughness:.81,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-12}),false);
   const shadow=document.createElement('canvas');shadow.width=shadow.height=64;
   const g=shadow.getContext('2d'),f=g.createRadialGradient(32,32,0,32,32,32);
@@ -245,5 +246,10 @@ export function installRamp(scene,airport,walls,styles,low) {
   batch(contacts,horizontal,new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shadow),transparent:true,depthWrite:false}),false);
   const bulbs=new THREE.MeshStandardMaterial({emissive:0xffedd7,emissiveIntensity:0});
   batch(lamps,unit,bulbs,false);
-  return night=>{ bulbs.emissiveIntensity=night*6; };
+  return (night,camera)=>{
+    bulbs.emissiveIntensity=night*6;
+    updateVehicles(camera);
+    updateWheels(camera);
+    updateCones(camera);
+  };
 }
