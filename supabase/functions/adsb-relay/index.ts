@@ -78,7 +78,7 @@ Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin");
   const cors = corsHeaders(origin, allowed);
   const json = (status: number, body: string, extra: Record<string, string> = {}) =>
-    new Response(body, { status, headers: { ...cors, ...extra, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    new Response(body, { status, headers: { ...cors, "Access-Control-Expose-Headers": "X-Relay-Stale", ...extra, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
   if (!originAllowed(origin, allowed)) return json(403, JSON.stringify({ error: "Origin is not allowed.", code: "origin_not_allowed" }));
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });

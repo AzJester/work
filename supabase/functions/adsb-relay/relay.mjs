@@ -69,5 +69,13 @@ export function pickFields(aircraft) {
 export function shapePayload(upstream, name, nowMs) {
   const list = Array.isArray(upstream?.ac) ? upstream.ac : Array.isArray(upstream?.aircraft) ? upstream.aircraft : null;
   if (!list) throw new Error("upstream response has no aircraft list");
-  return { now: nowMs, src: name, area: AREA.name, ac: list.filter((a) => a && typeof a.lat === "number" && typeof a.lon === "number").map(pickFields) };
+  // seen_pos is relative to the provider snapshot. Retain its original age
+  // across upstream and relay caches. The wire format stays in milliseconds.
+  const stamp = upstream.now;
+  const sourceMs = Number.isFinite(stamp) && stamp > 1e9
+    ? (stamp < 1e11 ? Math.round(stamp * 1000) : stamp)
+    : nowMs;
+  const ac = list.filter(a => a && Number.isFinite(a.lat) && Math.abs(a.lat) <= 90
+    && Number.isFinite(a.lon) && Math.abs(a.lon) <= 180).map(pickFields);
+  return { now: Math.min(nowMs, sourceMs), src: name, area: AREA.name, ac };
 }
