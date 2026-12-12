@@ -25,6 +25,7 @@ export const DEFAULT_ALLOWED_ORIGINS = Object.freeze(["https://azjester.github.i
 export const KEEP = Object.freeze([
   "hex", "type", "flight", "r", "t", "category", "lat", "lon", "alt_baro", "alt_geom", "gs", "track", "true_heading",
   "baro_rate", "geom_rate", "squawk", "emergency", "seen", "seen_pos", "dbFlags",
+  "ground", "nic", "nac_p", "nac_v", "rc", "sil", "sil_type", "gva", "mlat", "tisb",
 ]);
 
 export function parseList(value, fallback) {
@@ -71,11 +72,16 @@ export function shapePayload(upstream, name, nowMs) {
   if (!list) throw new Error("upstream response has no aircraft list");
   // seen_pos is relative to the provider snapshot. Retain its original age
   // across upstream and relay caches. The wire format stays in milliseconds.
-  const stamp = upstream.now;
-  const sourceMs = Number.isFinite(stamp) && stamp > 1e9
-    ? (stamp < 1e11 ? Math.round(stamp * 1000) : stamp)
-    : nowMs;
+  const raw = upstream.now;
+  const stamp = typeof raw === "string" && /^\d+(?:\.\d+)?$/.test(raw.trim()) ? Number(raw) : raw;
+  // Only accept contemporary Unix seconds or milliseconds. Keep receipt
+  // separate so a missing timestamp cannot become a fresh position.
+  const sourceMs = !Number.isFinite(stamp) ? null
+    : stamp >= 1e9 && stamp < 1e10 ? Math.round(stamp * 1000)
+    : stamp >= 1e12 && stamp < 1e13 ? Math.round(stamp) : null;
+  const timeStatus = raw == null ? "missing" : sourceMs == null ? "invalid"
+    : sourceMs > nowMs ? "future" : "valid";
   const ac = list.filter(a => a && Number.isFinite(a.lat) && Math.abs(a.lat) <= 90
     && Number.isFinite(a.lon) && Math.abs(a.lon) <= 180).map(pickFields);
-  return { now: Math.min(nowMs, sourceMs), src: name, area: AREA.name, ac };
+  return { now: sourceMs, relayMs: nowMs, timeStatus, src: name, area: AREA.name, ac };
 }

@@ -1,7 +1,7 @@
 // T3 / T4 ramp dressing. Gate positions and linework come from airport.json.
 // Vehicles, lead-ins, lighting fixtures and service stains are illustrative.
 import * as THREE from 'three';
-import { wallDistance } from './terminal.js?v=phx-arch-1';
+import { wallDistance } from './terminal.js';
 
 const terminal = g => /^[A-F]\d+$/.test(g.name);
 const radians = Math.PI/180;

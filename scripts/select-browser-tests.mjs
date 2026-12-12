@@ -25,6 +25,7 @@ export const FULL_SUITE_MAX_AGE_DAYS = 3;
 
 /** Pages and applications with browser specs of their own. A change under `paths` runs `specs`. A path ending in "/" is a folder. */
 export const AREAS = {
+  "phx-digital-twin": { paths: ["phx-digital-twin/"], specs: ["phx-digital-twin.spec.mjs", "phx-usability.spec.mjs", "phx-scenarios.spec.mjs"] },
   astrion: { paths: ["astrion/"], specs: ["astrion-landing.spec.mjs"] },
   "astrion-site": { paths: ["astrion-site/"], specs: ["astrion-site.spec.mjs"] },
   "black-hat-agent": { paths: ["black-hat-agent/"], specs: ["black-hat-agent-redirect.spec.mjs"] },
@@ -85,7 +86,7 @@ export const SHARED = [
 
 /** Pages that no browser spec opens, apart from the specs in ALWAYS. A change to one adds nothing to the run. */
 export const NO_SPECS = [
-  "LDAWIF/", "astrion-division/", "astrion-film/", "phx-digital-twin/",
+  "LDAWIF/", "astrion-division/", "astrion-film/",
   "dashboard.html", "embed-snippet.html", "index.html", "poster-anim.html", "poster.gif", "poster.html", "poster.png",
   "radar-signal-chain.html", "status.html", "tracker.html", "weekly-task-tracker.html",
 ];

@@ -1,13 +1,32 @@
 // Builds the standalone index.html (for GitHub Pages or any static host) from phx-twin.html.
 // phx-twin.html is the page body as published to claude.ai artifacts, which wrap it in their own document skeleton.
 // Run: node phx-digital-twin/tools/build_index.mjs
-import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const here = (name) => fileURLToPath(new URL(`../${name}`, import.meta.url));
 const MARK = '\n<div id="app">';
 
+// The generated document is the release manifest. Resolve every local
+// module (including lazy plan/replay imports) to one content fingerprint.
+export function releaseMap(fragment) {
+  const modules = ['app.js', 'adsb.js', ...readdirSync(here('data/runtime')).filter(f=>f.endsWith('.js')).sort().map(f=>'data/runtime/'+f)];
+  const inputs = [...modules, 'data/airport.json', 'data/terrain.b64.txt', 'data/buildings.b64.txt', 'data/imagery.jpg', 'data/photo_tiles/index.json'];
+  const hash = createHash('sha256').update(fragment);
+  for (const file of inputs)hash.update(file).update(createHash('sha256').update(readFileSync(here(file))).digest());
+  const version = hash.digest('hex').slice(0,16);
+  const imports=Object.fromEntries(modules.map(file=>['./'+file,'./'+file+'?build='+version]));
+  return {version,imports};
+}
+
 export function buildIndex(fragment) {
+  const {version,imports} = releaseMap(fragment);
+  fragment=fragment.replace(/<script type="importmap">(.+?)<\/script>/,(_,data)=>{
+    const map=JSON.parse(data);
+    Object.assign(map.imports,imports);
+    return '<script type="importmap">'+JSON.stringify(map)+'</script>';
+  });
   const cut = fragment.indexOf(MARK);
   if (cut < 0) throw new Error('phx-twin.html must contain <div id="app">');
   const head = fragment.slice(0, cut).trim(), body = fragment.slice(cut + 1).trim();
@@ -18,6 +37,7 @@ export function buildIndex(fragment) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="3D digital twin of Phoenix Sky Harbor International Airport (KPHX) with live ADS-B traffic. Unofficial visualization, not for navigation or operational use.">
+<meta name="phx-build" content="${version}">
 <meta name="theme-color" content="#081014">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font-size:14px}img{max-width:100%}[hidden]{display:none!important}</style>
 ${head}

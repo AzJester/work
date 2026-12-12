@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { releaseFiles } from '../phx-digital-twin/tools/release_files.mjs';
 import { buildIndex } from '../phx-digital-twin/tools/build_index.mjs';
 import { FIELD, FT, normalize, predict } from '../phx-digital-twin/adsb.js';
 import { agl, inferStand, reportAge, status, weather, turnRate } from '../phx-digital-twin/data/runtime/fidelity.js';
@@ -16,8 +17,8 @@ test('field reference, local relief and touchdown',()=>{
 test('cache delay in milliseconds and seconds',()=>{
   const ms=1800000000000;
   for(const now of [ms,ms/1000]) assert.equal(reportAge({now},1.5,ms+4000),5.5);
-  assert.equal(reportAge({},3,ms),3);
-  assert.equal(reportAge({now:ms},-2,ms-5000),0);
+  assert.equal(reportAge({},3,ms),null);
+  assert.equal(reportAge({now:ms},-2,ms-5000),null);
 });
 test('age has separate airborne and surface limits',()=>{
   assert.equal(status(2,true),'Recent');
@@ -83,11 +84,16 @@ test('simulated parking respects wall clearance without changing source coordina
   assert.deepEqual(g.p,[0,0]);
 });
 
-test('all page modules are in the Pages deployment copy set',()=>{
-  for(const name of ['motion','live-motion','aircraft-motion','clock','traffic','fidelity','overview','replay','terminal','imagery','tower','garage','airframe','apron','atmosphere']){
-    const path='data/runtime/'+name+'.js';
+test('release checks cover the runtime, geometry, imagery and local Three.js',()=>{
+  const files=releaseFiles();
+  for(const path of ['index.html','app.js','adsb.js','data/airport.json','data/terrain.b64.txt','data/buildings.b64.txt',
+    'data/photo_airfield_4k.jpg','data/photo_metro.jpg','data/photo_tiles/2_4.jpg',
+    'vendor/three-0.160.0/build/three.module.min.js']){
+    assert.ok(files.has(path),path);
     assert.ok(readFileSync(new URL('../phx-digital-twin/'+path,import.meta.url)).length);
-    assert.ok(readFileSync(new URL('../phx-digital-twin/tools/check_deployment.mjs',import.meta.url),'utf8').includes(path));
+  }
+  for(const name of ['motion','live-motion','aircraft-motion','clock','traffic','fidelity','overview','replay','terminal','imagery','tower','garage','airframe','apron','atmosphere','assets','graphics']){
+    assert.ok(files.has('data/runtime/'+name+'.js'),name);
   }
 });
 

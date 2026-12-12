@@ -5,6 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="3D digital twin of Phoenix Sky Harbor International Airport (KPHX) with live ADS-B traffic. Unofficial visualization, not for navigation or operational use.">
+<meta name="phx-build" content="94df1df3de2938eb">
 <meta name="theme-color" content="#081014">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font-size:14px}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>PHX Sky Harbor Twin</title>
@@ -37,6 +38,8 @@ select{background:#203746;color:#f7f8fb;max-width:100%;padding:6px}
 :where(button,select,.tools a):hover{background-color:#304d5f}
 button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#gl:focus-visible,#studio>summary:focus-visible{outline-offset:-4px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 input{accent-color:var(--accent)}
 input::placeholder{color:#9eb9cc}
 h1,h2,h3,p{margin:0}
@@ -57,7 +60,8 @@ a{color:inherit}
 .chips{display:flex;align-items:center}
 .chip{font:600 12px var(--f-display);text-transform:uppercase;color:var(--dim);letter-spacing:.06em;white-space:nowrap}
 .chip+.chip{margin-left:10px;padding-left:10px;border-left:1px solid var(--line)}
-#chip-mode::before,.cs::before{content:'';display:inline-block;border-radius:50%;width:7px;height:7px;margin-right:6px;vertical-align:1px;background:currentColor}
+#chip-mode::before,#film-health::before,.cs::before{content:'';display:inline-block;border-radius:50%;width:7px;height:7px;margin-right:6px;vertical-align:1px;background:currentColor}
+#chip-mode.warn::before,#film-health.warn::before{border-radius:0;transform:rotate(45deg)}
 .sim{color:var(--violet)}.live{color:var(--go)}.warn{color:var(--stop)}
 #rightcol{position:absolute;top:var(--top);right:var(--right);display:flex;flex-direction:column;gap:10px;width:321px;max-height:calc(100% - var(--dock) - var(--top));pointer-events:none}
 #rightcol>*{pointer-events:auto}
@@ -99,7 +103,7 @@ a{color:inherit}
 #traffic footer,#no-flights{padding:10px 14px;color:var(--dim);font-size:12px;line-height:1.4;border-top:1px solid var(--line)}
 #no-flights{font-size:14px;text-align:center;padding:20px 14px}
 #detail{overflow:auto;padding:14px;display:flex;flex-flow:column;gap:11px;min-height:0;overscroll-behavior:contain}
-#d-summary,#d-more{display:none}
+#d-summary,#d-more,#d-scene{display:none}
 #d-cs{font:500 20px var(--f-mono);color:var(--accent)}
 #d-op{color:var(--dim);font-size:13px}
 .route{display:flex;align-items:center;gap:6px;font:13px var(--f-mono)}
@@ -132,7 +136,7 @@ a{color:inherit}
 #studio{left:var(--left);font-size:13px;z-index:3}
 #studio>summary{display:flex;gap:8px;align-items:center;padding:0 16px;min-height:51px;list-style:none;font-weight:600}
 #studio>summary::-webkit-details-marker{display:none}
-#studio[open]{padding:0 16px 12px;max-height:calc(100% - var(--top) - var(--bottom));width:min(326px,calc(100% - var(--left) - var(--right)));overflow:auto;overscroll-behavior:contain;background:#0c1c29fa}
+#studio[open]{padding:0 16px 12px;max-height:calc(100% - var(--top) - var(--bottom));width:min(326px,calc(100% - var(--left) - var(--right)));overflow:auto;overscroll-behavior:contain;background:#0c1c29fa;scroll-padding-block:58px 6px}
 #studio[open]>summary{position:sticky;top:0;padding:0;background:#0c1c29;color:var(--accent);font-size:15px;z-index:1}
 #studio[open]>summary::after{content:'×';margin-left:auto;font-size:22px;color:var(--fg)}
 #studio h3{border-top:1px solid var(--line);padding-top:11px;margin-top:12px}
@@ -142,18 +146,65 @@ a{color:inherit}
 #studio .seg button{min-height:34px;padding:6px 12px}
 #atmosphere{width:100%}
 #station,#studio p{line-height:1.45;color:var(--dim)}
+#scene-weather{line-height:1.4;margin-top:6px;color:var(--accent)}
+#match-weather[aria-pressed=true]{color:var(--go);border-color:var(--go)}
+.weather-actions{display:flex;gap:7px;margin-top:6px}
+.weather-actions button{flex:1;padding:6px}
 #sim-controls{margin-top:9px}
 #sim-controls p{margin-top:6px;font-size:12px}
 #tod{width:36%;padding:0}
 #todv,.flowrow b,kbd{font:12px var(--f-mono)}
 kbd{color:var(--accent)}
 #source,#notice{left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11px;text-shadow:0 1px 2px #000,0 0 6px #000;font-weight:500}
-#source{bottom:calc(8px + env(safe-area-inset-bottom));color:white}
+#source{bottom:calc(5px + env(safe-area-inset-bottom));color:white;background:#071621dc;border-radius:4px;padding:2px 6px;width:max-content;max-width:calc(100% - 8px);text-align:center;white-space:normal;overflow-wrap:anywhere}
 #notice{padding:6px 12px;border-radius:12px;bottom:var(--dock);pointer-events:none;background:var(--panel);font-size:14px}
 #notice:empty{display:none}
-#film{display:none;right:var(--right);background:#0d1b26c9}
-.film :is(#rightcol,#ident,#traffic,#labels,#bar,#zoom,#studio,#notice){display:none!important}
+#film{display:none;right:var(--right);background:#0d1b26e8}
+#film-health{display:block;margin-top:4px}
+.film :is(#rightcol,#ident,#traffic,#labels,#bar,#zoom,#studio){display:none!important}
 .film #film{display:block}
+#notice{z-index:4;max-width:calc(100% - 24px);white-space:normal}
+#camera-pad{position:fixed;inset:auto var(--right) var(--bottom) auto;margin:0;padding:12px;width:194px;max-height:calc(100% - var(--bottom) - var(--top));background:#0c1c29f5;color:var(--fg)}
+#camera-pad::backdrop{background:#08101830}
+#camera-pad .seg{margin:7px 0}
+.direction-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.direction-pad button{padding:3px;min-height:42px;display:grid;place-items:center}
+.direction-pad svg{width:18px;height:18px}
+[data-direction=up],[data-direction=down]{grid-column:2}
+[data-direction=left]{grid-column:1}
+#shortcut-option{display:flex;align-items:center;gap:8px;margin:6px 0}
+#keyboard-shortcuts{width:18px}
+#layers-dialog{width:min(94vw,770px);max-height:92dvh;overflow:auto;background:#0a1b28;color:var(--fg);border:1px solid #365661;border-radius:14px;padding:0 18px 18px;font:15px/1.4 var(--f-body);scroll-padding-block:72px 12px}
+#layers-dialog::backdrop{background:#030d16bf}
+#layers-dialog .hd{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0a1b28;position:sticky;top:0;padding:12px 0;z-index:1;border-bottom:1px solid var(--line)}
+#layers-dialog button{min-height:40px}
+#layers-dialog p,#layers-dialog dd{color:var(--dim);margin:6px 0}
+#layers-dialog a{color:var(--edge)}
+#layers-dialog summary{min-height:44px;padding:11px 0;color:var(--accent);font-weight:600}
+#layers-dialog dl{display:grid;grid-template-columns:26% auto;gap:8px 12px;margin:0 0 12px}
+#layers-dialog dt{font-weight:600}
+#layers-dialog dd{margin:0}
+#layers-dialog h3{color:var(--accent);padding-top:12px;border-top:1px solid var(--line);font:600 15px var(--f-body);letter-spacing:0;text-transform:none}
+.route-form,.route-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:14px;margin:10px 0}
+.route-form select{display:block;width:100%;min-height:40px;margin-top:5px}
+.route-stats span{padding:9px;background:#152f41;border-radius:6px;color:var(--dim)}
+.route-stats b{display:block;color:var(--fg);font-weight:600;font-size:16px}
+#layers-dialog #route-before{color:var(--accent)}
+#layers-dialog #route-after{color:var(--go)}
+#route-map{display:block;background:#06131e;width:100%;height:clamp(158px,24vh,255px);border-radius:8px}
+#layers-dialog .route-key{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px}
+.route-key span:first-child{color:var(--accent)}
+.route-key span:nth-child(2){color:var(--go)}
+.route-key span:nth-child(3){color:var(--stop)}
+@media(max-width:540px){
+  #layers-dialog{padding:0 12px 14px;font-size:14px}
+  #layers-dialog dl{display:block}
+  #layers-dialog dt{margin-top:9px}
+  .route-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .route-form label:last-child{grid-column:1/-1}
+  .route-stats span{padding:6px;font-size:12px}
+  .route-stats b{font-size:14px}
+}
 #replay{background:#09171f;color:#edf6fb;border:1px solid #365661;border-radius:12px;width:min(850px,95vw)}
 #replay::backdrop{background:#02090edb}
 #replay canvas,#replay input{width:100%;display:block;margin:14px 0}
@@ -198,6 +249,8 @@ kbd{color:var(--accent)}
   .film #film{bottom:var(--bottom)}
 }
 @media(max-width:560px){
+  #ident{max-width:calc(50% - var(--left))}
+  #chip-mode{white-space:normal}
   #ident h1 .code,#chip-count{display:none}
   #ident h1{font-size:15px}
   #ident{padding:9px}
@@ -218,7 +271,7 @@ kbd{color:var(--accent)}
   #ops button,.time-info{font-size:10px}
   #bar .seg button{padding-inline:5px}
   .metrics b{font-size:12px}
-  #source{font-size:9px}
+  #source{font-size:10px}
 }
 @media(max-height:570px){
   #traffic,#detail{max-height:calc(100% - var(--dock) - var(--top));background:#0b1926fa}
@@ -246,11 +299,14 @@ kbd{color:var(--accent)}
   #rightcol:has(#detail:not([hidden]))~#zoom button{width:40px;height:40px;border:0}
 }
 @media(max-width:830px),(max-height:519px){
+  #app:has(#traffic:not(.closed),#studio[open]) #detail{display:none}
   #app:has(#detail:not([hidden]),#traffic:not(.closed)) #studio:not([open]){display:none}
   #feed-note{font-size:11px}
   #detail{padding:10px;gap:7px}
   #detail .metrics div{padding:6px}
   #d-more{display:block;margin-left:auto}
+  #d-scene{display:block}
+  #detail .acts button{padding-inline:4px}
   #detail:not(.expanded) :is(.route,dl,.telemetry){display:none}
   #detail:not(.expanded) #d-summary{display:block;font-size:12px;color:var(--dim)}
   #detail.expanded{max-height:calc(100% - var(--dock) - var(--top));background:#0b1926fa}
@@ -261,6 +317,7 @@ kbd{color:var(--accent)}
   #detail{width:min(330px,46vw)}
 }
 @media(max-width:460px){
+  :root{--bottom:calc(35px + env(safe-area-inset-bottom))}
   #app:has(#detail:not([hidden]),#traffic:not(.closed)) #zoom{display:none}
 }
 @media(max-width:669px) and (max-height:405px){
@@ -296,11 +353,27 @@ kbd{color:var(--accent)}
 #load-msg{font-family:var(--f-mono);font-size:12px;color:var(--dim)}
 #loading.err #load-msg{color:var(--stop)}
 
+
+#run-panel{margin:auto;width:min(94vw,490px);max-height:92dvh;overflow:auto;background:#0a1b28;color:var(--fg);border:1px solid var(--line);padding:20px;border-radius:14px;font:15px/1.4 var(--f-body)}
+#run-panel::backdrop{background:#030d16bf}
+#run-panel .hd,#run-panel .run-actions{display:flex;align-items:center;gap:9px;justify-content:space-between}
+#run-panel h3{font:600 17px var(--f-body);margin:16px 0 8px;color:var(--accent)}
+#run-panel p{color:var(--dim);margin:8px 0 12px}
+#run-panel .run-stats{display:grid;grid-template-columns:1fr 1.65fr;gap:6px 12px;margin:0}
+#run-panel dt{color:var(--dim)}
+#run-panel dd{margin:0;overflow-wrap:anywhere}
+#run-panel .run-actions{margin:6px 0 14px}
+#run-panel input,#run-panel button{padding:8px 12px;min-height:42px;border:1px solid var(--line);border-radius:7px;color:inherit;background:#1c3244;font:600 15px var(--f-body)}
+#run-panel input{min-width:0;flex:1;font:13px var(--f-mono);background:#06131e}
+#run-panel button[type=submit]{background:var(--accent);color:#112434}
+#run-panel #run-id{font:13px var(--f-mono);color:var(--go)}
+#sim-controls .tools{margin-top:9px}
 </style>
 </head>
 <body>
 <div id="app">
-  <canvas id="gl" aria-label="3D view of Phoenix Sky Harbor International Airport"></canvas>
+  <canvas id="gl" tabindex="0" aria-label="3D view of Phoenix Sky Harbor International Airport" aria-describedby="camera-help"></canvas>
+  <span class="sr-only" id="camera-help">Arrow keys orbit the camera. Shift and arrows pan. Scene includes camera buttons.</span>
   <div id="labels"></div>
 
   <section id="ident" class="panel">
@@ -320,7 +393,7 @@ kbd{color:var(--accent)}
         <button id="mode-sim" aria-pressed="true" title="Rules-based traffic simulator">Simulated</button>
         <button id="mode-live" aria-pressed="false" title="Real aircraft positions from an ADS-B feed">Live ADS-B</button>
       </div>
-      <p id="feed-note" role="status" hidden></p>
+      <p id="feed-note" hidden></p>
     </section>
 
     <section id="detail" class="panel" hidden aria-labelledby="d-cs">
@@ -332,31 +405,41 @@ kbd{color:var(--accent)}
       <p id="d-summary"></p>
       <div class="route" id="d-route"><span id="d-from">—</span><i></i><span id="d-to">—</span></div>
       <div class="metrics">
-        <div><span>Altitude MSL</span><b id="d-alt">—</b></div>
+        <div><span id="d-alt-label">Altitude MSL</span><b id="d-alt">—</b></div>
         <div><span>Speed</span><b id="d-gs">—</b></div>
         <div><span>Track</span><b id="d-trk">—</b></div>
       </div>
-      <div class="acts"><button class="btn primary" id="d-follow">Follow</button><button class="btn" id="d-center">Center</button><button class="btn" id="d-chase">Chase</button></div>
+      <div class="acts"><button class="btn primary" id="d-follow">Follow</button><button class="btn" id="d-center">Center</button><button class="btn" id="d-chase">Chase</button><button class="btn" id="d-scene" aria-controls="studio">Scene</button></div>
       <dl>
         <dt>Flight phase</dt><dd id="d-ph">—</dd>
         <dt>Location</dt><dd id="d-gate">—</dd>
-        <dt>Report age</dt><dd id="d-age">—</dd>
+        <dt>Position age</dt><dd id="d-age">—</dd>
         <dt>Position source</dt><dd id="d-src">—</dd>
         <dt>Aircraft</dt><dd id="d-ty">—</dd>
         <dt>Registration</dt><dd id="d-reg">—</dd>
         <dt>Vertical rate</dt><dd id="d-vs">—</dd>
-        <dt>Height AGL</dt><dd id="d-agl">—</dd>
+        <dt>Est. height AGL</dt><dd id="d-agl">—</dd>
       </dl>
       <details class="telemetry"><summary>Position and identifiers</summary>
         <dl>
-          <dt>Latitude / longitude</dt><dd id="d-ll">—</dd>
-          <dt>East / north / up</dt><dd id="d-xyz">—</dd>
+          <dt id="d-ll-label">Latitude / longitude</dt><dd id="d-ll">—</dd>
+          <dt>Model E / N / up</dt><dd id="d-xyz">—</dd>
           <dt>Heading</dt><dd id="d-heading">—</dd>
           <dt>On ground</dt><dd id="d-gnd">—</dd>
           <dt>ICAO 24-bit</dt><dd id="d-hex">—</dd>
           <dt>Squawk</dt><dd id="d-sq">—</dd>
         </dl>
-        <p>Coordinates follow the displayed position. Height above ground uses modeled terrain.</p>
+        <dl id="d-live-data" hidden>
+          <dt>Feed</dt><dd id="d-provider">—</dd>
+          <dt>Fix UTC</dt><dd id="d-fix">—</dd>
+          <dt>Received UTC</dt><dd id="d-received">—</dd>
+          <dt>Barometric</dt><dd id="d-baro">—</dd>
+          <dt>Ellipsoid</dt><dd id="d-geom">—</dd>
+          <dt>Est. MSL at fix</dt><dd id="d-msl">—</dd>
+          <dt>Quality</dt><dd id="d-quality">—</dd>
+          <dt>Model lat / lon</dt><dd id="d-model-ll">—</dd>
+        </dl>
+        <p id="d-position-note">Height above ground uses modeled terrain.</p>
       </details>
     </section>
   </div>
@@ -364,7 +447,8 @@ kbd{color:var(--accent)}
   <section id="traffic" class="panel closed" aria-label="Traffic">
     <header>
       <div class="hd"><h2>Traffic</h2><button id="close-traffic" class="x" aria-label="Close traffic">×</button></div>
-      <input type="search" id="aircraft-search" aria-label="Search by flight, operator, gate, registration, type or ICAO address" placeholder="Flight, airline, gate, type or registration" autocomplete="off">
+      <input type="search" id="aircraft-search" aria-label="Search by flight, operator, gate, registration, type or ICAO address" aria-describedby="traffic-help" placeholder="Flight, airline, gate, type or registration" autocomplete="off">
+      <span id="traffic-help" class="sr-only">Down arrow moves to the first result. Use arrow keys to browse, Enter to select or Escape to close.</span>
       <div class="counts">
         <button class="count" data-group="arr" aria-pressed="false"><b id="n-arr">0</b><span id="l-arr">Inbound</span></button>
         <button class="count" data-group="dep" aria-pressed="false"><b id="n-dep">0</b><span id="l-dep">Outbound</span></button>
@@ -381,8 +465,8 @@ kbd{color:var(--accent)}
       </div>
     </header>
     <p id="no-flights" role="status" hidden></p>
-    <ul id="tlist" aria-label="Aircraft"></ul>
-    <footer>Choose a category to filter. Select a flight to locate it.</footer>
+    <ul id="tlist" aria-label="Aircraft" aria-describedby="traffic-help"></ul>
+    <footer>Arrow keys browse flights. Enter selects. Esc closes Traffic.</footer>
   </section>
 
   <nav id="bar" class="panel" aria-label="View controls">
@@ -419,6 +503,9 @@ kbd{color:var(--accent)}
     <div class="tools">
       <button data-cam="director" aria-pressed="false">Director</button><button id="review">Replay</button>
       <a id="map-link" href="?plan=1">2D plan</a><button id="stand-view">Gate E9</button>
+      <button id="run-open" aria-haspopup="dialog">Review tools</button>
+      <button id="layers-open" aria-haspopup="dialog">Layers &amp; routes</button>
+      <button id="move-camera" aria-haspopup="dialog" aria-controls="camera-pad">Move camera</button>
     </div>
     <div class="prefs">
       <div class="grp"><span class="eyebrow">Tags</span>
@@ -430,12 +517,17 @@ kbd{color:var(--accent)}
       </div>
       <h3>Airport weather</h3>
       <div id="station">Checking KPHX weather</div>
+      <div id="scene-weather" role="status"></div>
       <select id="atmosphere" aria-label="Atmosphere">
         <option value="auto">Use station weather</option>
         <option value="clear">Clear desert · preset</option>
         <option value="dust">Dust haze · preset</option>
         <option value="rain">Wet pavement · preset</option>
       </select>
+      <div class="weather-actions">
+        <button id="match-weather">Match sky &amp; wind to KPHX</button>
+        <button id="sim-wind" hidden>Use sim wind</button>
+      </div>
       <h3>Runway activity</h3>
       <div class="row flowrow"><span id="flow-arr-l">Arrivals</span><b id="flow-arr">—</b></div>
       <div class="row flowrow"><span id="flow-dep-l">Departures</span><b id="flow-dep">—</b></div>
@@ -458,7 +550,8 @@ kbd{color:var(--accent)}
         <button data-spd="12" aria-pressed="false">12×</button>
       </div>
     </div>
-      <p>Adjusts the clock and sunlight. Use Replay to review recent positions.</p>
+      <div class="tools"><button id="sim-pause">Pause traffic</button><button id="sim-step" disabled>Step 1/30 s</button></div>
+      <p>Pause traffic to step through a scenario. Review tools lets you restart or copy a scenario link.</p>
       </div>
     </div>
     <h3>Rendering</h3>
@@ -467,6 +560,8 @@ kbd{color:var(--accent)}
       <a id="vector-link">Vector airfield</a><a href="https://www.skyharbor.com/taxiwayu/" target="_blank" rel="noopener">Taxiway U ↗</a>
     </div>
     <details class="more"><summary>Controls and shortcuts</summary>
+      <label id="shortcut-option"><input type="checkbox" id="keyboard-shortcuts" checked>Enable single-key shortcuts</label>
+      <p>Focus the 3D view to use H, C or arrow keys. Arrows orbit and Shift with arrows pans. Use Move camera for touch controls.</p>
       <p>Drag to orbit, right-drag to pan and scroll or pinch to zoom. Use Go to for terminals, gates and runways.</p>
       <p><kbd>/</kbd> Find a flight · <kbd>Enter</kbd> Open first match<br><kbd>+</kbd> <kbd>−</kbd> Zoom · <kbd>H</kbd> Whole airport<br><kbd>C</kbd> Cinema · <kbd>Esc</kbd> Close</p>
       <p>Green marks recent positions, amber predicted, red stale and violet simulated. An empty stand may mean a parked aircraft has stopped reporting.</p>
@@ -479,9 +574,86 @@ kbd{color:var(--accent)}
     <div id="credits">Airfield: X-Plane Scenery Gateway via FlightGear · <span id="credit-imagery">Imagery: Copernicus Sentinel-2, Jun 2025</span> · Terrain: AWS Terrain Tiles · Buildings: Overture Maps (OSM, USGS lidar) · Unofficial visualization, not for navigation or operational use</div>
     </details>
   </details>
-  <div id="source"><span id="credit-traffic">Traffic: simulated</span> · Visual model only</div>
-  <button id="film">Exit cinema</button>
+  <div id="source"><span id="source-state">Simulated ADS-B</span><span id="credit-traffic"></span><span id="preset-credit"></span> · Train simulated · Visual model only</div>
+  <span id="feed-status" class="sr-only" role="status" aria-atomic="true"></span>
+  <button id="film" aria-label="Exit cinema">Exit cinema · <span id="film-light"></span><span id="film-health" aria-hidden="true"></span></button>
   <div id="notice" role="status"></div>
+  <dialog class="panel" id="camera-pad" aria-label="Move camera">
+    <div class="hd"><h2>Camera</h2><button class="x" id="close-camera" aria-label="Close camera controls">×</button></div>
+    <div class="seg" role="group" aria-label="Camera movement">
+      <button id="pad-orbit" aria-pressed="true">Orbit</button>
+      <button id="pad-pan" aria-pressed="false">Pan</button>
+    </div>
+    <div class="direction-pad">
+      <button data-direction="up" aria-label="Move up"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 13l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button data-direction="left" aria-label="Move left"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M13 3l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button id="pad-reset" aria-label="Reset view to the whole airport">Reset</button>
+      <button data-direction="right" aria-label="Move right"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 3l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button data-direction="down" aria-label="Move down"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    </div>
+  </dialog>
+  <dialog id="run-panel" aria-labelledby="run-title">
+    <div class="hd"><h2 id="run-title">Review tools</h2><button id="run-close" aria-label="Close review tools" autofocus>Close</button></div>
+    <h3>Session health</h3>
+    <dl class="run-stats">
+      <dt>Build</dt><dd id="run-build"></dd>
+      <dt>Traffic</dt><dd id="run-feed"></dd>
+      <dt>Scene</dt><dd id="run-health"></dd>
+      <dt>Frame rate</dt><dd id="run-timing"></dd>
+      <dt>Effective speed</dt><dd id="run-effective"></dd>
+      <dt>Skipped sim time</dt><dd id="run-drift"></dd>
+    </dl>
+    <div id="run-live">
+      <p>Review a timestamped snapshot while live updates continue. Choose Simulated in the main view to run a repeatable scenario.</p>
+      <button id="run-freeze">Review latest snapshot</button>
+    </div>
+    <form id="run-form" hidden>
+      <h3>Traffic scenario</h3>
+      <div id="run-id"></div>
+      <p>Restart with the same number to repeat the traffic sequence, or choose a new one. This clears current simulated traffic and pauses at the start.</p>
+      <label for="run-seed">Scenario seed</label>
+      <div class="run-actions"><input id="run-seed" required inputmode="numeric" maxlength="10" autocomplete="off"><button type="submit">Restart paused</button></div>
+      <label for="run-url">Current scenario from the start</label>
+      <div class="run-actions"><input id="run-url" readonly><button type="button" id="run-copy">Copy link</button></div>
+      <p id="run-message" role="status"></p>
+    </form>
+  </dialog>
+  <dialog id="layers-dialog" aria-labelledby="layers-title">
+    <div class="hd"><h2 id="layers-title">Layers &amp; routes</h2><button id="layers-close" aria-label="Close layers and routes" autofocus>Close</button></div>
+    <p id="active-imagery"></p>
+    <details>
+      <summary>Layer sources and effective dates</summary>
+      <dl>
+        <dt>Airfield and metro</dt><dd>USDA NAIP, <span id="layer-survey"></span>, via Microsoft Planetary Computer. Native 60 cm sampling. Apron equipment and stand surfaces may be reconstructed.</dd>
+        <dt>Regional imagery</dt><dd>Copernicus Sentinel-2, Jun 2025, 10 m. Regional terrain from AWS Terrain Tiles. Terrain survey date unknown.</dd>
+        <dt>Runways</dt><dd><a href="https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/2026-11-26/" target="_blank" rel="noopener">FAA airport records, 26 Nov 2026</a>. Surface elevations interpolate between published ends, including displaced 08. Centerline lighting absent on 08/26 and 07L/25R, unconfirmed on 07R/25L.</dd>
+        <dt>Taxiways and gates</dt><dd>X-Plane Scenery Gateway via FlightGear. Effective date unverified. B14 sites need confirmation. D11 through D18 lack verified stand coordinates.</dd>
+        <dt>Buildings</dt><dd>Overture Maps, Oct 2026 release. Terminal facades, tower, bridges and lighting are modeled. Construction dates and exact clearances unverified.</dd>
+        <dt>Train</dt><dd>Overture guideways. Six approximate platform locations. Heights, dwell and cars are simulated. <a href="https://www.skyharbor.com/ground-transportation/phx-sky-train/" target="_blank" rel="noopener">Airport train information</a></dd>
+        <dt>Weather and light</dt><dd>National Weather Service observations expire after 90 minutes. Presets change the scene independently. Match Clock uses the displayed Phoenix time.</dd>
+        <dt>Aircraft</dt><dd>Community surveillance or simulation. Check provider, last position age and prediction in aircraft details. Models and liveries are illustrative.</dd>
+      </dl>
+      <p>Model review on 12 Dec 2026. Independent of airport approval. No layer establishes current operational availability.</p>
+    </details>
+    <h3>What if a work zone blocked a taxi route?</h3>
+    <p>Compare simulated paths to a runway entry. This 60 m radius test zone never changes traffic and clears when you close the panel.</p>
+    <div class="route-form">
+      <label>A · Stand<select id="route-origin"></select></label>
+      <label>B · Entry<select id="route-end"></select></label>
+      <label>Work zone<select id="route-zone">
+        <option value="0">Off</option><option value="0.25">Quarter point</option>
+        <option value="0.5" selected>Midpoint</option><option value="0.75">Three-quarter point</option>
+      </select></label>
+    </div>
+    <canvas id="route-map" role="img" aria-label="Modeled taxi path comparison"></canvas>
+    <p class="route-key"><span>Dashed baseline</span><span>Solid alternative</span><span>Work zone</span><span>↑ North</span></p>
+    <div class="route-stats" role="status" aria-atomic="true">
+      <span>Baseline<b id="route-before"></b></span><span>Alternative<b id="route-after"></b></span><span>Change<b id="route-delta"></b></span>
+    </div>
+    <button id="route-clear">Clear work zone</button>
+    <h3>Construction history</h3>
+    <p><a href="https://www.skyharbor.com/about-phx/news-media/phx-check-in/2026/september-2026/taxiway-u-project-surpasses-55-completion-mark/" target="_blank" rel="noopener">Taxiway U · 15 Sep 2026</a> The airport reported construction in progress. Current commissioning status is unknown. This historical update adds no active route and is separate from the hypothetical work zone.</p>
+  </dialog>
   <dialog id="replay" aria-label="Session replay">
     <strong>Session replay · airport area</strong>
     <canvas width="1240" height="700"></canvas>
@@ -508,15 +680,53 @@ kbd{color:var(--accent)}
   </div>
 </div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/build/three.module.min.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/","./app.js":"./app.js?build=94df1df3de2938eb","./adsb.js":"./adsb.js?build=94df1df3de2938eb","./data/runtime/aircraft-motion.js":"./data/runtime/aircraft-motion.js?build=94df1df3de2938eb","./data/runtime/airfield.js":"./data/runtime/airfield.js?build=94df1df3de2938eb","./data/runtime/airframe.js":"./data/runtime/airframe.js?build=94df1df3de2938eb","./data/runtime/apron.js":"./data/runtime/apron.js?build=94df1df3de2938eb","./data/runtime/assets.js":"./data/runtime/assets.js?build=94df1df3de2938eb","./data/runtime/atmosphere.js":"./data/runtime/atmosphere.js?build=94df1df3de2938eb","./data/runtime/clock.js":"./data/runtime/clock.js?build=94df1df3de2938eb","./data/runtime/fidelity.js":"./data/runtime/fidelity.js?build=94df1df3de2938eb","./data/runtime/garage.js":"./data/runtime/garage.js?build=94df1df3de2938eb","./data/runtime/graphics.js":"./data/runtime/graphics.js?build=94df1df3de2938eb","./data/runtime/imagery.js":"./data/runtime/imagery.js?build=94df1df3de2938eb","./data/runtime/layers.js":"./data/runtime/layers.js?build=94df1df3de2938eb","./data/runtime/live-motion.js":"./data/runtime/live-motion.js?build=94df1df3de2938eb","./data/runtime/motion.js":"./data/runtime/motion.js?build=94df1df3de2938eb","./data/runtime/overview.js":"./data/runtime/overview.js?build=94df1df3de2938eb","./data/runtime/record.js":"./data/runtime/record.js?build=94df1df3de2938eb","./data/runtime/replay.js":"./data/runtime/replay.js?build=94df1df3de2938eb","./data/runtime/review.js":"./data/runtime/review.js?build=94df1df3de2938eb","./data/runtime/runway-survey.js":"./data/runtime/runway-survey.js?build=94df1df3de2938eb","./data/runtime/scenario.js":"./data/runtime/scenario.js?build=94df1df3de2938eb","./data/runtime/simulation.js":"./data/runtime/simulation.js?build=94df1df3de2938eb","./data/runtime/skytrain.js":"./data/runtime/skytrain.js?build=94df1df3de2938eb","./data/runtime/stands.js":"./data/runtime/stands.js?build=94df1df3de2938eb","./data/runtime/taxi-routing.js":"./data/runtime/taxi-routing.js?build=94df1df3de2938eb","./data/runtime/terminal.js":"./data/runtime/terminal.js?build=94df1df3de2938eb","./data/runtime/tower.js":"./data/runtime/tower.js?build=94df1df3de2938eb","./data/runtime/traffic.js":"./data/runtime/traffic.js?build=94df1df3de2938eb"}}</script>
 <script type="module">
-import { overview } from './data/runtime/overview.js?v=motion1';
-const probe = document.createElement('canvas');
-if (new URLSearchParams(location.search).has('plan') || !(probe.getContext('webgl2') || probe.getContext('webgl'))) {
-  overview();
-} else {
-  try { await import('./app.js?v=motion1'); }
-  catch (error) { console.error(error); overview(); }
+// The recovery controls must work even when neither external module loads.
+const loader=document.querySelector('#loading'), message=document.querySelector('#load-msg');
+const params=new URLSearchParams(location.search);
+function recovery(reason) {
+  if (!loader.isConnected || loader.hidden) return;
+  loader.classList.add('err');
+  message.textContent=reason;
+  if (loader.querySelector('button')) return;
+  const retry=document.createElement('button');
+  retry.textContent='Retry';
+  retry.style.cssText='background:var(--accent);color:#0d1921;padding:12px;border-radius:8px;min-height:44px';
+  retry.onclick=()=>location.reload();
+  message.after(retry);
+  if (!params.has('plan')) {
+    const plan=document.createElement('button'), url=new URL(location.href);
+    plan.textContent='Open 2D plan';
+    plan.style.cssText='background:#243e4b;color:white;padding:12px;border-radius:8px;min-height:44px';
+    url.searchParams.set('plan','1');
+    plan.onclick=()=>location.assign(url);
+    retry.after(plan);
+  }
+}
+const watchdog=setTimeout(()=>recovery('Startup is taking longer than expected. Check your connection.'),20000);
+async function openPlan(reason='') {
+  try {
+    const {overview}=await import('./data/runtime/overview.js');
+    await overview(reason);
+  } catch(error) {
+    console.error(error);
+    recovery('The airport plan could not load. Check your connection and try again.');
+  }
+}
+try {
+  if (params.has('plan')) await openPlan();
+  else {
+    try { await import('./app.js'); }
+    catch (error) {
+      console.error(error);
+      await openPlan('3D unavailable · Showing airport geometry only');
+    }
+  }
+} finally {
+  // A successful module import can still fail to paint its first frame.
+  // Keep recovery armed until the overlay has actually gone away.
+  if (!loader.isConnected || loader.hidden || loader.classList.contains('err')) clearTimeout(watchdog);
 }
 </script>
 </body>

@@ -1,4 +1,5 @@
-import { photoURL, surveyLabel } from './imagery.js?v=20250607';
+import { standCatalog, unmappedStands, appendUnavailable } from './stands.js';
+import { coreURL, photoURL, surveyLabel } from './imagery.js';
 
 // Shared north-up projection. Work in CSS pixels so pointer gestures and labels
 // stay consistent across display densities. The plan never depends on WebGL.
@@ -53,7 +54,7 @@ function pavementPath(p){
 }
 
 export function mapPlaces(ap) {
-  const gates=ap.gates.filter(g=>/^[A-F]\d+$/.test(g.name)).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
+  const gates=standCatalog(ap.gates).filter(g=>/^[A-F]\d+$/.test(g.name)).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
   const places=[{name:'Whole airport',x:0,n:0,zoom:1}];
   for(const [name,letters] of [['Terminal 3','EF'],['Terminal 4','ABCD']]){
     const group=gates.filter(g=>letters.includes(g.name[0]));
@@ -68,9 +69,7 @@ export function mapPlaces(ap) {
       zoom:5600/(Math.abs(a.p[0]-b.p[0])+740)});
   }
   for(const g of gates){
-    const copies=gates.filter(item=>item.name===g.name);
-    const suffix=copies.length>1?' · site '+(copies.indexOf(g)+1):'';
-    places.push({name:'Gate '+g.name+suffix,x:g.p[0],n:g.p[1],zoom:18,gate:g});
+    places.push({name:'Gate '+g.displayName,x:g.p[0],n:g.p[1],zoom:18,gate:g});
   }
   return places;
 }
@@ -128,7 +127,7 @@ export function mapCanvas(canvas,ap,view={},photo=null) {
   return {ctx,w,h,scale,screen,label,resetLabels(){boxes.length=baseLabelCount;}};
 }
 
-export async function overview(){
+export async function overview(reason=''){
   const root=document.getElementById('app');
   root.innerHTML=`
     <main id="plan">
@@ -172,6 +171,7 @@ export async function overview(){
       </footer>
     </main>`;
   const $=s=>root.querySelector(s),canvas=$('canvas'),select=$('select');
+  if(reason) $('#plan header div').append(' · '+reason);
   $('#map-3d').onclick=()=>{
     const url=new URL(location.href);url.searchParams.delete('plan');location.assign(url);
   };
@@ -179,18 +179,19 @@ export async function overview(){
   for(const b of controls)b.disabled=true;
   let ap;
   try{
-    const response=await fetch('data/airport.json');
+    const response=await fetch(coreURL('data/airport.json'),{signal:AbortSignal.timeout(15000)});
     if(!response.ok)throw Error();
     ap=await response.json();
     if(!ap.meta?.plane||!ap.pavements||!ap.gates||!ap.runways)throw Error();
   } catch {
     $('output').textContent='Airport geometry unavailable.';
     $('#plan-hint').textContent='Check your connection and retry.';
-    $('#map-fit').textContent='Retry';$('#map-fit').disabled=false;$('#map-fit').onclick=overview;
+    $('#map-fit').textContent='Retry';$('#map-fit').disabled=false;$('#map-fit').onclick=()=>overview(reason);
     return;
   }
   const places=mapPlaces(ap);
   places.forEach((p,i)=>select.add(new Option(p.name,String(i))));
+  appendUnavailable(select,unmappedStands(ap.gates));
   const free=new Option('Free view','free');free.disabled=true;select.add(free);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const terminals=places.filter(p=>p.name.startsWith('Terminal'));
@@ -222,7 +223,7 @@ export async function overview(){
       ctx.globalAlpha=Math.min(1,(view.zoom-1.4)*4);
       for(const p of places){
         if(!p.gate||p.gate===view.gate)continue;
-        const [u,v]=screen(p.x,p.n);label(p.gate.name,u,v-14,'#d5ffff',11);
+        const [u,v]=screen(p.x,p.n);label(p.gate.displayName,u,v-14,'#d5ffff',11);
       }
       ctx.globalAlpha=1;
     }

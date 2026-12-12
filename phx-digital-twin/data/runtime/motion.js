@@ -63,14 +63,19 @@ export function glide(g, dt, end, eye, aim) {
 export function stepTrain(tr, dt) {
   const lo = Math.min(20, tr.len/2), hi = tr.len - lo;
   if (tr.wait > 0) { tr.wait = Math.max(0, tr.wait-dt); return; }
-  const left = tr.dir === 1 ? hi - tr.s : tr.s - lo;
+  const stops = tr.stops?.length ? tr.stops : [lo, hi];
+  const next = tr.dir === 1 ? stops.find(s => s>tr.s)
+    : stops.findLast(s => s<tr.s);
+  const target = next ?? (tr.dir===1 ? stops.at(-1) : stops[0]);
+  const left = (target-tr.s)*tr.dir;
   const speed = Math.min(14, tr.speed + 1.4 * dt, Math.sqrt(2.4 * Math.max(0, left)));
   const travel = (tr.speed + speed) * .5 * dt;
   if (left <= Math.max(.001, travel)) {
-    tr.s = tr.dir === 1 ? hi : lo;
+    tr.s = target;
     tr.speed = 0;
-    tr.dir *= -1;
-    tr.wait = 25;
+    const terminal = tr.s===stops.at(-1) || tr.s===stops[0];
+    if (terminal) tr.dir *= -1;
+    tr.wait = terminal ? 25 : 18; // modeled dwell, independent of any real timetable
   } else {
     tr.s += tr.dir * travel;
     tr.speed = speed;

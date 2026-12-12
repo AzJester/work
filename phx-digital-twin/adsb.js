@@ -65,31 +65,64 @@ const altitude = v => bounded(v, -2000, 120000);
 const verticalRate = v => bounded(v, -60000, 60000);
 const age = v => Number.isFinite(v) && v >= 0;
 
-// Pressure altitude is not height: estimate the day's correction from aircraft that report both altitudes.
+// Only accepted, timestamped fixes participate. These conservative limits
+// are visualization heuristics, not an altimeter setting from a station.
 export function estimateQnhOffset(list) {
-  const d = [];
+  const byAircraft = new Map();
   for (const a of list || []) {
-    if (altitude(a?.alt_geom) && altitude(a.alt_baro) && a.alt_baro < 18000 && a.ground !== true)
-      d.push((a.alt_geom - a.alt_baro) * FT - FIELD.geoidM);
+    if (!a?.hasAge || !Number.isFinite(a.fixMs) || !bounded(a.seenPos, 0, 6) || a.ground || !a.hex ||
+        !altitude(a.geomFt) || !altitude(a.baroFt) || a.baroFt >= 18000 ||
+        !(Math.hypot(a.x, a.n) <= 30000)) continue;
+    const offset = (a.geomFt - a.baroFt) * FT - FIELD.geoidM;
+    if (Math.abs(offset) <= 1000 * FT) byAircraft.set(a.hex, offset);
   }
-  if (!d.length) return null;
-  d.sort((p, q) => p - q);
-  return d[Math.floor(d.length / 2)];
+  const d = [...byAircraft.values()].sort((p, q) => p - q);
+  if (d.length < 3) return null;
+  const median = a => (a[Math.floor((a.length - 1) / 2)] + a[Math.floor(a.length / 2)]) / 2;
+  const center = median(d), consensus = d.filter(v => Math.abs(v - center) <= 200 * FT);
+  return consensus.length >= 3 ? median(consensus) : null;
+}
+
+export function altitudeBias(previous, fixes, provider, now) {
+  const old = previous?.provider === provider && now - previous.time < 60 ? previous : null;
+  const offset = estimateQnhOffset(fixes);
+  if (offset == null) return old;
+  return { provider, time: now, offset: old ? old.offset * .7 + offset * .3 : offset };
+}
+
+export function setBaroEstimate(r, offsetM) {
+  if (r.altSrc !== 'baro') return;
+  r.mslFt = Number.isFinite(offsetM) ? r.baroFt + offsetM / FT : null;
+  // A visual fallback when no conversion is available. Never relabel raw
+  // pressure altitude as MSL, or feed a rendering clamp into the data panel.
+  r.alt = Math.max(0, (r.mslFt ?? r.baroFt) * FT - FIELD.elevM);
+}
+
+function qualityOf(a) {
+  const q = {};
+  for (const [key, max] of Object.entries({ nic:11, nac_p:11, nac_v:4, rc:100000, sil:3, gva:3 })) {
+    if (bounded(a[key], 0, max) && (key === 'rc' || Number.isInteger(a[key]))) q[key] = a[key];
+  }
+  if (typeof a.sil_type === 'string') q.sil_type = a.sil_type.slice(0, 32);
+  for (const key of ['mlat','tisb']) {
+    if (Array.isArray(a[key])) q[key] = a[key].filter(v => typeof v === 'string' && v.length < 40).slice(0, 64);
+  }
+  return q;
 }
 
 // One raw aircraft object -> the state the twin renders, or null when it has no usable position.
-export function normalize(a, qnhOffsetM = 0) {
+export function normalize(a, qnhOffsetM = null) {
   if (!a || !bounded(a.lat, -90, 90) || !bounded(a.lon, -180, 180)) return null;
   const hex = text(a.hex).toUpperCase();
   if (!/^[A-F0-9]{6}$/.test(hex)) return null;           // exclude non-ICAO tracks, including ~ duplicates
   const category = text(a.category).toUpperCase();
   if (/^C/.test(category)) return null;                    // surface vehicles and fixed obstacles
   const ground = a.alt_baro === 'ground' || a.ground === true;
-  let mslM = null, altSrc = 'none';
-  if (ground) { mslM = FIELD.elevM; altSrc = 'ground'; }
-  else if (altitude(a.alt_geom)) { mslM = a.alt_geom * FT - FIELD.geoidM; altSrc = 'geom'; }
-  else if (altitude(a.alt_baro)) { mslM = a.alt_baro * FT + (Number.isFinite(qnhOffsetM) ? qnhOffsetM : 0); altSrc = 'baro'; }
-  else return null;
+  const baroFt = altitude(a.alt_baro) ? a.alt_baro : null;
+  const geomFt = altitude(a.alt_geom) ? a.alt_geom : null;
+  if (!ground && geomFt == null && baroFt == null) return null;
+  const altSrc = ground ? 'ground' : geomFt != null ? 'geom' : 'baro';
+  const mslFt = altSrc === 'geom' ? geomFt - FIELD.geoidM / FT : null;
   const [x, n] = llToLocal(a.lat, a.lon);
   // The renderer requires finite velocities. Presence flags keep missing
   // reports distinct from measured zero when displaying and classifying them.
@@ -98,21 +131,25 @@ export function normalize(a, qnhOffsetM = 0) {
   const hdg = ground ? (trueHeading ?? (gs > 2.5 ? track : null)) : (track ?? trueHeading);
   const rate = verticalRate(a.geom_rate) ? a.geom_rate : verticalRate(a.baro_rate) ? a.baro_rate : null;
   const hasRate = !ground && rate != null;
-  const seen = age(a.seen_pos) ? a.seen_pos : age(a.seen) ? a.seen : null;
+  // readsb 'seen' is the age of any message, including non-position messages.
+  const seen = age(a.seen_pos) ? a.seen_pos : null;
   const emergency = text(a.emergency);
-  return {
+  const r = {
     hex, flight: text(a.flight), reg: text(a.r), type: text(a.t).toUpperCase(), category,
-    lat: a.lat, lon: a.lon, x, n, ground, alt: ground ? 0 : Math.max(0, mslM - FIELD.elevM), mslFt: mslM / FT, altSrc,
-    gs, hasSpeed, hasTrack: track != null, track: track ?? trueHeading ?? 0, trueHeading, hdg,
+    lat: a.lat, lon: a.lon, x, n, ground, alt: mslFt == null ? 0 : Math.max(0, mslFt * FT - FIELD.elevM),
+    baroFt, geomFt, mslFt, altSrc, quality: qualityOf(a),
+    gs, hasSpeed, hasTrack: track != null, track: track ?? 0, trueHeading, hdg,
     hasRate, vs: hasRate ? rate * FT / 60 : 0,
     squawk: text(a.squawk), src: text(a.type), hasAge: seen != null, seenPos: seen ?? 0,
     mil: Number.isInteger(a.dbFlags) && !!(a.dbFlags & 1), emergency: emergency === 'none' ? '' : emergency,
   };
+  setBaroEstimate(r, qnhOffsetM);
+  return r;
 }
 
 // Integrate a short turn, then coast along the tangent until the prediction cap.
 export function predict(rep, t) {
-  const dt = clamp(t - rep.t, 0, rep.ground ? 6 : 15);
+  const dt = rep.hasAge === false ? 0 : clamp(t - rep.t, 0, rep.ground ? 6 : 15);
   let dx = rep.vx * dt, dn = rep.vn * dt;
   const omega = rep.turn;
   if (Math.abs(omega) > .0001) {

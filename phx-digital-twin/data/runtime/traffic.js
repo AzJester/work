@@ -1,5 +1,21 @@
 // Keep the tiles, board, map tags and search results on one definition of traffic.
-import { status } from './fidelity.js?v=phx-ramp-2';
+import { status } from './fidelity.js';
+
+// Age refers to the source snapshot. Individual fixes can be older.
+// Keep the spoken status separate so a ticking clock does not interrupt users.
+export function feedHealth(live, connecting, now) {
+  if (!live.on) return connecting
+    ? {tone:'warn', label:'Sim · Connecting', announcement:'Connecting to ADS-B. Showing simulated traffic.'}
+    : {tone:'sim', label:'Simulated ADS-B', announcement:'Showing simulated traffic.'};
+  const age=Number.isFinite(live.snapshot) ? Math.max(0,Math.round(now-live.snapshot)) : null;
+  const state=live.fails ? 'Feed lost' : live.cached ? 'Cached' : age===null ? 'Time unknown' : age>12 ? 'Delayed' : 'Live ADS-B';
+  const time=age===null ? (state==='Time unknown'?'':' · Time unknown') : ' · '+age+' s';
+  return {
+    tone:state==='Live ADS-B'?'live':'warn',
+    label:state+time,
+    announcement:state==='Live ADS-B'?'ADS-B feed current.':'ADS-B. '+state+'.'
+  };
+}
 
 export function category(a) {
   if (a.live && a.grounded) return 'taxi';
@@ -11,7 +27,7 @@ export function category(a) {
 
 export function matchesText(a, query) {
   if (!query) return true;
-  const place = a.live ? a.liveSpot : a.gate?.name;
+  const place = a.live ? a.liveSpot : a.gate?.displayName ?? a.gate?.name;
   // A short stand code like E9 must not return E90 or a random hex address.
   const stand = /^(?:GATE\s*)?([A-F]\d{1,2}[A-Z]?)$/.exec(query);
   if (stand) return String(place || '').toUpperCase().split(/\W+/).includes(stand[1]);
@@ -37,6 +53,7 @@ const $=s=>document.querySelector(s);
 const assign=(node,value)=>{if(node.textContent!==String(value))node.textContent=value;};
 export function trafficBoard({fleet,selected,phaseOf,altitude,choose,refreshTags}){
   let filter='',query='';
+  let invoker=null;
   const panel=$('#traffic'), list=$('#tlist'), search=$('#aircraft-search'), sort=$('#order');
   const btn=$('#tbtn'), reset=$('#clear-search'), tiles=[...panel.querySelectorAll('[data-group]')];
   const rows=new Map();
@@ -61,6 +78,7 @@ export function trafficBoard({fleet,selected,phaseOf,altitude,choose,refreshTags
       row.remove(); rows.delete(id);
     }
     const now=performance.now()/1000;
+    const active=list.contains(document.activeElement)?document.activeElement:null;
     for(const [i,a] of items.entries()){
       let row=rows.get(a.id);
       if(!row){
@@ -70,8 +88,10 @@ export function trafficBoard({fleet,selected,phaseOf,altitude,choose,refreshTags
         rows.set(a.id,row);
       }
       const b=row.firstChild, [phase,cls]=phaseOf(a);
+      // One Tab stop even for a full afternoon board. Arrow keys traverse flights.
+      b.tabIndex=(active?active===b:i===0)?0:-1;
       const state=!a.live?'Simulated':!a.rep.hasAge?'Unknown':status(now-a.rep.t,a.rep.ground);
-      const place=a.live?a.liveSpot:a.gate&&a.phase!=='taxiout'?'Gate '+a.gate.name:a.rwyEnd?'RWY '+a.rwyEnd.id.replace(/^0/,''):'';
+      const place=a.live?a.liveSpot:a.gate&&a.phase!=='taxiout'?'Gate '+(a.gate.displayName ?? a.gate.name):a.rwyEnd?'RWY '+a.rwyEnd.id.replace(/^0/,''):'';
       const position=a.grounded?(place||'On ground'):altitude(a);
       b.classList.toggle('sel',a===selected());
       b.setAttribute('aria-pressed',String(a===selected()));
@@ -87,7 +107,7 @@ export function trafficBoard({fleet,selected,phaseOf,altitude,choose,refreshTags
       if(list.children[i]!==row){
         const focused=b===document.activeElement;
         list.insertBefore(row,list.children[i]||null);
-        if(focused)b.focus({preventScroll:true});
+        if(focused)b.focus();
       }
     }
   }
@@ -102,6 +122,8 @@ export function trafficBoard({fleet,selected,phaseOf,altitude,choose,refreshTags
     search.value='';filter='';change();
   }
   function open(on,focus=false){
+    const active=document.activeElement;
+    if(on&&!panel.contains(active))invoker=active;
     panel.classList.toggle('closed',!on);
     btn.setAttribute('aria-expanded',String(on));
     if(on){
@@ -109,7 +131,11 @@ export function trafficBoard({fleet,selected,phaseOf,altitude,choose,refreshTags
       update();
       if(focus){search.focus({preventScroll:true});search.select();}
     }else{
-      if(panel.contains(document.activeElement))btn.focus({preventScroll:true});
+      if(panel.contains(active)){
+        const restore=invoker!==document.body&&invoker?.getClientRects().length&&!invoker.disabled;
+        (restore?invoker:btn).focus();
+      }
+      invoker=null;
       list.replaceChildren();rows.clear();
     }
   }
@@ -119,7 +145,25 @@ export function trafficBoard({fleet,selected,phaseOf,altitude,choose,refreshTags
   };
   search.oninput=change;
   search.onkeydown=e=>{
+    if(e.isComposing)return;
+    if(e.key==='ArrowDown'&&list.firstChild){e.preventDefault();list.firstChild.firstChild.focus();}
     if(e.key==='Enter'&&list.firstChild){e.preventDefault();list.firstChild.firstChild.click();}
+  };
+  list.onfocusin=e=>{
+    if(!e.target.matches('button'))return;
+    const previous=list.querySelector('button[tabindex="0"]');
+    if(previous)previous.tabIndex=-1;
+    e.target.tabIndex=0;
+  };
+  list.onkeydown=e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||!e.target.matches('button'))return;
+    const row=e.target.parentElement;
+    const next={ArrowUp:row.previousElementSibling,ArrowDown:row.nextElementSibling,
+      Home:list.firstElementChild,End:list.lastElementChild};
+    if(!Object.hasOwn(next,e.key))return;
+    e.preventDefault();
+    if(next[e.key])next[e.key].firstElementChild.focus();
+    else if(e.key==='ArrowUp')search.focus();
   };
   sort.onchange=change;
   reset.onclick=()=>{clear();search.focus();};

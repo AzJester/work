@@ -219,7 +219,7 @@ jobs:
           cp -R assets astrion astrion-site astrion-division mission-intelligence mission-engineering LDAWIF geopresence black-hat-agent solutions-architect topo _site/
           # PHX digital twin: ship the page, modules and data, not the preprocessing scripts.
           mkdir -p _site/phx-digital-twin
-          cp -R phx-digital-twin/index.html phx-digital-twin/app.js phx-digital-twin/adsb.js phx-digital-twin/data _site/phx-digital-twin/
+          cp -R phx-digital-twin/index.html phx-digital-twin/app.js phx-digital-twin/adsb.js phx-digital-twin/data phx-digital-twin/vendor _site/phx-digital-twin/
           # Proposal War Room: ship the built application, not its sources. The build in dist/ is committed, and
           # tests/proposal-war-room-brand.test.mjs fails when it no longer matches the sources.
           mkdir -p _site/proposal-war-room
@@ -236,6 +236,33 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/app-updated.mjs --file _site/apps.html --remote
+
+      - name: Set up Node.js for the staged PHX check
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verify PHX in the Pages artifact before publication
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:4173/geopresence/
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory _site &
+          server=$!
+          trap 'kill "$server"' EXIT
+          npx playwright test tests/browser/phx-digital-twin.spec.mjs --grep @staged
+
+      - name: Save staged PHX evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phx-staged-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
 
       - name: Name the site artifact after this attempt
         # A run keeps the uploads of every attempt, and the publish step fails when two of them share a name.
@@ -292,3 +319,19 @@ jobs:
         run: |
           export PLAYWRIGHT_BASE_URL="${PAGES_URL%/}/geopresence/"
           npm run test:browser:production
+
+      - name: Verify PHX release assets and report relay availability
+        env:
+          PAGES_URL: "${{ needs.deploy.outputs.page_url }}"
+        run: TWIN_URL="${PAGES_URL%/}/phx-digital-twin/" node phx-digital-twin/tools/check_deployment.mjs
+
+      - name: Save deployed browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phx-production-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
