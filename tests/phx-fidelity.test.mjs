@@ -90,3 +90,13 @@ test('all page modules are in the Pages deployment copy set',()=>{
     assert.ok(readFileSync(new URL('../phx-digital-twin/tools/check_deployment.mjs',import.meta.url),'utf8').includes(path));
   }
 });
+
+test('KPHX WMO compound wind units, calm wind and gusts',()=>{
+  const sample=(value,unitCode='wmoUnit:km_h-1')=>({value,unitCode});
+  const p={timestamp:new Date().toISOString(),windSpeed:sample(18.52),windGust:sample(37.04)};
+  assert.equal(weather(p).knots,10);
+  assert.equal(weather(p).gust,20);
+  assert.equal(weather({...p,windSpeed:sample(0)}).knots,0);
+  assert.equal(weather({...p,windSpeed:sample(5,'wmoUnit:m_s-1')}).knots,10);
+  assert.equal(weather({...p,windSpeed:sample(10,'unknown')}).knots,null);
+});
