@@ -20,6 +20,8 @@ concurrency:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    outputs:
+      phx_relay: ${{ steps.specs.outputs.phx_relay }}
     permissions:
       contents: read
       # The browser spec selection reads this repository's workflow runs.
@@ -114,8 +116,10 @@ jobs:
             exit 1
           fi
 
+      # Also recover a missed PHX relay release after a failed or cancelled push.
+      # On an unknown baseline refresh the relay without expanding migration scope.
       - name: Install pinned Supabase CLI
-        if: steps.backend_changes.outputs.required == 'true'
+        if: steps.backend_changes.outputs.required == 'true' || needs.quality.outputs.phx_relay != 'false'
         uses: supabase/setup-cli@v1
         with:
           version: 2.101.0
@@ -182,7 +186,7 @@ jobs:
           done
 
       - name: Deploy ADS-B relay for the PHX digital twin
-        if: steps.backend_changes.outputs.required == 'true'
+        if: steps.backend_changes.outputs.required == 'true' || needs.quality.outputs.phx_relay != 'false'
         shell: bash
         # Public, read-only and secret-free: it relays one fixed area from a
         # community ADS-B API to the Pages origin. See supabase/functions/adsb-relay.

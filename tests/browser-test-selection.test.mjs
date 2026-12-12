@@ -211,6 +211,7 @@ test("the gate takes the short path only when every check agrees, and runs every
 
   const short = await gateDecision(env, using(green, ["mission-intelligence/index.html"]));
   assert.equal(short.all, false);
+  assert.equal(short.phxRelayChanged, false);
   assert.deepEqual(short.specs, ["app-hub-responsive.spec.mjs", "mission-intelligence.spec.mjs", "offline-routing.spec.mjs"]);
   assert.equal(short.comparedWith, "aaaaaaa, the last deploy that passed (run 254)");
   assert.deepEqual(asked, ["pages.yml:success", `${FULL_SUITE_WORKFLOW}:completed`], "it asks about deploys that passed, then about the nightly run");
@@ -237,6 +238,26 @@ test("the gate takes the short path only when every check agrees, and runs every
     assert.deepEqual(decision.specs, []);
     assert.equal(decision.reasons.length, 1);
   }
+});
+
+test("PHX recovers a relay release missed by an earlier failed deployment", async () => {
+  const base = "a".repeat(40);
+  const env = { GITHUB_EVENT_NAME: "push", GITHUB_TOKEN: "token", GITHUB_WORKFLOW_REF: "owner/repo/.github/workflows/pages.yml@refs/heads/main" };
+  const decision = await gateDecision(env, {
+    runs: async () => [{ head_sha: base, run_number: 101 }],
+    ancestor: () => true,
+    changed: sha => {
+      assert.equal(sha, base);
+      return ["supabase/functions/adsb-relay/relay.mjs", "phx-digital-twin/app.js"];
+    },
+  });
+  assert.equal(decision.all, true);
+  assert.equal(decision.phxRelayChanged, true);
+  assert.ok(job(pagesWorkflow, "quality").includes("phx_relay: ${{ steps.specs.outputs.phx_relay }}"));
+  const retry = "needs.quality.outputs.phx_relay != 'false'";
+  const steps = job(pagesWorkflow, "backend").split("- name: ");
+  assert.deepEqual(steps.filter(step => step.includes(retry)).map(step => step.split("\n")[0]),
+    ["Install pinned Supabase CLI", "Deploy ADS-B relay for the PHX digital twin"]);
 });
 
 test("the decision reads as a short report", () => {
