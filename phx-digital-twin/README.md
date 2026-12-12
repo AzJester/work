@@ -10,13 +10,21 @@ Unofficial visualization. Not for navigation or operational use.
 
 ## Start here
 
-The flyover opens south of Terminal 4. Pause it to inspect the scene or drag to orbit. **Go to** jumps to the whole airport, a terminal, a mapped passenger gate or a runway threshold. Inspect the [Southwest concourse](https://azjester.github.io/work/phx-digital-twin/?view=southwest) or the [control tower exterior](https://azjester.github.io/work/phx-digital-twin/?view=tower). The Tower camera looks out from the cab. The **Scene** drawer contains weather, tag density, replay, the 2D plan, simulation controls, rendering options and source credits.
+The flyover opens south of Terminal 4. Pause it to inspect the scene or drag to orbit. **Go to** moves the camera to the whole airport, a terminal, a mapped passenger gate or a runway threshold. Inspect the [Southwest concourse](https://azjester.github.io/work/phx-digital-twin/?view=southwest) or the [control tower exterior](https://azjester.github.io/work/phx-digital-twin/?view=tower). The Tower camera looks out from the cab. The **Scene** drawer contains weather, tag density, replay, the 2D plan, simulation controls, rendering options and source credits.
 
 **Match Clock** is the default. The sun follows the displayed Phoenix date and time, including darkness overnight. Midday, Afternoon, Twilight and Night affect lighting only. Explicit links can use `?light=noon`, `?light=gold`, `?light=dusk` or `?light=night`. Omit the parameter or use `?light=local` for Match Clock. Moving the simulation time slider restores Match Clock. **Now** resets to Phoenix time and 1× speed. Switching back to 1× alone retains the selected time.
 
-The page tries live ADS-B first. Use [Gate E9 in simulation](https://azjester.github.io/work/phx-digital-twin/?traffic=sim&view=gates) to explore without the aircraft feed. Simulated flights and live reports never share a fleet. Open **Traffic** or press `/` to search by flight, operator, gate, registration, type or ICAO address. Select a category to filter, change sorting or choose Clear to reset. Select a row to locate an aircraft. Use Follow to move with it, Center for a single jump or Chase for a view from behind. On small screens, More reveals the full readout.
+The page tries live ADS-B first. Use [Gate E9 in simulation](https://azjester.github.io/work/phx-digital-twin/?traffic=sim&view=gates) to explore without the aircraft feed. Simulated flights and live reports never share a fleet. Open **Traffic** or press `/` to search by flight, operator, gate, registration, type or ICAO address. Select a category to filter, change sorting or choose Clear to reset. Select a row to locate an aircraft. Use Follow to move with it, Center for a one-time move or Chase for a view from behind. On small screens, More reveals the full readout.
 
-**Scene → Replay** keeps up to 300 snapshots sampled every two seconds in tab memory. Step through a frozen selection, play at two snapshots per second or isolate a callsign. Latest refreshes the timeline. The 3D scene continues running. Browser throttling and simulation speed affect the time covered. Every snapshot retains the displayed source, Phoenix date, local time and UTC time.
+**Scene → Replay** keeps up to 300 snapshots sampled every two seconds in tab memory. Step through a frozen selection, play at 4× the recording speed or isolate a callsign. Playback interpolates between matching, usable tracks. Use Back and Next for the exact recorded samples. Latest refreshes the timeline. The 3D scene continues running. Browser throttling and simulation speed affect the time covered. Every snapshot retains the displayed source, Phoenix date, local time and UTC time.
+
+## Camera and aircraft motion
+
+Drag or scroll to take over during a move. Direct links open at the requested view. With reduced motion enabled in your system settings, the flyover starts paused and navigation moves directly to its destination. The tower cab opens immediately to avoid passing through the building.
+
+The flyover balances distance traveled with the amount the camera turns. Chase eases around heading changes, including turns through north. Simulated aircraft ease into taxi turns, flare on final approach and settle onto the nose gear. Live corrections blend the displayed position and velocity without changing the source report. Large position jumps, lost tracks and surface contacts can still produce abrupt changes.
+
+The viewer limits terrain drawing to visible sections. When sustained rendering load slows the browser, it can lower the 3D drawing resolution and cap desktop shadows at 2048 pixels. Text and controls stay at screen resolution. The 3D resolution recovers gradually when performance improves. Frame rate depends on the device.
 
 ## June 2025 photography and architecture
 
@@ -97,6 +105,7 @@ Use the compass to face north. Drag to orbit, right-drag to pan, and scroll or p
 
 ## Files
 
+- `data/runtime/motion.js` handles camera motion, train stops and the frame budget. `aircraft-motion.js` handles flight attitude and simulated turns. `live-motion.js` reconciles successive live observations.
 - `data/runtime/clock.js` computes solar angles, Phoenix time and presets. `traffic.js` manages aircraft filters and the traffic list. `overview.js` and `replay.js` share the same north-up projection.
 
 - `phx-twin.html`: the page as published to claude.ai artifacts. Edit this.

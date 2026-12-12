@@ -11,6 +11,47 @@ export function viewport(w,h,{x=0,n=0,zoom=1}={}) {
   };
 }
 
+function viewSpan(a,b){
+  return Math.hypot((b.x-a.x)/5600,(b.n-a.n)/3200)*Math.min(a.zoom,b.zoom);
+}
+
+// Geometric zoom keeps the apparent rate stable. Moving the center in
+// reciprocal zoom keeps the position under the pointer fixed throughout.
+export function planFrame(from,to,elapsed,duration,direct=false) {
+  if(elapsed>=duration)return to;
+  if(elapsed<=0)return from;
+  const t=elapsed/duration;
+  const u=direct ? 1-(1-t)**3 : t*t*(3-2*t);
+  const ratio=from.zoom/to.zoom,dist=ratio**u;
+  const f=Math.abs(ratio-1)<1e-8 ? u : (dist-1)/(ratio-1);
+  const x=from.x+(to.x-from.x)*f,n=from.n+(to.n-from.n)*f;
+  // Pull back on longer jumps between close-up gate views.
+  const pullback=direct ? 1 : 1+4*u*(1-u)*Math.max(0,viewSpan(from,to)-1);
+  return {x,n,zoom:Math.max(1,from.zoom/dist/pullback)};
+}
+
+export function movePlan(view,w,h,dx,dy,factor=1,u=w/2,v=h/2) {
+  const zoom=Math.min(24,Math.max(1,view.zoom*factor));
+  if(zoom===1)return {x:0,n:0,zoom};
+  const [x,n]=viewport(w,h,view).world(u,v);
+  const [east,north]=viewport(w,h,{zoom}).world(u+dx,v+dy);
+  return {zoom,x:Math.min(2650,Math.max(-2650,x-east)),n:Math.min(1450,Math.max(-1550,n-north))};
+}
+
+// Compile the pavement rings once, outside the gesture/animation hot path.
+const pavementPaths=new WeakMap();
+function pavementPath(p){
+  if(pavementPaths.has(p))return pavementPaths.get(p);
+  const path=new Path2D();
+  for(const r of p.rings){
+    path.moveTo(r[0],r[1]);
+    for(let i=2;i<r.length;i+=2)path.lineTo(r[i],r[i+1]);
+    path.closePath();
+  }
+  pavementPaths.set(p,path);
+  return path;
+}
+
 export function mapPlaces(ap) {
   const gates=ap.gates.filter(g=>/^[A-F]\d+$/.test(g.name)).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
   const places=[{name:'Whole airport',x:0,n:0,zoom:1}];
@@ -52,17 +93,13 @@ export function mapCanvas(canvas,ap,view={},photo=null) {
   ctx.translate(...screen(0,0));ctx.scale(scale,-scale);
   ctx.globalAlpha=photo ? .34 : 1;
   for(const p of ap.pavements){
-    ctx.beginPath();
-    for(const r of p.rings){
-      ctx.moveTo(r[0],r[1]);
-      for(let i=2;i<r.length;i+=2)ctx.lineTo(r[i],r[i+1]);
-      ctx.closePath();
-    }
-    ctx.fillStyle=p.surf===2?'#395462':'#223e4b';ctx.fill('evenodd');
+    ctx.fillStyle=p.surf===2?'#395462':'#223e4b';
+    ctx.fill(pavementPath(p),'evenodd');
   }
   ctx.restore();
   const boxes=[];
   function label(text,x,y,color,size=12,priority=false){
+    if(x<0||y<0||x>w||y>h)return;
     ctx.font='600 '+size+'px monospace';
     ctx.textAlign='center';ctx.textBaseline='middle';
     const width=ctx.measureText(text).width+10, height=size+6;
@@ -87,7 +124,8 @@ export function mapCanvas(canvas,ap,view={},photo=null) {
     const [u,v]=screen(...g.p);
     ctx.fillStyle='#7af1eb';ctx.beginPath();ctx.arc(u,v,Math.min(4,scale*5+1),0,Math.PI*2);ctx.fill();
   }
-  return {ctx,w,h,scale,screen,label};
+  const baseLabelCount=boxes.length;
+  return {ctx,w,h,scale,screen,label,resetLabels(){boxes.length=baseLabelCount;}};
 }
 
 export async function overview(){
@@ -101,7 +139,7 @@ export async function overview(){
         #plan header>div:first-child{margin-right:auto}
         #plan footer{justify-content:space-between}
         #plan button,#plan select{font:600 14px var(--f-body);background:#20363e;border:1px solid #43616c;border-radius:7px;color:var(--fg);min-height:40px;padding:6px 12px;cursor:pointer}
-        #plan canvas{width:100%;height:100%;min-width:0;cursor:grab}
+        #plan canvas{width:100%;height:100%;min-width:0;cursor:grab;touch-action:none}
         #plan canvas:active{cursor:grabbing}
         #plan canvas:focus-visible{outline-offset:-3px}
         #plan #map-3d{color:#131719;background:var(--accent)}
@@ -154,26 +192,39 @@ export async function overview(){
   const places=mapPlaces(ap);
   places.forEach((p,i)=>select.add(new Option(p.name,String(i))));
   const free=new Option('Free view','free');free.disabled=true;select.add(free);
-  let view=places[0],photo=null,queued=false;
-  const project=()=>viewport(canvas.clientWidth,canvas.clientHeight,view);
-  function draw(){
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const terminals=places.filter(p=>p.name.startsWith('Terminal'));
+  let view=places[0],photo=null,queued=false,motion=null;
+  function draw(now){
     queued=false;
     if(!canvas.clientWidth || !canvas.clientHeight)return;
+    if(motion){
+      const {from,to,start,duration,direct}=motion;
+      view=reduced.matches ? to : planFrame(from,to,now-start,duration,direct);
+      if(view===to)motion=null;
+      else {motion.last=now;repaint();}
+    }
     const {ctx,w,h,scale,screen,label}=mapCanvas(canvas,ap,view,photo);
     if(view.zoom<3){
-      for(const p of places.filter(p=>p.name.startsWith('Terminal'))){
+      ctx.globalAlpha=Math.min(1,(3-view.zoom)*2);
+      for(const p of terminals){
         const name=scale<.115?p.name.replace('Terminal ','T'):p.name;
         label(name,...screen(p.x,p.n),'#b4fffa');
       }
+      ctx.globalAlpha=1;
     }
     if(view.gate){
       const [u,v]=screen(...view.gate.p);
       ctx.lineWidth=2;ctx.strokeStyle='#ffcb6d';ctx.beginPath();ctx.arc(u,v,10,0,2*Math.PI);ctx.stroke();
       label(view.name,u,v-22,'#ffcb6d',14,true);
     }
-    if(view.zoom>1.4)for(const p of places){
-      if(!p.gate||p.gate===view.gate)continue;
-      const [u,v]=screen(p.x,p.n);label(p.gate.name,u,v-14,'#d5ffff',11);
+    if(view.zoom>1.4){
+      ctx.globalAlpha=Math.min(1,(view.zoom-1.4)*4);
+      for(const p of places){
+        if(!p.gate||p.gate===view.gate)continue;
+        const [u,v]=screen(p.x,p.n);label(p.gate.name,u,v-14,'#d5ffff',11);
+      }
+      ctx.globalAlpha=1;
     }
     label('↑ N',w-33,23,'#fff',14,true);
     const meters=[2000,1000,500,250,100,50,25,10].find(m=>m*scale<=110)||5;
@@ -181,24 +232,34 @@ export async function overview(){
     ctx.fillStyle='#05121ee0';ctx.fillRect(12,h-43,length+16,35);
     ctx.fillStyle='#effaff';ctx.fillRect(20,h-17,length,2);
     ctx.fillText(meters+' m',20+length/2,h-28);
-    controls[0].disabled=view.zoom<=1;controls[1].disabled=view.zoom>=24;
-    const status=(select.selectedOptions[0]?.textContent||'Free view')+' · '+Number(view.zoom.toFixed(1))+'×';
+    const target=motion?.to||view;
+    controls[0].disabled=target.zoom<=1;controls[1].disabled=target.zoom>=24;
+    const status=(select.selectedOptions[0]?.textContent||'Free view')+' · '+Number(target.zoom.toFixed(1))+'×';
     if($('output').textContent!==status)$('output').textContent=status;
   }
   function repaint(){
     if(!queued){queued=true;requestAnimationFrame(draw);}
   }
-  function choose(i){
-    view=places[i];select.value=String(i);repaint();
+  function navigate(to,direct=false,immediate=false){
+    if(immediate||reduced.matches||(to.zoom===view.zoom&&to.x===view.x&&to.n===view.n)){
+      motion=null;view=to;
+    }else{
+      const duration=direct ? 210 : Math.min(1200,360+170*Math.abs(Math.log(to.zoom/view.zoom))+140*viewSpan(view,to));
+      // Fast wheel events can arrive more often than paints. Restart easing
+      // from the last painted view without repeatedly resetting the clock.
+      const start=direct&&motion?.direct ? motion.last : performance.now();
+      motion={from:view,to,direct,start,last:start,duration};
+    }
+    repaint();
   }
-  function moveBy(dx,dy,factor=1,u=canvas.clientWidth/2,v=canvas.clientHeight/2){
-    const before=project().world(u,v);
-    view={zoom:Math.min(24,Math.max(1,view.zoom*factor)),x:view.x,n:view.n};
-    const after=project().world(u+dx,v+dy);
-    view.x=Math.min(2650,Math.max(-2650,view.x+before[0]-after[0]));
-    view.n=Math.min(1450,Math.max(-1550,view.n+before[1]-after[1]));
-    if(view.zoom===1)return choose(0);
-    select.value='free';repaint();
+  function choose(i){
+    select.value=String(i);navigate(places[i]);
+  }
+  function moveBy(dx,dy,factor,u,v,immediate=false){
+    const base=!immediate&&motion?.direct ? motion.to : view;
+    const to=movePlan(base,canvas.clientWidth,canvas.clientHeight,dx,dy,factor,u,v);
+    select.value=to.zoom===1?'0':'free';
+    navigate(to,true,immediate);
   }
   select.onchange=()=>choose(Number(select.value));select.disabled=false;
   controls[2].disabled=false;controls[2].onclick=()=>choose(0);
@@ -210,12 +271,15 @@ export async function overview(){
     const [a,b=a]=pointers.values();
     return [(a[0]+b[0])/2,(a[1]+b[1])/2,Math.max(1,Math.hypot(b[0]-a[0],b[1]-a[1]))];
   }
-  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,position(e));};
+  canvas.onpointerdown=e=>{
+    if(motion){motion=null;select.value=view.zoom===1?'0':'free';repaint();}
+    canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,position(e));
+  };
   canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=e=>pointers.delete(e.pointerId);
   canvas.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;
     const [x,y,d]=gesture();pointers.set(e.pointerId,position(e));
-    const [u,v,s]=gesture();moveBy(u-x,v-y,s/d,x,y);
+    const [u,v,s]=gesture();moveBy(u-x,v-y,s/d,x,y,true);
   };
   canvas.ondblclick=()=>choose(0);
   canvas.onkeydown=e=>{
