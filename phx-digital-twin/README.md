@@ -8,23 +8,27 @@ Browser-based 3D twin of Phoenix Sky Harbor International (KPHX), modeled on the
 
 Unofficial visualization. Not for navigation or operational use.
 
-## Scene and tracking preview
+## Start here
 
-The flyover opens on the south side of Terminal 4. Use the bottom controls for Gate E9, Orbit, Tower, Chase, Cinema or the traffic list. Escape exits Cinema. The **Scene** drawer contains the Director camera, weather options, speed, simulation clock, flow, label density, filters and source credits.
+The flyover opens south of Terminal 4. Pause it to inspect the scene or drag to orbit. **Go to** jumps to the whole airport, a terminal, a mapped passenger gate or a runway threshold. The **Scene** drawer contains weather, tag density, replay, the 2D plan, simulation controls, rendering options and source credits.
 
-Afternoon is a visual preset with the sun at approximately 17° elevation. The date follows Phoenix local time. **Match clock** uses the actual displayed time for sun position. The lighting menu never changes the traffic clock. A shared URL may specify `?light=local`, `?light=noon`, `?light=dusk` or `?light=night`. For an explicitly simulated view at the gates, use [Gate E9](https://azjester.github.io/work/phx-digital-twin/?traffic=sim&view=gates). The normal page still attempts live ADS-B first. Neither mode inserts synthetic aircraft into live traffic.
+**Match Clock** is the default. The sun follows the displayed Phoenix date and time, including darkness overnight. Midday, Afternoon, Twilight and Night affect lighting only. Explicit links can use `?light=noon`, `?light=gold`, `?light=dusk` or `?light=night`. Omit the parameter or use `?light=local` for Match Clock. Moving the simulation time slider restores Match Clock. **Now** resets to Phoenix time and 1× speed. Switching back to 1× alone retains the selected time.
 
-Replay stores the last 300 display snapshots at two-second intervals in memory and opens a separate north-up 2D review. Playback advances one snapshot every half second. Browser throttling and simulation speed affect elapsed time. Each snapshot carries its own source and timestamp. Closing replay returns to the current scene.
+The page tries live ADS-B first. Use [Gate E9 in simulation](https://azjester.github.io/work/phx-digital-twin/?traffic=sim&view=gates) to explore without the aircraft feed. Simulated flights and live reports never share a fleet. Open **Traffic** or press `/` to search by flight, operator, gate, registration, type or ICAO address. Select a category to filter, change sorting or choose Clear to reset. Select a row to locate an aircraft. Use Follow to move with it, Center for a single jump or Chase for a view from behind. On small screens, More reveals the full readout.
+
+**Scene → Replay** keeps up to 300 snapshots sampled every two seconds in tab memory. Step through a frozen selection, play at two snapshots per second or isolate a callsign. Latest refreshes the timeline. The 3D scene continues running. Browser throttling and simulation speed affect the time covered. Every snapshot retains the displayed source, Phoenix date, local time and UTC time.
+
+## Sources and limits
 
 - The stand reconstruction blends concrete and tire wear into the same world positions across overview and detail photos. Separate meshes draw mapped linework, modeled lead-ins and gate identifiers. It can leave photographic artifacts or cover small details. Use `?archive=1` to compare the underlying photography. Use `?vector=1` for painted pavement without the NAIP airfield layer. The source files are unchanged.
 - Gate equipment, wall finishes, roof plant, boarding bridges, tower cladding, airline paint, lighting, vehicle placement and pavement wear are illustrative. The airfield source may contain older or repeated gate numbers. No service vehicles are tracked. Simulated aircraft use wall clearance when parking. Bridges extend only for simulated parked aircraft. No surveyed architectural meshes or airline-specific model files were added.
 - The default weather mode reads [KPHX station observations](https://api.weather.gov/stations/KPHX/observations/latest) every five minutes, accepting observations up to 90 minutes old. It approximates visibility, sky coverage from the most extensive reported cloud layer, and wet surfaces. The rendered clouds are procedural. Presets are visual scenarios. In live mode the socks use station wind when available. Simulated socks follow synthetic flow.
-- Use `?eco=1` to limit resolution, tile count and geometry details or `?plan=1` for a static 2D fallback. The 2D plan also starts if the 3D module cannot initialize. Imagery and quality switches reload the page and reset replay.
+- Use `?eco=1` to limit resolution, tile count and geometry details or `?plan=1` for the [interactive 2D airport plan](https://azjester.github.io/work/phx-digital-twin/?plan=1) with pan, zoom, location search by menu and no moving traffic. The 2D plan also starts if the 3D module cannot initialize. Imagery and quality switches reload the page and reset replay.
 - The displayed airport reference is 1,135 ft MSL per the [FAA KPHX chart](https://aeronav.faa.gov/d-tpp/2612/00322RY25R.PDF). The source files retain the original reference. When loading terrain, the renderer corrects its datum away from the flattened apron and blends the correction across the original 500 m transition. AGL uses modeled terrain relief. Pavement remains planar and the absolute vertical alignment has not been surveyed.
 - Recent means a report up to two seconds old. Predicted positions use a four-second bounded turn model followed by straight-line motion. Stale begins after six seconds on the surface or 15 seconds airborne. Tracks expire at 60 seconds including during feed outages. Ages include relay cache delay when timestamped, but depend on clock agreement and upstream timestamps. The colors describe age, not measured accuracy.
 - Gate proximity uses distance, heading and competing stands. Flow estimates expire after three minutes without new approach evidence. Runway labels require two fresh reports near a unique threshold axis, classify arrival and departure independently, and expire after three minutes. They do not represent clearances or runway availability.
 
-Test from the repository root with `node --test tests/phx-fidelity.test.mjs`.
+See the [application review and verification steps](REVIEW.md). Run `node --test tests/phx-*.test.mjs` from the repository root for the PHX checks.
 
 ## What is real and what is simulated
 
@@ -82,9 +86,11 @@ Most ground detail comes from photography, so it looks right from above and flat
 
 ## Controls
 
-In Orbit, Flyover and Tower views, click any aircraft or list row to inspect and follow it. Zoom with the + and − buttons, scroll wheel, pinch or the + and − keys (in the tower cab, zoom narrows the field of view). The frame button resets to the whole airport.
+Use the compass to face north. Drag to orbit, right-drag to pan, and scroll or pinch to zoom. Zoom buttons and the + and − keys also work. In the tower cab the zoom controls narrow or widen the field of view. The frame button or H resets the view to the entire airport. Press C for Cinema and Escape to exit or dismiss a panel. Press / to find a flight and Enter to inspect the first match. Shortcuts stay out of text fields and menus.
 
 ## Files
+
+- `data/runtime/clock.js` computes solar angles, Phoenix time and presets. `traffic.js` manages aircraft filters and the traffic list. `overview.js` and `replay.js` share the same north-up projection.
 
 - `phx-twin.html`: the page as published to claude.ai artifacts. Edit this.
 - `index.html`: standalone build for static hosting. Generated by `node phx-digital-twin/tools/build_index.mjs`; a test fails if it is stale.

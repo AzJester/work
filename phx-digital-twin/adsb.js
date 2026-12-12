@@ -39,12 +39,38 @@ export function llToLocal(lat, lon) {
   return [x, n];
 }
 
+// Invert the same local transverse Mercator projection used for the airfield.
+// The datum's tangent-plane scale provides an initial estimate and a stable
+// residual correction across the PHX feed area. Returns [latitude, longitude].
+const sin0 = Math.sin(FIELD.lat0 * DEG), w0 = Math.sqrt(1 - E2 * sin0 * sin0);
+const metersLat = DEG * A * (1 - E2) / w0 ** 3;
+const metersLon = DEG * A * Math.cos(FIELD.lat0 * DEG) / w0;
+export function localToLL(x, n) {
+  let lat = FIELD.lat0 + n / metersLat, lon = FIELD.lon0 + x / metersLon;
+  for (let i = 0; i < 4; i++) {
+    const [east, north] = llToLocal(lat, lon);
+    lat += (n - north) / metersLat;
+    lon += (x - east) / metersLon;
+  }
+  return [lat, lon];
+}
+
 // ---------------------------------------------------------------- altitude handling
+const bounded = (v, low, high) => Number.isFinite(v) && v >= low && v <= high;
+const text = v => typeof v === 'string' ? v.trim() : '';
+const degrees = v => bounded(v, 0, 360) ? v % 360 : null;
+// Broad display limits for a civil airport, in the original feed units.
+// Reject sentinels and impossible samples instead of clipping them to a limit.
+const altitude = v => bounded(v, -2000, 120000);
+const verticalRate = v => bounded(v, -60000, 60000);
+const age = v => Number.isFinite(v) && v >= 0;
+
 // Pressure altitude is not height: estimate the day's correction from aircraft that report both altitudes.
 export function estimateQnhOffset(list) {
   const d = [];
   for (const a of list || []) {
-    if (typeof a.alt_geom === 'number' && typeof a.alt_baro === 'number' && a.alt_baro < 18000) d.push((a.alt_geom - a.alt_baro) * FT - FIELD.geoidM);
+    if (altitude(a?.alt_geom) && altitude(a.alt_baro) && a.alt_baro < 18000 && a.ground !== true)
+      d.push((a.alt_geom - a.alt_baro) * FT - FIELD.geoidM);
   }
   if (!d.length) return null;
   d.sort((p, q) => p - q);
@@ -53,30 +79,34 @@ export function estimateQnhOffset(list) {
 
 // One raw aircraft object -> the state the twin renders, or null when it has no usable position.
 export function normalize(a, qnhOffsetM = 0) {
-  if (!a || typeof a.lat !== 'number' || typeof a.lon !== 'number' || !a.hex) return null;
-  const hex = String(a.hex).toUpperCase();
-  if (hex.startsWith('~')) return null;                    // TIS-B / non-ICAO tracks duplicate real targets
-  const category = a.category || '';
+  if (!a || !bounded(a.lat, -90, 90) || !bounded(a.lon, -180, 180)) return null;
+  const hex = text(a.hex).toUpperCase();
+  if (!/^[A-F0-9]{6}$/.test(hex)) return null;           // exclude non-ICAO tracks, including ~ duplicates
+  const category = text(a.category).toUpperCase();
   if (/^C/.test(category)) return null;                    // surface vehicles and fixed obstacles
   const ground = a.alt_baro === 'ground' || a.ground === true;
   let mslM = null, altSrc = 'none';
   if (ground) { mslM = FIELD.elevM; altSrc = 'ground'; }
-  else if (typeof a.alt_geom === 'number') { mslM = a.alt_geom * FT - FIELD.geoidM; altSrc = 'geom'; }
-  else if (typeof a.alt_baro === 'number') { mslM = a.alt_baro * FT + qnhOffsetM; altSrc = 'baro'; }
+  else if (altitude(a.alt_geom)) { mslM = a.alt_geom * FT - FIELD.geoidM; altSrc = 'geom'; }
+  else if (altitude(a.alt_baro)) { mslM = a.alt_baro * FT + (Number.isFinite(qnhOffsetM) ? qnhOffsetM : 0); altSrc = 'baro'; }
   else return null;
   const [x, n] = llToLocal(a.lat, a.lon);
-  const gs = (typeof a.gs === 'number' ? a.gs : 0) * KT;
-  const track = typeof a.track === 'number' ? a.track : null;
-  const trueHdg = typeof a.true_heading === 'number' ? a.true_heading : null;
-  // on the ground, course over ground is noise below a few knots: prefer reported heading
-  const hdg = ground ? (trueHdg ?? (gs > 2.5 ? track : null)) : (track ?? trueHdg);
-  const rate = typeof a.geom_rate === 'number' ? a.geom_rate : (typeof a.baro_rate === 'number' ? a.baro_rate : 0);
+  // The renderer requires finite velocities. Presence flags keep missing
+  // reports distinct from measured zero when displaying and classifying them.
+  const hasSpeed = bounded(a.gs, 0, 2500), gs = hasSpeed ? a.gs * KT : 0;
+  const track = degrees(a.track), trueHeading = degrees(a.true_heading);
+  const hdg = ground ? (trueHeading ?? (gs > 2.5 ? track : null)) : (track ?? trueHeading);
+  const rate = verticalRate(a.geom_rate) ? a.geom_rate : verticalRate(a.baro_rate) ? a.baro_rate : null;
+  const hasRate = !ground && rate != null;
+  const seen = age(a.seen_pos) ? a.seen_pos : age(a.seen) ? a.seen : null;
+  const emergency = text(a.emergency);
   return {
-    hex, flight: (a.flight || '').trim(), reg: a.r || '', type: (a.t || '').toUpperCase(), category,
+    hex, flight: text(a.flight), reg: text(a.r), type: text(a.t).toUpperCase(), category,
     lat: a.lat, lon: a.lon, x, n, ground, alt: ground ? 0 : Math.max(0, mslM - FIELD.elevM), mslFt: mslM / FT, altSrc,
-    gs, hasTrack: track != null, track: track ?? trueHdg ?? 0, hdg, vs: ground ? 0 : rate * FT / 60,
-    squawk: a.squawk || '', src: a.type || '', seenPos: typeof a.seen_pos === 'number' ? a.seen_pos : (typeof a.seen === 'number' ? a.seen : 0),
-    mil: !!((a.dbFlags || 0) & 1), emergency: a.emergency && a.emergency !== 'none' ? a.emergency : '',
+    gs, hasSpeed, hasTrack: track != null, track: track ?? trueHeading ?? 0, trueHeading, hdg,
+    hasRate, vs: hasRate ? rate * FT / 60 : 0,
+    squawk: text(a.squawk), src: text(a.type), hasAge: seen != null, seenPos: seen ?? 0,
+    mil: Number.isInteger(a.dbFlags) && !!(a.dbFlags & 1), emergency: emergency === 'none' ? '' : emergency,
   };
 }
 
@@ -143,7 +173,7 @@ export function operatorOf(flight, reg, mil) {
 
 // Rough test for "which way is the airport landing": descending traffic near the field on a runway heading.
 export function flowVote(rep) {
-  if (rep.ground || rep.alt < 60 || rep.alt > 1400 || rep.vs > -0.4 || Math.hypot(rep.x, rep.n) > 18000) return null;
+  if (rep.hasTrack === false || rep.hasRate === false || rep.ground || rep.alt < 60 || rep.alt > 1400 || rep.vs > -0.4 || Math.hypot(rep.x, rep.n) > 18000) return null;
   const d = (h) => Math.abs(((rep.track - h + 540) % 360) - 180);
   if (d(258) < 22) return 'west';
   if (d(78) < 22) return 'east';
