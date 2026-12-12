@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as settled } from 'node:timers/promises';
-import { TileCache, decodeImage, PhotoRequests } from '../phx-digital-twin/data/runtime/assets.js';
+import { TileCache, decodeImage, PhotoRequests, validPhotoGrid } from '../phx-digital-twin/data/runtime/assets.js';
 
 test('failed close-up imagery retries with bounded backoff and clears on success',async()=>{
   let attempts=0;
@@ -84,4 +84,15 @@ test('cancellation releases a stalled decoder and disposes the late bitmap',asyn
   finish({close:()=>closed++});
   await settled();
   assert.equal(closed,1);
+});
+
+test('invalid photo geometry and color adjustments cannot reach the 3D renderer',()=>{
+  const grid={rows:5,cols:8,tile_m:662.5,x0:-2650,n1:1450};
+  const gain=[0.7,0.6,0.5],offset=[-9,18,50];
+  assert(validPhotoGrid(grid));
+  assert(validPhotoGrid({...grid,s2_match:{gain,offset}}));
+  for (const s2_match of [{},{gain},{gain,offset:[0]},{gain:[0,1,NaN],offset},{gain,offset:[1,2,'0']}])
+    assert.equal(validPhotoGrid({...grid,s2_match}),false);
+  for (const tile_m of ['662.5',Infinity,0,-1]) assert.equal(validPhotoGrid({...grid,tile_m}),false);
+  assert.equal(validPhotoGrid(null),false);
 });

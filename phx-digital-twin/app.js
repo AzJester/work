@@ -3085,7 +3085,7 @@ function sessionSnapshot(){
       const r=a.rep;
       return [a.x,a.n,a.hdg,a.callsign,ageState(a),a.id,{
         ground:a.grounded, gs:a.live?(r.hasSpeed?r.gs:null):a.v, segment:r?.segment??0,
-        quality:r?.quality??null, altM:a.alt, phase:a.phase, vs:a.live?(r.hasRate?r.vs:null):a.vs,
+        quality:r?.quality??null, altM:aircraftHeight(a), phase:a.phase, vs:a.live?(r.hasRate?r.vs:null):a.vs,
         observed:a.live?{
           provider:r.provider||LIVE.src, type:r.src||null, fixMs:r.fixMs??null, snapshotMs:r.snapshotMs??null,
           receivedMs:r.receivedMs??null, relayMs:r.relayMs??null, lat:r.lat,lon:r.lon,

@@ -68,3 +68,19 @@ test('the manifest resolves every application module to the same release',()=>{
     assert.doesNotMatch(readFileSync(new URL('../phx-digital-twin/'+path,import.meta.url),'utf8'),/\.js\?v=/);
   }
 });
+
+test('replay reports concurrent gaps and corrections only for the affected track',()=>{
+  const sample=(id,segment,altM=-7.285)=>[0,0,10,'SAME','Recent',id,{segment,altM}];
+  const a={epoch:1,source:'A',time:0,recordedAt:0,tracks:[sample(10,1),sample(11,1)]};
+  const b={...a,time:5000,recordedAt:5000,tracks:[sample(10,2,NaN),sample(11,1)]};
+  const all=['Capture gap 5.0 s','Track reacquired'];
+  assert.deepEqual(transitions(a,b),all);
+  const selected=exportReview([a,b],trackKey(a,a.tracks[0]));
+  assert.deepEqual(selected.frames[1].events,all);
+  assert.equal(selected.checks.nonFiniteDisplay,1);
+  const other=exportReview([a,b],trackKey(a,a.tracks[1]));
+  assert.deepEqual(other.frames[1].events,['Capture gap 5.0 s']);
+  assert.equal(other.checks.nonFiniteDisplay,0);
+  assert.equal(other.frames[1].tracks[0].displayed.altM,-7.285);
+  assert.deepEqual(transitions(a,{...b,epoch:2}),['Capture gap 5.0 s','New session']);
+});

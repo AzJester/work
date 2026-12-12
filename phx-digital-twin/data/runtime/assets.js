@@ -77,6 +77,15 @@ export class PhotoRequests {
   }
 }
 
+export function validPhotoGrid(grid) {
+  const rgb = values => Array.isArray(values) && values.length === 3 && values.every(Number.isFinite);
+  const match = grid?.s2_match;
+  return Number.isInteger(grid?.rows) && Number.isInteger(grid.cols) &&
+    grid.rows > 0 && grid.cols > 0 && grid.rows * grid.cols <= 1024 &&
+    Number.isFinite(grid.x0) && Number.isFinite(grid.n1) && Number.isFinite(grid.tile_m) && grid.tile_m > 0 &&
+    (match == null || (rgb(match.gain) && rgb(match.offset)));
+}
+
 export function optionalPhotos(compact,economy) {
   const get = path => decodeImage(photoURL(path), AbortSignal.timeout(12000), economy);
   const small = () => get('photo_airfield_4k.jpg');
@@ -85,9 +94,7 @@ export function optionalPhotos(compact,economy) {
     photoMetro: () => get('photo_metro.jpg'),
     photoInfo: async () => {
       const grid = await read(photoURL('photo_tiles/index.json'), 'json', AbortSignal.timeout(8000));
-      if (!Number.isInteger(grid.rows) || !Number.isInteger(grid.cols) ||
-          grid.rows < 1 || grid.cols < 1 || grid.rows * grid.cols > 1024 ||
-          !Number.isFinite(grid.x0) || !Number.isFinite(grid.n1) || !(grid.tile_m > 0)) throw Error('Invalid photo grid');
+      if (!validPhotoGrid(grid)) throw Error('Invalid photo grid');
       return grid;
     },
   };
