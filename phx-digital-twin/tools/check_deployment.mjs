@@ -1,6 +1,6 @@
 // Post-deploy check, run from a machine with open internet (workflow "PHX twin data", task check-deployment).
 // Confirms the public page and its data are being served and that the relay returns live aircraft the twin can parse.
-// Exits 1 when the page is not served; a relay problem is reported but does not fail the job (the page then simulates).
+// Fail on an incorrect release. An unavailable live provider still permits simulation.
 import { normalize } from "../adsb.js";
 import { readFileSync } from "node:fs";
 import { releaseFiles } from "./release_files.mjs";
@@ -46,7 +46,20 @@ for (const [label, origin] of [["from the Pages origin", ORIGIN], ["from another
     console.log(`  ${label}: ${res.status} in ${Date.now() - t0} ms, allow-origin: ${res.headers.get("access-control-allow-origin") || "none"}`);
     if (origin !== ORIGIN) continue;
     if (!res.ok) { console.warn("::warning::PHX live provider unavailable. Simulation remains available."); continue; }
-    const j = JSON.parse(text), list = j.ac || [];
+    let j;
+    try { j = JSON.parse(text); } catch { /* A 200 HTML fallback is a broken relay. */ }
+    if (!Array.isArray(j?.ac)) {
+      bad = true;
+      console.error("  FAILED expected a PHX relay aircraft list");
+      continue;
+    }
+    const list = j.ac;
+    if (!Number.isFinite(j.relayMs) || !["valid","future","invalid","missing"].includes(j.timeStatus)) {
+      bad = true;
+      console.error("  FAILED deployed PHX relay lacks separate receipt time and provider time status");
+    } else {
+      console.log("    relay timestamp verified, provider time status",j.timeStatus);
+    }
     const norm = list.map((a) => normalize(a)).filter(Boolean);
     const near = norm.filter((a) => Math.hypot(a.x, a.n) < 6000);
     console.log(`    source ${j.src}; ${list.length} aircraft, ${norm.length} accepted, ${norm.filter((a) => a.ground).length} on the ground, ${near.length} within 6 km of the field`);

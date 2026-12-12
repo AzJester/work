@@ -216,10 +216,13 @@ export async function gateDecision(env = process.env, { runs = workflowRuns, anc
     const deploys = await runs(env, workflow, "success");
     const base = pickBase(deploys, ancestor);
     if (!base) return everything("no deploy that passed is part of this push's history");
-    const decision = { ...selectBrowserSpecs(changed(base.head_sha)), comparedWith: `${base.head_sha.slice(0, 7)}, the last deploy that passed (run ${base.run_number})` };
+    // A failed deploy can leave the relay one push behind the viewer.
+    const paths = changed(base.head_sha);
+    const phxRelayChanged = paths.some(path => path.startsWith("supabase/functions/adsb-relay/"));
+    const decision = { ...selectBrowserSpecs(paths), phxRelayChanged, comparedWith: `${base.head_sha.slice(0, 7)}, the last deploy that passed (run ${base.run_number})` };
     if (decision.all) return decision;
     const verdict = fullSuiteVerdict(await runs(env, FULL_SUITE_WORKFLOW, "completed"), deploys, now);
-    return verdict.ok ? decision : { ...everything(verdict.why), comparedWith: decision.comparedWith };
+    return verdict.ok ? decision : { ...everything(verdict.why), phxRelayChanged, comparedWith: decision.comparedWith };
   } catch (error) {
     return everything(`the comparison failed: ${error.message}${error.cause?.message ? ` (${error.cause.message})` : ""}`);
   }
@@ -246,7 +249,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const lines = describe(decision), files = decision.specs.map(spec => SPEC_DIR + spec).join(" ");
   if (!args.includes("--github")) lines.push(`Run them: npm run test:browser${files ? ` -- ${files}` : ""}`);
   console.log(lines.join("\n"));
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `mode=${decision.all ? "all" : "selected"}\nfiles=${files}\n`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `mode=${decision.all ? "all" : "selected"}\nfiles=${files}\nphx_relay=${decision.phxRelayChanged ?? true}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) {
     const summary = [
       `### ${lines[0]}`, "",
