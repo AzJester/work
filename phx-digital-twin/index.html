@@ -135,9 +135,6 @@ input:disabled{opacity:.42}
 #zoom button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
 /* ---------- attribution */
-#credits{position:absolute;right:calc(max(16px,env(safe-area-inset-right,0px)) + 58px);bottom:calc(78px + env(safe-area-inset-bottom,0px));font-size:10.5px;color:rgba(233,238,240,.62);text-align:right;line-height:1.45;max-width:300px;text-shadow:0 1px 2px rgba(0,0,0,.6);pointer-events:none}
-#credits a{color:inherit;pointer-events:auto;text-decoration:underline;text-underline-offset:2px}
-
 /* ---------- aircraft labels (styled after the reference video's floating ADS-B tags) */
 .lbl{pointer-events:auto;cursor:pointer;user-select:none}
 .lbl .in{transform:translateY(-50%);display:grid;justify-items:center;gap:0;font-family:var(--f-display);font-weight:600;font-size:12.5px;line-height:1.18;color:#fff;text-align:center;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 2px rgba(0,0,0,.7);white-space:nowrap;letter-spacing:.02em;padding-bottom:22px;position:relative}
@@ -205,6 +202,100 @@ input:disabled{opacity:.42}
 #replay canvas,#replay input{width:100%;display:block;margin:14px 0}
 #replay button{margin-right:12px}
 @media(max-width:760px){#studio{bottom:36%;right:8px}#studio[open]{bottom:12%;max-height:75vh}}
+#traffic.closed{display:none}
+#tbtn{display:block}
+#light{background:#1e2c34;color:#f2cf8c;border:0;border-radius:5px;padding:6px;font:inherit;cursor:pointer}
+
+/* Leave the horizon and the ramp clear. Advanced controls share the Scene drawer. */
+:root{--panel:rgba(10,22,31,.87);--line:rgba(227,240,255,.17);--r:12px;--dim:#bbcad3}
+.panel{box-shadow:0 6px 24px #06122024}
+#ident{gap:7px;padding:13px 16px}
+#ident h1{font-family:var(--f-body);font-size:18px;font-weight:600;letter-spacing:-.025em}
+#ident h1 .code{font:500 15px var(--f-mono);color:#ffcc6b}
+.chip{padding:0;border:none;letter-spacing:.065em;font-size:12px}
+.chip+.chip{padding-left:10px;margin-left:4px;border-left:1px solid var(--line)}
+#ops{align-self:flex-end;min-width:224px;padding:9px 12px}
+#ops .clock .t{font-size:17px}
+#ops .clock .z{font-size:11px}
+#feed-note{max-width:268px}
+#bar{padding:7px;gap:10px;border-radius:14px;bottom:calc(31px + env(safe-area-inset-bottom));max-width:calc(100% - 218px)}
+#bar .seg,#ops .seg{border:none;border-radius:7px;background:#ffffff0c;flex-shrink:0}
+#bar button,#bar select,#ops button,#studio summary{font:600 13px var(--f-body);letter-spacing:0;text-transform:none}
+#bar button,#bar select{border:none;border-radius:7px;min-height:36px;padding:7px 13px;white-space:nowrap}
+#bar .btn{background:#ffffff0d;color:#e4ebef}
+#bar button:hover,#studio .tools :is(button,a):hover{color:white;background:#40708d}
+#bar button:is([aria-pressed=true],[aria-expanded=true]),#ops button[aria-pressed=true],#studio .prefs button[aria-pressed=true]{background:#ffc054;color:#211804;border-radius:7px}
+#light{background:#1b3240;color:#fff2d2}
+#studio{left:16px;right:auto;bottom:calc(31px + env(safe-area-inset-bottom));padding:0;border-radius:12px;max-height:calc(100% - 65px)}
+#studio summary{padding:16px;color:#fff1d4}
+#studio[open]{width:min(320px,92vw);max-height:calc(100% - 64px);background:#0b1922f7;padding:0 15px 16px;z-index:6}
+#studio[open] summary{position:sticky;top:0;background:#0b1922;padding-left:0;color:var(--accent)}
+#studio .prefs{display:grid;gap:10px;padding:5px 0 15px;border-bottom:1px solid var(--line)}
+#studio .prefs :is(.grp,.row){display:flex;align-items:center;gap:6px;justify-content:space-between}
+#studio .prefs .seg{display:flex}
+#studio .prefs button:disabled{opacity:.47;cursor:default}
+#studio .prefs button{flex:1;padding:6px 10px}
+#studio .prefs .seg button{border:none}
+#studio .prefs #live{flex:none}
+#studio .prefs #tod{width:36%}
+#studio .flowrow b{font:500 12px var(--f-mono)}
+#studio .tools a{display:grid;place-items:center}
+#studio #credits a{padding:0;background:none;border:none;color:inherit;text-decoration:underline}
+#studio #credits{display:block;position:static;text-align:left;margin-top:10px;color:#acbac0;pointer-events:auto;max-width:none;font-size:11px;line-height:1.4}
+#source{position:absolute;bottom:calc(8px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font:500 11px var(--f-body);white-space:nowrap;color:white;text-shadow:0 1px 3px #000,0 0 5px #000}
+#source a{color:inherit}
+#zoom{bottom:calc(31px + env(safe-area-inset-bottom))}
+@media(min-width:761px){#traffic{top:106px;max-height:calc(100% - 211px)}}
+@media(max-width:1020px){
+  #bar{gap:5px;max-width:calc(100% - 202px)}
+  #bar button,#bar select{padding-inline:8px}
+  #bar label{display:none}
+}
+@media(max-width:800px){
+  #ident{top:12px;left:12px;padding:10px;max-width:calc(100vw - 24px)}
+  #ident h1{font-size:16px}
+  #ident h1 .code{font-size:13px}
+  #ident .chip{font-size:11px}
+  #chip-wx{display:none}
+  #rightcol{display:contents}
+  #ops{position:absolute;right:12px;top:12px;bottom:auto;min-width:0;max-width:44vw;padding:8px;gap:4px}
+  #ops .clock .t{font-size:14px}
+  #ops .clock .z{font-size:10px}
+  #ops button{font-size:11px;padding:5px}
+  #studio{left:10px;bottom:calc(123px + env(safe-area-inset-bottom))}
+  #studio[open]{bottom:calc(24px + env(safe-area-inset-bottom))}
+  #studio summary{padding:12px}
+  #bar{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:4px;width:min(436px,calc(100% - 20px));max-width:none;left:50%;right:auto;transform:translateX(-50%);padding:5px;bottom:calc(24px + env(safe-area-inset-bottom))}
+  #bar .seg{grid-column:1/-1;min-width:0}
+  #bar button,#bar select{flex:1;font-size:12px;min-height:36px;padding:5px}
+  #bar #light{width:100%}
+  #zoom{right:10px;top:auto;bottom:calc(123px + env(safe-area-inset-bottom));transform:none}
+  #zoom button{width:40px;height:40px}
+  #traffic,#detail{bottom:calc(120px + env(safe-area-inset-bottom));top:auto;max-height:calc(100% - 213px)}
+}
+@media(max-width:560px){
+  #ident h1{display:block;font-size:15px}
+  #ident h1 .code{display:none}
+  #ident{padding:10px 8px}
+  #ident #chip-count{display:none}
+  #ops{max-width:48vw}
+  #ops .clock .z{font-size:9px}
+  #source{font-size:10px}
+}
+@media(max-width:370px){
+  #ops .clock .z{display:none}
+  #bar button,#bar select{font-size:11px;padding-inline:3px}
+  #ident h1{font-size:13px}
+  #ops button{font-size:10px}
+  #ops{right:6px;padding:6px}
+  #ident{left:6px}
+}
+@media(max-height:455px){
+  #bar{display:flex;left:50%;width:auto;max-width:calc(100% - 174px)}
+  #bar .seg{min-width:auto}
+  #studio,#zoom{bottom:calc(23px + env(safe-area-inset-bottom))}
+  #zoom button{width:35px;height:35px}
+}
 </style>
 </head>
 <body>
@@ -214,7 +305,6 @@ input:disabled{opacity:.42}
 
   <section id="ident" class="panel">
     <h1><span class="code">KPHX</span> Phoenix Sky Harbor</h1>
-    <div class="sub">33°26′03″N 112°00′42″W · Elev 1,135 ft · 3 runways · Terminals 3 &amp; 4</div>
     <div class="chips">
       <span class="chip sim" id="chip-mode" title="Aircraft movements come from a rules-based simulator. They follow the ADS-B data format but are not live.">Simulated ADS-B</span>
       <span class="chip" id="chip-count">— aircraft</span>
@@ -230,12 +320,6 @@ input:disabled{opacity:.42}
         <button id="mode-live" aria-pressed="false" title="Real aircraft positions from an ADS-B feed">Live ADS-B</button>
       </div>
       <p id="feed-note" hidden></p>
-      <div class="row flowrow"><span id="flow-arr-l">Arrivals</span><b id="flow-arr">25L · 26</b></div>
-      <div class="row flowrow"><span id="flow-dep-l">Departures</span><b id="flow-dep">25R · 26</b></div>
-      <div class="seg" role="group" aria-label="Runway flow">
-        <button id="flow-west" aria-pressed="true" title="Land and depart toward the west (runways 25L, 25R, 26)">West flow</button>
-        <button id="flow-east" aria-pressed="false" title="Land and depart toward the east (runways 7L, 7R, 8)">East flow</button>
-      </div>
     </section>
 
     <section id="detail" class="panel" hidden aria-live="polite">
@@ -280,21 +364,31 @@ input:disabled{opacity:.42}
   </section>
 
   <nav id="bar" class="panel" aria-label="View controls">
-    <button class="btn" id="tbtn" aria-controls="traffic" aria-expanded="false">Traffic</button>
-    <div class="grp"><span class="eyebrow">View</span>
-      <div class="seg" role="group" aria-label="Camera mode">
-        <button data-cam="orbit" aria-pressed="true">Orbit</button>
-        <button data-cam="tour" aria-pressed="false">Flyover</button>
-        <button data-cam="tower" aria-pressed="false">Tower</button>
-      </div>
+    <div class="seg" role="group" aria-label="Camera mode">
+      <button data-cam="tour" aria-pressed="true">Flyover</button>
+      <button id="stand-view">Gate E9</button>
+      <button data-cam="orbit" aria-pressed="false">Orbit</button>
+      <button data-cam="tower" aria-pressed="false">Tower</button>
+      <button data-cam="chase">Chase</button>
     </div>
-    <span class="sep"></span>
+    <div class="grp">
+      <label for="light" class="eyebrow">Lighting</label>
+      <select id="light" aria-label="Scene lighting, independent of flight time" title="Visual preset only. Flight times stay unchanged.">
+        <option value="gold">Afternoon</option><option value="local">Match clock</option><option value="noon">Midday</option><option value="dusk">Twilight</option><option value="night">Night</option>
+      </select>
+    </div>
+    <button class="btn" id="tbtn" aria-controls="traffic" aria-expanded="false">Traffic</button>
+    <button class="btn" id="cinema">Cinema</button>
+  </nav>
+
+  <details class="panel" id="studio">
+    <summary>Scene</summary>
+    <div class="prefs">
     <div class="grp"><span class="eyebrow">Time</span>
-      <button class="btn" id="live" aria-pressed="true">Live</button>
+      <button class="btn" id="live" aria-pressed="true">Now</button>
       <input type="range" id="tod" min="0" max="24" step="0.25" value="12" aria-label="Time of day, Phoenix local">
       <span id="todv">12:00</span>
     </div>
-    <span class="sep"></span>
     <div class="grp"><span class="eyebrow">Speed</span>
       <div class="seg" role="group" aria-label="Simulation speed">
         <button data-spd="1" aria-pressed="true">1×</button>
@@ -302,18 +396,20 @@ input:disabled{opacity:.42}
         <button data-spd="12" aria-pressed="false">12×</button>
       </div>
     </div>
-    <span class="sep"></span>
     <div class="grp"><span class="eyebrow">Tags</span>
       <div class="seg" role="group" aria-label="Aircraft tags">
-        <button data-lbl="full" aria-pressed="true">Full</button>
+        <button data-lbl="full" aria-pressed="false">Full</button>
         <button data-lbl="compact" aria-pressed="false">Callsign</button>
-        <button data-lbl="off" aria-pressed="false">Off</button>
+        <button data-lbl="off" aria-pressed="true">Off</button>
       </div>
     </div>
-  </nav>
-
-  <details class="panel" id="studio">
-    <summary>Scene</summary>
+      <div class="row flowrow"><span id="flow-arr-l">Arrivals</span><b id="flow-arr">25L · 26</b></div>
+      <div class="row flowrow"><span id="flow-dep-l">Departures</span><b id="flow-dep">25R · 26</b></div>
+      <div class="seg" role="group" aria-label="Runway flow">
+        <button id="flow-west" aria-pressed="true" title="Land and depart toward the west (runways 25L, 25R, 26)">West flow</button>
+        <button id="flow-east" aria-pressed="false" title="Land and depart toward the east (runways 7L, 7R, 8)">East flow</button>
+      </div>
+    </div>
     <div class="tools">
       <div id="station">Checking KPHX weather</div>
       <input type="search" id="aircraft-search" aria-label="Filter traffic list and tags" placeholder="Filter by flight, airline or type">
@@ -323,16 +419,19 @@ input:disabled{opacity:.42}
         <option value="dust">Dust haze · preset</option>
         <option value="rain">Wet pavement · preset</option>
       </select>
-      <button data-cam="director">Director</button><button data-cam="chase">Chase</button>
-      <button id="cinema">Cinema</button><button id="review">Replay</button>
+      <button data-cam="director">Director</button><button id="review">Replay</button>
       <a id="surface">Original photo</a><a id="quality">Economy</a>
       <a id="vector-link">Vector airfield</a><a href="https://www.skyharbor.com/taxiwayu/" target="_blank" rel="noopener">Taxiway U ↗</a>
-      <a id="map-link" href="?plan=1">2D plan</a><button id="stand-view">Gate E9</button>
+      <a id="map-link" href="?plan=1">2D plan</a>
     </div>
     <p>Green · recent report<br>Amber · predicted position<br>Red · stale position<br>Violet · simulated traffic</p>
     <p id="surface-note">Reconstructed stands over historical imagery. Other photographed vehicles may remain.</p>
-    <p>Bridges and building details are illustrative. Construction is not tracked live. Imagery and quality changes reload the session.</p>
+    <p>Gate equipment, bridges, building details and airline paint are illustrative. Lighting presets are independent of flight time.</p>
+    <p>33°26′03″N 112°00′42″W · Elev 1,135 ft · 3 runways · Terminals 3 &amp; 4</p>
+    <p>Construction is not tracked live. Imagery and quality changes reload the session.</p>
+    <div id="credits">Airfield: X-Plane Scenery Gateway via FlightGear · <span id="credit-imagery">Imagery: Copernicus Sentinel-2, Jun 2025</span> · Terrain: AWS Terrain Tiles · Buildings: Overture Maps (OSM, USGS lidar) · Unofficial visualization, not for navigation or operational use</div>
   </details>
+  <div id="source"><span id="credit-traffic">Traffic: simulated</span> · Visual model only</div>
   <button id="film">Exit cinema</button>
   <dialog id="replay" aria-label="Session replay">
     <strong>Session replay · airport area</strong>
@@ -348,13 +447,11 @@ input:disabled{opacity:.42}
     </button>
   </div>
 
-  <div id="credits">Airfield: X-Plane Scenery Gateway via FlightGear · <span id="credit-imagery">Imagery: Copernicus Sentinel-2, Jun 2025</span> · Terrain: AWS Terrain Tiles · Buildings: Overture Maps (OSM, USGS lidar) · <span id="credit-traffic">Traffic: simulated</span> · Unofficial visualization, not for navigation or operational use</div>
-
   <div id="loading" role="status">
     <div class="box">
       <div class="eyebrow">Digital twin</div>
       <h2><span>KPHX</span> Phoenix Sky Harbor International</h2>
-      <p>Building the airfield from FAA-referenced runway geometry, 600+ pavement polygons, painted markings, Sentinel-2 imagery, lidar building heights and a live traffic simulator.</p>
+      <p>Loading aerial imagery, runway geometry, 3D terminals and air traffic.</p>
       <div class="track"><div id="load-bar"></div></div>
       <div id="load-msg">Loading…</div>
     </div>
@@ -368,7 +465,7 @@ const probe = document.createElement('canvas');
 if (new URLSearchParams(location.search).has('plan') || !(probe.getContext('webgl2') || probe.getContext('webgl'))) {
   overview();
 } else {
-  try { await import('./app.js'); }
+  try { await import('./app.js?v=phx-ramp-2'); }
   catch (error) { console.error(error); overview(); }
 }
 </script>

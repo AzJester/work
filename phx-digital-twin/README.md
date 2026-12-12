@@ -10,11 +10,15 @@ Unofficial visualization. Not for navigation or operational use.
 
 ## Scene and tracking preview
 
-Open **Scene** to switch between Director, Chase, Gate E9 and Cinema. Escape exits Cinema. Replay stores the last 300 display snapshots at two-second intervals in memory and opens a separate north-up 2D review. Playback advances one snapshot every half second. Browser throttling and simulation speed affect elapsed time. Each snapshot carries its own source and timestamp. Closing replay returns to the current scene.
+The flyover opens on the south side of Terminal 4. Use the bottom controls for Gate E9, Orbit, Tower, Chase, Cinema or the traffic list. Escape exits Cinema. The **Scene** drawer contains the Director camera, weather options, speed, simulation clock, flow, label density, filters and source credits.
 
-- The default stand reconstruction composites estimated gate footprints with vector-painted pavement at both overview and tile scale. It can leave photographic artifacts or cover small details. Use `?archive=1` to compare the underlying photography. Use `?vector=1` for painted pavement without the NAIP airfield layer. The source files are unchanged.
-- Terminal trim, curtain walls, boarding bridges, cabin windows, aircraft fans, contact shadows and pavement grain are illustrative. Simulated aircraft use wall clearance when parking. Bridges extend only for simulated parked aircraft. No surveyed architectural meshes or airline-specific model files were added.
-- The default weather mode reads [KPHX station observations](https://api.weather.gov/stations/KPHX/observations/latest) every five minutes, accepting observations up to 90 minutes old. It approximates visibility and wet surfaces. Presets are visual scenarios. In live mode the socks use station wind when available. Simulated socks follow synthetic flow.
+Afternoon is a visual preset with the sun at approximately 17° elevation. The date follows Phoenix local time. **Match clock** uses the actual displayed time for sun position. The lighting menu never changes the traffic clock. A shared URL may specify `?light=local`, `?light=noon`, `?light=dusk` or `?light=night`. For an explicitly simulated view at the gates, use [Gate E9](https://azjester.github.io/work/phx-digital-twin/?traffic=sim&view=gates). The normal page still attempts live ADS-B first. Neither mode inserts synthetic aircraft into live traffic.
+
+Replay stores the last 300 display snapshots at two-second intervals in memory and opens a separate north-up 2D review. Playback advances one snapshot every half second. Browser throttling and simulation speed affect elapsed time. Each snapshot carries its own source and timestamp. Closing replay returns to the current scene.
+
+- The stand reconstruction blends concrete and tire wear into the same world positions across overview and detail photos. Separate meshes draw mapped linework, modeled lead-ins and gate identifiers. It can leave photographic artifacts or cover small details. Use `?archive=1` to compare the underlying photography. Use `?vector=1` for painted pavement without the NAIP airfield layer. The source files are unchanged.
+- Gate equipment, wall finishes, roof plant, boarding bridges, tower cladding, airline paint, lighting, vehicle placement and pavement wear are illustrative. The airfield source may contain older or repeated gate numbers. No service vehicles are tracked. Simulated aircraft use wall clearance when parking. Bridges extend only for simulated parked aircraft. No surveyed architectural meshes or airline-specific model files were added.
+- The default weather mode reads [KPHX station observations](https://api.weather.gov/stations/KPHX/observations/latest) every five minutes, accepting observations up to 90 minutes old. It approximates visibility, sky coverage from the most extensive reported cloud layer, and wet surfaces. The rendered clouds are procedural. Presets are visual scenarios. In live mode the socks use station wind when available. Simulated socks follow synthetic flow.
 - Use `?eco=1` to limit resolution, tile count and geometry details or `?plan=1` for a static 2D fallback. The 2D plan also starts if the 3D module cannot initialize. Imagery and quality switches reload the page and reset replay.
 - The displayed airport reference is 1,135 ft MSL per the [FAA KPHX chart](https://aeronav.faa.gov/d-tpp/2612/00322RY25R.PDF). The source files retain the original reference. When loading terrain, the renderer corrects its datum away from the flattened apron and blends the correction across the original 500 m transition. AGL uses modeled terrain relief. Pavement remains planar and the absolute vertical alignment has not been surveyed.
 - Recent means a report up to two seconds old. Predicted positions use a four-second bounded turn model followed by straight-line motion. Stale begins after six seconds on the surface or 15 seconds airborne. Tracks expire at 60 seconds including during feed outages. Ages include relay cache delay when timestamped, but depend on clock agreement and upstream timestamps. The colors describe age, not measured accuracy.
@@ -35,7 +39,7 @@ Test from the repository root with `node --test tests/phx-fidelity.test.mjs`.
 | PHX Sky Train | Overture transportation segments | Real alignment, estimated heights |
 | Aircraft, **Live ADS-B** mode | Community receivers through the relay | Real positions and identities every 2 s, dead-reckoned in between. See limits |
 | Aircraft, **Simulated** mode | Rules-based simulator in `app.js` | Plausible, not observed |
-| Aircraft 3D models | Procedural, generic color schemes by operator | Right size and layout class per type; not airline artwork |
+| Aircraft 3D models | Procedural, operator-inspired colors, text and tail patterns | Dimensions by model class, with illustrative markings and no tail-specific artwork |
 
 The Scene menu filters the list and tags by flight, airline, registration or type. The Taxiway U link opens the official project page. The model contains no verified current construction geometry.
 
@@ -78,7 +82,7 @@ Most ground detail comes from photography, so it looks right from above and flat
 
 ## Controls
 
-Orbit, Flyover and Tower views; click any aircraft or list row to inspect and follow it. Zoom with the + and − buttons, scroll wheel, pinch or the + and − keys (in the tower cab, zoom narrows the field of view). The frame button resets to the whole airport.
+In Orbit, Flyover and Tower views, click any aircraft or list row to inspect and follow it. Zoom with the + and − buttons, scroll wheel, pinch or the + and − keys (in the tower cab, zoom narrows the field of view). The frame button resets to the whole airport.
 
 ## Files
 

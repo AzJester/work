@@ -25,6 +25,23 @@ export function parkingPoint(g,T,walls) {
   return [g.p[0]-Math.sin(a)*back,g.p[1]-Math.cos(a)*back];
 }
 
+// Use a conservative span allowance when reserving adjoining simulated stands.
+// Arrival reservations have a type even before the aircraft has reached its gate.
+export function standAvailable(g,T,gates,walls) {
+  if(g.occ)return false;
+  if(!/^[A-F][0-9]+$/.test(g.name))return true;
+  const [x,n]=parkingPoint(g,T,walls);
+  for(const other of gates){
+    if(!other.occ || other===g)continue;
+    const peer=other.occ.T;
+    const limit=.5*(T.S+peer.S)+2;
+    if(Math.hypot(g.p[0]-other.p[0],g.p[1]-other.p[1])>limit+70)continue;
+    const [a,b]=parkingPoint(other,peer,walls);
+    if(Math.hypot(x-a,n-b)<limit)return false;
+  }
+  return true;
+}
+
 export function installBridges(scene,gates,walls) {
   const gates3d=gates.filter(g=>/^[A-F][0-9]+$/.test(g.name))
     .map(g=>({g,d:wallDistance(g,walls)})).filter(o=>o.d>8 && o.d<68);
@@ -39,6 +56,10 @@ export function installBridges(scene,gates,walls) {
   const strip=batch(rail);
   const cab=batch(new THREE.MeshStandardMaterial({color:0x69767a}));
   const leg=batch(new THREE.MeshStandardMaterial({color:0x424c52}));
+  const zinc=new THREE.MeshStandardMaterial({color:0xd5d6ce,metalness:.34,roughness:.48});
+  const rubber=new THREE.MeshStandardMaterial({color:0x202329,roughness:.79});
+  const rings=[batch(zinc),batch(zinc),batch(zinc),batch(zinc)];
+  const roof=batch(zinc),sill=batch(zinc),boot=batch(rubber),tire=batch(rubber),baseRail=batch(zinc);
   const axis=new THREE.Vector3(0,0,1), q=new THREE.Quaternion(), m=new THREE.Matrix4();
   const dim=new THREE.Vector3(),rot=new THREE.Quaternion();
   let first=true;
@@ -67,10 +88,19 @@ export function installBridges(scene,gates,walls) {
       q.setFromUnitVectors(axis,delta.normalize());
       tube.setMatrixAt(i,m.compose(mid,q,dim.set(2.85,2.9,length)));
       strip.setMatrixAt(i,m.compose(mid,q,dim.set(2.89,1.12,length*.97)));
+      const offset=(x,y,z)=>new THREE.Vector3(x,y,z).applyQuaternion(q).add(mid);
+      roof.setMatrixAt(i,m.compose(offset(0,1.48,0),q,dim.set(3.12,.19,length+.15)));
+      sill.setMatrixAt(i,m.compose(offset(0,-.64,0),q,dim.set(3,.16,length)));
+      rings.forEach((b,k)=>b.setMatrixAt(i,m.compose(offset(0,0,(k/3-.5)*length*.88),q,dim.set(2.97,3,k===1?.35:.12))));
       cab.setMatrixAt(i,m.compose(end,rot,dim.set(2.6,3.12,3.2)));
+      boot.setMatrixAt(i,m.compose(end.clone().add(new THREE.Vector3(1.1,0,0).applyQuaternion(rot)),rot,dim.set(.47,3.16,3.28)));
       const base=start.clone().lerp(end,.78),height=base.y-1.4;
       base.y=height*.5;
       leg.setMatrixAt(i,m.compose(base,rot,dim.set(.74,height,1.25)));
+      base.y=.36;
+      tire.setMatrixAt(i,m.compose(base,rot,dim.set(1.78,.72,.76)));
+      base.y=.82;
+      baseRail.setMatrixAt(i,m.compose(base,rot,dim.set(2.12,.34,1)));
       dirty=true;
     }
     if(dirty) for(const b of batches)b.instanceMatrix.needsUpdate=true;

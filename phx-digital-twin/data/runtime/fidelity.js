@@ -31,7 +31,12 @@ export function weather(p, now = Date.now()) {
   const factor = Object.hasOwn(factors,unit) ? factors[unit] : null;
   const knots = key => read(key) == null || !factor ? null : Math.round(read(key)*factor);
   const visibility = read('visibility');
-  return { time, direction: read('windDirection'), knots: knots('windSpeed'),
+  // Approximate sky fractions only. Layer bases are not cloud geometry.
+  const fractions={CLR:0,SKC:0,FEW:.18,SCT:.43,BKN:.75,OVC:1};
+  const amounts=(Array.isArray(p.cloudLayers)?p.cloudLayers:[])
+    .map(layer=>fractions[layer?.amount]).filter(Number.isFinite);
+  const cover=amounts.length?Math.max(...amounts):null;
+  return { time, cover, direction: read('windDirection'), knots: knots('windSpeed'),
     gust: p.windGust?.unitCode===p.windSpeed?.unitCode ? knots('windGust') : null,
     visibility: p.visibility?.unitCode?.endsWith(':m') ? visibility : null,
     temp: p.temperature?.unitCode?.endsWith(':degC') ? read('temperature') : null,

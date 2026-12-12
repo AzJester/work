@@ -63,7 +63,7 @@ test('published index exactly matches source',()=>{
 });
 
 import { runwayEvidence } from '../phx-digital-twin/data/runtime/fidelity.js';
-import { parkingPoint, wallDistance } from '../phx-digital-twin/data/runtime/terminal.js';
+import { parkingPoint, standAvailable, wallDistance } from '../phx-digital-twin/data/runtime/terminal.js';
 
 test('arrival and departure evidence must match one specific runway axis',()=>{
   const end={id:'08',ux:1,un:0,hdg:90,thr:[0,0],rw:{len:3000}};
@@ -84,7 +84,7 @@ test('simulated parking respects wall clearance without changing source coordina
 });
 
 test('all page modules are in the Pages deployment copy set',()=>{
-  for(const name of ['fidelity','overview','replay','terminal']){
+  for(const name of ['fidelity','overview','replay','terminal','airframe','apron','atmosphere']){
     const path='data/runtime/'+name+'.js';
     assert.ok(readFileSync(new URL('../phx-digital-twin/'+path,import.meta.url)).length);
     assert.ok(readFileSync(new URL('../phx-digital-twin/tools/check_deployment.mjs',import.meta.url),'utf8').includes(path));
@@ -99,4 +99,40 @@ test('KPHX WMO compound wind units, calm wind and gusts',()=>{
   assert.equal(weather({...p,windSpeed:sample(0)}).knots,0);
   assert.equal(weather({...p,windSpeed:sample(5,'wmoUnit:m_s-1')}).knots,10);
   assert.equal(weather({...p,windSpeed:sample(10,'unknown')}).knots,null);
+});
+
+import { panelSurface } from '../phx-digital-twin/data/runtime/airframe.js';
+import { Color } from 'three';
+
+test('parked wings and inbound reservations share stand clearance checks',()=>{
+  const T={L:40,S:36,R:2},g={name:'E5',h:0,p:[0,0]};
+  const near={name:'E7',h:0,p:[33,0],occ:{T,phase:'arr'}};
+  const far={...near,p:[45,0]};
+  assert.equal(standAvailable(g,T,[g,near],[]),false);
+  assert.equal(standAvailable(g,T,[g,far],[]),true);
+  assert.equal(standAvailable(g,T,[g,{...near,occ:null}],[]),true);
+  assert.equal(standAvailable({...g,occ:{T}},T,[],[]),false);
+});
+
+test('weather uses the largest known reported sky fraction and handles missing layers',()=>{
+  const read=(...amounts)=>weather({timestamp:new Date().toISOString(),cloudLayers:amounts.map(amount=>({amount}))}).cover;
+  assert.equal(read('CLR'),0);
+  assert.equal(read('FEW','OVC','BKN'),1);
+  assert.equal(read('BKN','FEW'),.75);
+  assert.equal(read('UNKNOWN'),null);
+  assert.equal(read(),null);
+});
+
+test('wing and fin panels retain their span and have finite render attributes',()=>{
+  for(const [tip,normal,carrier] of [[[18,2,5],[0,1,0],undefined],[[0,12,6],[1,0,0],'SWA']]){
+    const geo=panelSurface([0,0,0],6,tip,1,.3,.1,normal,new Color(0xd3d3d3),carrier);
+    geo.computeBoundingBox();
+    const {color,position}=geo.attributes;
+    assert.equal(position.count%3,0);
+    assert.equal(color.count,position.count);
+    assert.ok(Object.values(geo.attributes).every(attr=>attr.array.every(Number.isFinite)));
+    assert.equal(carrier?geo.boundingBox.max.y:geo.boundingBox.max.x,carrier?12:18);
+    assert.ok(new Set(color.array).size>=4);
+    geo.dispose();
+  }
 });
