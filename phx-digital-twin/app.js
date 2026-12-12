@@ -3,11 +3,13 @@
 // x = east, n = north, y = up. In three.js space: (x, y, -n).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Sky } from 'three/addons/objects/Sky.js';
+import { panelSurface, fuselagePrint } from './data/runtime/airframe.js';
+import { cleanApron, installRamp } from './data/runtime/apron.js';
+import { desertSky } from './data/runtime/atmosphere.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { installBridges, parkingPoint } from './data/runtime/terminal.js';
-import { runwayEvidence, turnRate, reportAge, inferStand, status as trackStatus, weather, agl } from './data/runtime/fidelity.js';
+import { installBridges, parkingPoint, standAvailable } from './data/runtime/terminal.js?v=phx-ramp-2';
+import { runwayEvidence, turnRate, reportAge, inferStand, status as trackStatus, weather, agl } from './data/runtime/fidelity.js?v=phx-ramp-2';
 import { FIELD, nToIcao, hex6, normalize, estimateQnhOffset, predict, modelKey, operatorOf, flowVote } from './adsb.js';
 
 const $ = (s) => document.querySelector(s);
@@ -42,7 +44,7 @@ async function getData() {
   const img = new Image(); img.src = 'data/imagery.jpg';
   // Aerial photography is optional: when the files are missing the airfield is painted from vector data instead.
   const optImg = (u) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
-  const small = matchMedia('(pointer:coarse)').matches || innerWidth < 760 || !!window.__TWIN_LOWQ;
+  const small = matchMedia('(pointer:coarse)').matches || innerWidth < 760 || !!window.__TWIN_LOWQ || new URLSearchParams(location.search).has('eco');
   const photos = Promise.all([small ? optImg('data/photo_airfield_4k.jpg') : optImg('data/photo_airfield.jpg').then(im => im || optImg('data/photo_airfield_4k.jpg')), optImg('data/photo_metro.jpg'), fetch('data/photo_tiles/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null)]);
   const fonts = document.fonts ? Promise.all([document.fonts.load('700 26px "Barlow Condensed"'), document.fonts.load('600 12px "Barlow Condensed"')]).catch(() => {}) : Promise.resolve();
   const [airport, terrTxt, bldTxt] = await Promise.all([get('data/airport.json', 'json'), get('data/terrain.b64.txt'), get('data/buildings.b64.txt')]);
@@ -60,7 +62,7 @@ const APT = { LAX:[33.942,-118.408],SFO:[37.619,-122.375],SAN:[32.733,-117.19],L
 
 const LIV = { // generic livery colors keyed by operator (no logos)
   AAL: { body: '#c9ced5', belly: '#aeb4bc', tail: '#3a5a92', eng: '#9aa2ac' },
-  SWA: { body: '#2b3f96', belly: '#b9bec6', tail: '#2b3f96', eng: '#c5cad1', tail2: '#d63a3a' },
+  SWA: { body: '#204baa', belly: '#d52a37', tail: '#2b3f96', eng: '#1646ac', tail2: '#d63a3a' },
   DAL: { body: '#f2f3f5', belly: '#1d2a4d', tail: '#b5122b', eng: '#1d2a4d' },
   UAL: { body: '#f2f3f5', belly: '#2c4f86', tail: '#163563', eng: '#163563' },
   ASA: { body: '#f2f3f5', belly: '#f2f3f5', tail: '#0d3a5c', eng: '#0d3a5c' },
@@ -138,8 +140,11 @@ function typeSpec(t) { const [fam, L, S, H, o] = TYPES[t]; return { t, fam, L, S
 let D;
 try { D = await getData(); } catch (e) { fail(`Could not load the airport data (${e.message}). Reload the page to try again.`); throw e; }
 const AP = D.airport;
-const vectorOnly=new URLSearchParams(location.search).has('vector');
-const archive = !vectorOnly && new URLSearchParams(location.search).has('archive');
+const params=new URLSearchParams(location.search);
+const vectorOnly=params.has('vector');
+const lightChoice=params.get('light');
+if (Array.from($('#light').options).some(o=>o.value===lightChoice)) $('#light').value=lightChoice;
+const archive = !vectorOnly && params.has('archive');
 let observation = null, skyMode = 'auto';
 const station = () => observation && Date.now() - observation.time <= 5400000 ? observation : null;
 async function refreshWeather() {
@@ -157,7 +162,7 @@ let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
 catch (e) { fail('This browser could not start WebGL, which the 3D twin needs. Try a desktop browser with hardware acceleration on.'); throw e; }
 const MOBILE = matchMedia('(pointer:coarse)').matches || innerWidth < 760;
-const LOWQ = !!window.__TWIN_LOWQ || new URLSearchParams(location.search).has('eco'); // headless test hook: software GL cannot keep up with full quality
+const LOWQ = !!window.__TWIN_LOWQ || params.has('eco'); // headless test hook: software GL cannot keep up with full quality
 renderer.setPixelRatio(Math.min(devicePixelRatio, LOWQ ? 1 : MOBILE ? 1.5 : 1.75));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -233,14 +238,14 @@ imgTex.colorSpace = THREE.SRGBColorSpace; imgTex.anisotropy = ANISO; imgTex.need
 
 // city-lights emissive map derived from the imagery: low-saturation built-up pixels glow at night
 function cityLights(img) {
-  const S = 1024, c = document.createElement('canvas'); c.width = c.height = S;
+  const S = MOBILE || LOWQ ? 1024 : 2048, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d'); g.drawImage(img, 0, 0, S, S);
   const d = g.getImageData(0, 0, S, S), a = d.data;
   for (let i = 0; i < a.length; i += 4) {
     const r = a[i] / 255, gg = a[i + 1] / 255, b = a[i + 2] / 255;
     const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), sat = mx > 0 ? (mx - mn) / mx : 0;
     let m = clamp((0.30 - sat) / 0.16, 0, 1) * clamp((mx - 0.30) / 0.35, 0, 1);
-    m *= 0.35 + Math.random() * 0.9;
+    m *= Math.random() > .81 ? 1.32 : .08;
     a[i] = 255 * m; a[i + 1] = 165 * m; a[i + 2] = 80 * m; a[i + 3] = 255;
   }
   g.putImageData(d, 0, 0);
@@ -429,27 +434,9 @@ function paintAirfield() {
   g.setLineDash([]);
   return cv;
 }
-const stands = !vectorOnly && !archive && D.photoAir ? paintAirfield() : null;
-function apronLayer(photo, left, north, width, height) {
-  if (!stands) return photo;
-  const gates = AP.gates.filter(({p:[x,n]}) => x > left-90 && x < left+width+90 && n < north+90 && n > north-height-90);
-  if (!gates.length) return photo;
-  const c=document.createElement('canvas');
-  c.width=photo.width; c.height=photo.height;
-  const g=c.getContext('2d');
-  g.drawImage(photo,0,0);
-  const sx=c.width/width, sy=c.height/height;
-  g.setTransform(sx,0,0,sy,-left*sx,north*sy);
-  g.beginPath();
-  for (const gate of gates) {
-    const radius = ({A:16,B:21,C:30,D:38,E:46,F:52})[gate.size] || 29;
-    const angle = gate.h * DEG;
-    g.save(); g.translate(gate.p[0],-gate.p[1]); g.rotate(angle);
-    g.rect(-radius,-radius,2*radius,2.6*radius); g.restore();
-  }
-  g.clip();
-  g.drawImage(stands,PX0,-PN1,PX1-PX0,PN1-PN0);
-  return c;
+function apronLayer(photo,left,north,width,height) {
+  if (archive || vectorOnly) return photo;
+  return cleanApron(photo,left,north,width,height,AP.gates);
 }
 function bakeAirfield() {
   const Wm = PX1 - PX0, Hm = PN1 - PN0;
@@ -485,13 +472,19 @@ function pavement(mat) {
       '#include <begin_vertex>\n apronXZ = (modelMatrix*vec4(position,1.)).xz;');
     shader.fragmentShader = 'varying vec2 apronXZ;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
-      vec2 cell = abs(fract(apronXZ/5.0)-0.5)*5.;
-      float footprint=max(length(dFdx(apronXZ)),length(dFdy(apronXZ)));
-      float seam=1.-smoothstep(.006,.025+footprint,min(cell.x,cell.y));
-      vec2 px=floor(apronXZ*10.);
+      vec2 p=apronXZ*vec2(1.,1.2)+vec2(19.,40.);
+      vec2 tile=floor(p/6.);
+      vec2 gap=abs(fract(p/6.)-.5)*6.;
+      float edge=3.-max(gap.x,gap.y);
+      float footprint=max(length(dFdx(p)),length(dFdy(p)));
+      float slab=fract(52.982*fract(dot(tile,vec2(.06711,.00584))))-.5;
+      float seam=1.-smoothstep(.014,.04+footprint*.69,edge);
+      vec2 px=floor(p*13.);
       float grit=fract(52.982*fract(dot(px,vec2(.06711,.00584))))-.5;
-      diffuseColor.rgb *= 1. + .115*grit*(1.-smoothstep(.035,.14,footprint))
-        - .24*seam*(1.-smoothstep(.04,.36,footprint))*step(.15,diffuseColor.g);
+      float apron=1.-smoothstep(.13,.23,abs(diffuseColor.g-diffuseColor.b));
+      diffuseColor.rgb *= 1.+apron*step(.136,diffuseColor.g)*(
+        .21*grit*(1.-smoothstep(.035,.15,footprint))+.135*slab*(1.-smoothstep(1.,4.,footprint))
+        -.53*seam*(1.-smoothstep(.04,.58,footprint))-.068*exp(-edge*3.));
     `);
   };
 }
@@ -663,23 +656,59 @@ const groundColor = (() => {
   };
 })();
 // Use the existing concourse outlines. All trim dimensions are illustrative.
-const trim = [], glassBands = [], concourseWalls = [];
+const trim=[], darkTrim=[], equipment=[], concourseWalls=[];
 function facade(x,n,dx,dn,length,base,top) {
   concourseWalls.push([x,n,dx,dn]);
-  const y = top-base;
-  if(length < 3 || y < 6) return;
+  if(length < 1 || top-base < 7) return;
   const axis = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.atan2(dn,dx));
   function add(batch,t,h,out,w,height,depth) {
     const pos = new THREE.Vector3(x+t*dx+out*dn/length,h,-n-t*dn+out*dx/length);
     batch.push(new THREE.Matrix4().compose(pos,axis,new THREE.Vector3(w,height,depth)));
   }
-  add(trim,.5,top,.12,length+.24,.52,.65);
-  add(trim,.5,base+3.5,.74,length,.26,1.6);
-  const count = Math.max(1,Math.round(length/4));
-  for (let i=0;i<count;i++) add(trim,i/count,base+y*.5,.16,.19,y,.45);
-  for (let h=base+5.3;h+1.3<top;h+=4.2) {
-    add(glassBands,.5,h,.085,length,2.42,.13);
-    add(trim,.5,h+1.23,.28,length,.16,.72);
+  // Deep fascia, shadow reveal, projecting passenger-level canopy and piers
+  add(trim,.5,top+.24,.94,length+1.93,.78,2.54);
+  add(darkTrim,.5,top-.31,.87,length+1.75,.35,2.1);
+  add(trim,.5,top-2.14,.69,length+1.36,.23,1.63);
+  add(trim,.5,5.95,1.32,length+2.6,.36,2.97);
+  add(darkTrim,.5,5.67,1.23,length+2.4,.21,2.78);
+  add(darkTrim,.5,12.5,.45,length+.57,.31,1.12);
+  if(top<21) {
+    add(trim,.5,12.75,.49,length+1.46,.22,1.65);
+    add(darkTrim,.5,6.63,.28,length+.42,.23,.65);
+  }
+  const count=Math.max(1,Math.round(length/8.1));
+  for(let i=0;i<count;i++){
+    add(trim,i/count,2.92,2.15,.54,5.83,.57);
+    if(top>21||i%3===0)add(trim,i/count,(top+5.95)/2,.18,.27,top-5.95,.47);
+    add(darkTrim,i/count,top-.76,.83,.13,.68,1.68);
+  }
+}
+function roofPlant(pts,y) {
+  const xs=pts.map(p=>p[0]),ns=pts.map(p=>p[1]);
+  function inside(x,n){
+    let yes=false;
+    for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+      const [a,b]=pts[i],[c,d]=pts[j];
+      if((b>n)!==(d>n)&&x<a+(c-a)*(n-b)/(d-b))yes=!yes;
+    }
+    return yes;
+  }
+  for(let x=Math.min(...xs)+9;x<Math.max(...xs);x+=16){
+    for(let n=Math.min(...ns)+9;n<Math.max(...ns);n+=19){
+      if(Math.sin(x*17+n)<-.26||![-7,0,7].every(dx=>[-6,0,6].every(dn=>inside(x+dx,n+dn))))continue;
+      const add=(list,dx,dn,h,w,t,l)=>list.push(new THREE.Matrix4().makeScale(w,t,l).setPosition(x+dx,y+h,-n+dn));
+      const h=1.2+.54*Math.cos(x*n);
+      add(darkTrim,0,0,.16,7,.32,3.4);
+      add(equipment,0,0,h/2+.31,6.6,h,2.94);
+      add(trim,0,0,h+.36,6.72,.14,3.12);
+      for(const dx of [-2,0,2]){
+        add(darkTrim,dx,0,h+.46,1.64,.10,1.61);
+        add(darkTrim,dx,1.5,.33+h/2,1.73,h*.72,.08);
+      }
+      add(equipment,-3.7,1.6,.56,1.6,.99,6.2);
+      add(trim,-.71,4.1,.55,5.32,.95,1.24);
+      add(darkTrim,2.16,4.1,.23,1.38,.46,1.49);
+    }
   }
 }
 function buildBuildings(buf) {
@@ -706,16 +735,19 @@ function buildBuildings(buf) {
       const rc = groundColor(cx, cn), pc = new THREE.Color().setRGB(rc[0] / 255 * 0.78, rc[1] / 255 * 0.78, rc[2] / 255 * 0.78, THREE.SRGBColorSpace);
       col.lerp(pc, kind === 4 ? 0.35 : 0.7);
     }
+    const garage=kind===1 && cx>330 && cx<1500 && cn>72 && cn<190 && h>=19;
+    const terminal = kind === 3 && nv >= 35 && cx > -500 && cx < 1800 && Math.abs(cn) < 600;
+    if (terminal) roofPlant(pts,y1);
     let u = 0;
     for (let i = 0; i < nv; i++) {
       const [ax, an] = pts[i], [bx, bn] = pts[(i + 1) % nv];
       const dx = bx - ax, dn = bn - an, L = Math.hypot(dx, dn);
       if (L < 0.05) continue;
-      if (kind === 3 && nv >= 35 && cx > -500 && cx < 1800 && Math.abs(cn) < 600)
+      if (terminal)
         facade(ax,an,dx,dn,L,y0,y1);
       const nx = dn / L, nn = -dx / L;
       const quad = [[ax, y0, -an, u], [bx, y0, -bn, u + L], [bx, y1, -bn, u + L], [ax, y0, -an, u], [bx, y1, -bn, u + L], [ax, y1, -an, u]];
-      for (const q of quad) { P.push(q[0], q[1], q[2]); N.push(nx, 0, -nn); Cc.push(col.r, col.g, col.b); R.push(0); K.push(kind); U.push(q[3]); }
+      for (const q of quad) { P.push(q[0], q[1], q[2]); N.push(nx, 0, -nn); Cc.push(col.r, col.g, col.b); R.push(0); K.push(garage?8:terminal?(h<21?7:6):kind); U.push(q[3]); }
       u += L;
     }
     const contour = pts.map(([x, n]) => new THREE.Vector2(x, n));
@@ -725,7 +757,7 @@ function buildBuildings(buf) {
       let [a, c2, d] = t;
       const A = pts[a], B = pts[c2], Cn = pts[d];
       if ((B[0] - A[0]) * (Cn[1] - A[1]) - (Cn[0] - A[0]) * (B[1] - A[1]) < 0) [c2, d] = [d, c2];
-      for (const k of [a, c2, d]) { P.push(pts[k][0], y1, -pts[k][1]); N.push(0, 1, 0); Cc.push(col.r, col.g, col.b); R.push(1); K.push(kind); U.push(0); }
+      for (const k of [a, c2, d]) { P.push(pts[k][0], y1, -pts[k][1]); N.push(0, 1, 0); Cc.push(col.r, col.g, col.b); R.push(1); K.push(garage?8:terminal?(h<21?7:6):kind); U.push(0); }
     }
   }
   const g = new THREE.BufferGeometry();
@@ -750,6 +782,57 @@ function buildBuildings(buf) {
         float inA = uPhoto.y * step(0.0, auv.x) * step(auv.x, 1.0) * step(0.0, auv.y) * step(auv.y, 1.0);
         rc = mix(mix(rc, mc, inM), ac, inA);
         diffuseColor.rgb = mix(rc, diffuseColor.rgb, mix(0.25, 0.06, max(inM, inA)));
+        if(vKind>5.5&&vKind<7.5){
+          vec2 uv=fract(vWP.xz/vec2(3.5,15.));
+          float seam=step(.973,max(uv.x,uv.y));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.54,.53,.48),.58)*(1.-.16*seam);
+        }
+      } else if(vKind>7.5){
+        float level=fract((vWP.y+.6)/3.18);
+        float post=step(.934,fract(vWU/8.24));
+        float light=step(.927,fract((vWU-1.2)/4.12))*step(.734,level)*step(level,.805);
+        float gap=step(.335,level)*step(level,.867)*(1.-post);
+        vec3 cement=vec3(.443,.384,.32)*(.64+.34*step(.09,level));
+        diffuseColor.rgb=mix(cement,vec3(.037,.04,.05)*(.48+level*.64),gap);
+        winLit=light*gap;
+      } else if(vKind>5.5){
+        float y=vWP.y;
+        float pane=floor(vWU/1.58);
+        float tone=fract(sin(pane*46.3)*976.15);
+        vec2 ch=vec2(vWU/1.58,(y-6.)/1.95);
+        vec2 cell=fract(ch);
+        vec2 fw=max(fwidth(ch),vec2(.001));
+        vec2 edge=min(cell,1.-cell);
+        vec2 lines=1.-smoothstep(vec2(.008),vec2(.025)+fw*.72,edge);
+        float frame=max(lines.x,lines.y)*(1.-smoothstep(.18,.58,max(fw.x,fw.y)));
+        float t4=step(6.5,vKind);
+        float glass=step(6.7,y)*step(y,12.15);
+        glass+=step(13.7,y)*step(y,19.8)*(1.-t4);
+        float shade=mix(.31,1.,smoothstep(.2,6.,y));
+        vec3 wall=vec3(.42,.365,.29)*shade*(.94+.06*tone);
+        if(y>mix(20.,12.3,t4)){
+          float fluting=smoothstep(.02,.09,fract(vWU*1.68));
+          wall=vec3(.51,.49,.445)*(.81+.17*fluting+.05*tone);
+          wall*=.83+.17*step(.065,fract(y*.73));
+        }
+        if(y<5.9){
+          vec2 door=vec2(fract(vWU/8.),y);
+          float roll=step(.32,door.x)*step(door.x,.925)*step(y,4.45);
+          wall=mix(wall,vec3(.113,.104,.087)*(.58+.42*tone)*(.72+.28*step(.085,fract(y*4.))),roll);
+          wall*=.38+.62*smoothstep(0.,.8,y);
+        }
+        vec3 v=normalize(cameraPosition-vWP);
+        vec3 norm=normalize(cross(dFdx(vWP),dFdy(vWP)));
+        float glint=pow(1.-abs(dot(v,norm)),3.);
+        vec3 reflected=reflect(-v,norm);
+        float skyline=sin(reflected.x*22.+reflected.z*17.)*.036+tone*.008;
+        float sky=smoothstep(-.055,.065,reflected.y+skyline);
+        vec3 tint=mix(vec3(.014,.036,.054),vec3(.14,.24,.34),sky+.24*glint);
+        tint*=.68+.49*tone+.14*cell.y;
+        tint=mix(tint,vec3(.23,.26,.26),frame*.55);
+        if(vKind>6.5)tint*=mix(.26,1.,smoothstep(0.,.6,min(y-6.7,12.15-y)));
+        diffuseColor.rgb=mix(wall,tint,glass);
+        winLit=(.09+.43*step(.45,tone)+.28*step(.86,cell.y))*glass*(1.-frame);
       } else {
         float fh = vKind > 0.5 && vKind < 1.5 ? 3.1 : 3.8;
         float cw = vKind > 2.5 && vKind < 4.5 ? 2.0 : 3.4;
@@ -783,9 +866,10 @@ function buildBuildings(buf) {
 progress('Extruding 3,900 buildings from lidar heights', 0.65);
 await new Promise((r) => setTimeout(r, 0));
 const buildings = buildBuildings(D.bld); scene.add(buildings);
-const curtain = new THREE.MeshStandardMaterial({color:0x416276,metalness:.56,roughness:.2,envMapIntensity:1.35,emissive:0xffd8a4,emissiveIntensity:0});
+const lightApron = installRamp(scene,AP,concourseWalls,LSTY,LOWQ);
+const curtain = new THREE.MeshStandardMaterial({color:0x404343,roughness:.57,metalness:.32});
 const facadeGroup = new THREE.Group();
-for(const [list,material] of [[trim,new THREE.MeshStandardMaterial({color:0xc1bcb1,roughness:.58})],[glassBands,curtain]]){
+for(const [list,material] of [[trim,new THREE.MeshStandardMaterial({color:0xdfd9c8,roughness:.58})],[darkTrim,curtain],[equipment,new THREE.MeshStandardMaterial({color:0x9c9f99,metalness:.38,roughness:.48})]]){
   if (!list.length) continue;
   const batch=new THREE.InstancedMesh(new THREE.BoxGeometry(),material,list.length);
   list.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));
@@ -797,18 +881,41 @@ scene.add(facadeGroup);
 // ---------------------------------------------------------------- ATC tower, Sky Train, windsocks
 const concrete = new THREE.MeshStandardMaterial({ color: '#d6d0c4', roughness: 0.85 });
 const glassMat = new THREE.MeshStandardMaterial({ color: '#2a4250', roughness: 0.08, metalness: 0.65, emissive: new THREE.Color('#7fd6e6'), emissiveIntensity: 0, envMapIntensity: 1.4 });
-const TOWER = { x: 553, n: 122, cab: 95 };
+const TOWER = { x: 553, n: 122, cab: 97.8 };
 {
   const T = new THREE.Group(); T.position.set(TOWER.x, 0, -TOWER.n);
   const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = m.receiveShadow = true; T.add(m); return m; };
   add(new THREE.CylinderGeometry(15, 17, 10, 28), concrete, 5);
-  add(new THREE.CylinderGeometry(4.3, 6, 80, 24), concrete, 50);
-  add(new THREE.CylinderGeometry(8.4, 4.5, 5, 8), concrete, 92.5);
+  const terracotta = new THREE.MeshStandardMaterial({color:0xa05132,roughness:.61,metalness:.18});
+  add(new THREE.CylinderGeometry(5.65,6.6,64,12),concrete,42);
+  add(new THREE.CylinderGeometry(11,6.3,18,8),terracotta,82);
+  add(new THREE.CylinderGeometry(7.2,7.2,4,8),concrete,93);
+  for(let i=0;i<4;i++){
+    const r=8.45+i*.98;
+    add(new THREE.CylinderGeometry(r,r-.71,3.3,8),glassMat,77.8+3.77*i);
+    add(new THREE.CylinderGeometry(r+.08,r+.08,.4,8),curtain,79.43+3.77*i);
+  }
+  for(let k=0;k<8;k++){
+    const a=k*Math.PI/4;
+    const fin=add(new THREE.BoxGeometry(1.3,19.22,1.48),terracotta,82.3);
+    fin.rotation.order='YXZ';fin.rotation.y=a;fin.rotation.x=.244;
+    fin.position.x=9*Math.sin(a);fin.position.z=9*Math.cos(a);
+  }
   add(new THREE.CylinderGeometry(9.4, 8.2, 5.6, 8, 1, true), glassMat, 97.8);
   add(new THREE.CylinderGeometry(10.8, 9.6, 1.6, 8), concrete, 101.4);
   add(new THREE.CylinderGeometry(0.25, 0.3, 9, 6), concrete, 106.7);
+  add(new THREE.CylinderGeometry(10.2,10.1,.62,8),curtain,95);
+  add(new THREE.CylinderGeometry(7.6,7.1,2,8),concrete,103);
+  for(let k=0;k<8;k++){
+    const a=k*Math.PI/4;
+    const pillar=add(new THREE.CylinderGeometry(.18,.18,5.87,5),concrete,97.8);
+    pillar.position.x=8.86*Math.sin(a);pillar.position.z=8.86*Math.cos(a);
+    pillar.rotation.order='YXZ'; pillar.rotation.y=a; pillar.rotation.x=.2;
+    const antenna=add(new THREE.CylinderGeometry(.068,.1,4+k%4,5),curtain,104.55);
+    antenna.position.x=8*Math.sin(a);antenna.position.z=8*Math.cos(a);
+  }
   scene.add(T);
-  staticLights.length; // tower obstruction light added below
+  // Obstruction light added below.
 }
 const towerLight = pointsFrom([[TOWER.x, TOWER.n, 111.5, C.R, 3.0, [0, 0.5, 0.5]]]); scene.add(towerLight);
 
@@ -868,15 +975,13 @@ const socks = [];
 }
 
 // ---------------------------------------------------------------- sky, sun, environment
-const sky = new Sky(); sky.scale.setScalar(400000); scene.add(sky);
-const skyU = sky.material.uniforms;
-skyU.turbidity.value = 6.5; skyU.rayleigh.value = 1.4; skyU.mieCoefficient.value = 0.005; skyU.mieDirectionalG.value = 0.82;
-const envScene = new THREE.Scene(); const skyEnv = new Sky(); skyEnv.scale.setScalar(1000); envScene.add(skyEnv);
+const sky = desertSky(scene);
+const {envScene}=sky;
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envRT = null;
 const sun = new THREE.DirectionalLight(0xffffff, 3);
 sun.castShadow = true; { const sm = LOWQ ? 1024 : MOBILE ? 2048 : 4096; sun.shadow.mapSize.set(sm, sm); }
-sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+sun.shadow.bias = -0.000015; sun.shadow.normalBias = 0.048;
 scene.add(sun, sun.target);
 const hemi = new THREE.HemisphereLight(0xbdd3ef, 0x9a8466, 0.8); scene.add(hemi);
 scene.fog = new THREE.FogExp2(0xc8d2db, 0.000026);
@@ -900,7 +1005,7 @@ function sunPosition(ms) { // NOAA-style low-precision solar position
   return { alt, az };
 }
 const ENV = { night: 0, day: 1, lastEnvAlt: 99 };
-const fogDay = new THREE.Color(0xc5cfd8), fogDusk = new THREE.Color(0xd59a72), fogNight = new THREE.Color(0x0a1220);
+const fogDay = new THREE.Color(0xbacbd6), fogDusk = new THREE.Color(0xf0a472), fogNight = new THREE.Color(0x182442);
 function updateWind() {
   const wx = station();
   const bearing = LIVE.on ? wx?.direction : FLOWS[SIM.flow].windHdg;
@@ -916,32 +1021,48 @@ function updateWind() {
     wx.visibility == null ? '' : (wx.visibility/1000).toFixed(1)+' km'
   ].filter(Boolean).join(' · ') : 'KPHX observation unavailable';
 }
+// Lighting presets are independent of the traffic clock, including in live mode.
+function solarTime(ms) {
+  const mode=$('#light').value;
+  if (mode==='local') return ms;
+  const day=Math.floor((ms-7*3600000)/86400000)*86400000+7*3600000;
+  if(mode==='night')return day+21*3600000;
+  if(mode==='noon')return day+12.5*3600000;
+  const target=mode==='dusk' ? -.038 : .29;
+  let lo=day+13*3600000, hi=day+21*3600000;
+  for(let i=0;i<14;i++){
+    const mid=(lo+hi)/2;
+    if(sunPosition(mid).alt>target)lo=mid;else hi=mid;
+  }
+  return lo;
+}
 function updateSky(ms) {
   updateWind();
   const wx = skyMode === 'auto' ? station() : null;
   const wet = skyMode === 'rain' || wx?.wet;
   const dust = skyMode === 'dust';
-  skyU.turbidity.value = dust ? 17 : wet ? 11 : 4;
-  airfieldMat.roughness = wet ? 0.46 : 0.92;
+  airfieldMat.roughness = wet ? .41 : .89;
   for (const tile of DETAIL.tiles.values()) if (tile.mesh) tile.mesh.material.roughness = airfieldMat.roughness;
-  const { alt, az } = sunPosition(ms);
+  const { alt, az } = sunPosition(solarTime(ms));
   const dir = new THREE.Vector3(Math.cos(alt) * Math.sin(az), Math.sin(alt), -Math.cos(alt) * Math.cos(az));
-  skyU.sunPosition.value.copy(dir); skyEnv.material.uniforms.sunPosition.value.copy(dir);
-  for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) skyEnv.material.uniforms[k].value = skyU[k].value;
   const sAlt = Math.sin(alt);
-  const day = sstep(-0.04, 0.22, sAlt), night = 1 - sstep(-0.13, 0.02, sAlt), dusk = sstep(-0.1, 0.03, sAlt) * (1 - sstep(0.05, 0.3, sAlt));
+  const day=sstep(-.095,.135,sAlt), night=1-sstep(-.125,.045,sAlt);
+  const dusk=1-sstep(.025,.36,Math.abs(sAlt));
   ENV.day = day; ENV.night = night;
   const moon = new THREE.Vector3(0.3, 0.8, 0.5).normalize();
-  ENV.dir = (dir.y > 0 ? dir : moon).clone();
-  sun.intensity = 3.4 * day + 0.12 * night;
-  sun.color.setRGB(1, lerp(0.72, 0.97, sstep(0.0, 0.35, sAlt)), lerp(0.5, 0.92, sstep(0.0, 0.35, sAlt)));
-  if (night > 0.5) sun.color.setRGB(0.55, 0.65, 0.95);
-  sun.castShadow = day > 0.05;
-  hemi.intensity = 0.15 + 0.85 * day; hemi.color.setRGB(lerp(0.25, 0.74, day), lerp(0.32, 0.83, day), lerp(0.5, 0.94, day));
-  hemi.groundColor.setRGB(lerp(0.12, 0.6, day), lerp(0.1, 0.52, day), lerp(0.1, 0.4, day));
-  renderer.toneMappingExposure = lerp(0.95, 0.6, day);
-  const fc = fogNight.clone().lerp(fogDay, day).lerp(fogDusk, dusk * 0.6); scene.fog.color.copy(fc);
-  scene.fog.density = lerp(0.000034, 0.000024, day);
+  ENV.dir = dir.y > .018 ? dir : moon;
+  const high=sstep(.01,.65,sAlt);
+  sun.intensity = .37 * night + (5.35-1.9*high)*sstep(.0,.16,sAlt);
+  sun.color.setRGB(1,lerp(.51,.95,high),lerp(.235,.86,high));
+  if (dir.y<.018) sun.color.setRGB(.52,.67,1);
+  sun.castShadow=true;
+  hemi.intensity = .28+.98*day+.28*dusk;
+  hemi.color.setRGB(.43,.64,1.);
+  hemi.groundColor.setRGB(.54,.365,.25);
+  renderer.toneMappingExposure = lerp(1.04,.79,day);
+  const fc = fogNight.clone().lerp(fogDay,sstep(-.185,.13,sAlt)).lerp(fogDusk,dusk*.54);
+  scene.fog.color.copy(fc);
+  scene.fog.density = lerp(.000105,.000101,day);
   if (dust || wet || wx?.visibility != null) {
     const visibility = dust ? 2400 : wx?.visibility ?? 5500;
     if (visibility < 16000) scene.fog.density = Math.max(scene.fog.density, 1.7/Math.max(300,visibility));
@@ -949,12 +1070,15 @@ function updateSky(ms) {
     if (wet) scene.fog.color.lerp(new THREE.Color(0x88949e), 0.64*day);
     if (wet || dust) sun.intensity *= 0.52;
   }
-  stars.material.opacity = night * (wet || dust ? 0.08 : 0.9);
-  terrainMat.emissiveIntensity = night * 0.55; airfieldMat.emissiveIntensity = night * 0.7;
+  if(!wet && wx?.cover>.5)sun.intensity*=1-.62*sstep(.5,1,wx.cover);
+  sky.update(dir, skyMode==='clear'?{cover:0}:wx, wet, dust, scene.fog.color, ms);
+  stars.material.opacity = night * (wet || dust ? .025 : .32);
+  terrainMat.emissiveIntensity = night * .48; airfieldMat.emissiveIntensity = night * 0.7;
   for (const t of DETAIL.tiles.values()) if (t.mesh) t.mesh.material.emissiveIntensity = night * 0.7;
   if (bldShader.ref) bldShader.ref.uniforms.uNight.value = night;
   cabinGlass.emissiveIntensity=night*.67;
-  curtain.emissiveIntensity = night*.11;
+  lightApron(night);
+
   glassMat.emissiveIntensity = night * 0.6; if (skyTrains.bandMat) skyTrains.bandMat.emissiveIntensity = night * 0.8;
   lightUniforms.uNight.value = night; lightUniforms.uDay.value = lerp(0.6, 0.3, day);
   if (Math.abs(alt - ENV.lastEnvAlt) > 1.5 * DEG) {
@@ -989,13 +1113,14 @@ function aircraftGeometry(T, liv) {
   const key = `${T.t}|${liv.body}|${liv.tail}|${liv.belly}`;
   if (geoCache.has(key)) return geoCache.get(key);
   const c = (h) => new THREE.Color(h);
+  const operator = Object.keys(LIV).find(key=>LIV[key]===liv) || 'GA';
   const cBody = c(liv.body), cBelly = c(liv.belly), cTail = c(liv.tail), cEng = c(liv.eng), cWing = c('#c4c9cf'), cWin = c('#1b2128'), cDark = c('#15181b'), cTail2 = liv.tail2 ? c(liv.tail2) : cTail;
   const { L, S, H, R } = T, yc = T.belly + R, parts = [];
   // fuselage tube
   {
-    const segs = 32, rings = [];
+    const segs = 40, rings = [];
     const nl = T.fam === 'bj' ? 0.16 : 0.1, tl = T.fam === 'bj' ? 0.66 : 0.74;
-    const us = [0, 0.004, 0.012, 0.025, 0.045, 0.07, nl, 0.2, 0.35, 0.5, 0.62, tl, 0.8, 0.86, 0.91, 0.95, 0.985, 1];
+    const us = [0, 0.004, 0.012, 0.025, 0.032, 0.040, 0.048, 0.058, 0.072, 0.082, nl, 0.2, 0.35, 0.5, 0.62, tl, 0.8, 0.86, 0.91, 0.95, 0.985, 1];
     for (const u of us) {
       let r = R, y = yc;
       if (u < nl) { const t = u / nl; r = R * Math.sqrt(1 - (1 - t) ** 2) * 0.98 + R * 0.02 * t; y = yc - R * 0.14 * (1 - t) ** 1.5; }
@@ -1005,21 +1130,22 @@ function aircraftGeometry(T, liv) {
     const pos = [], col = [], normals = [];
     const vtx = (rg, k) => { const th = (k / segs) * Math.PI * 2, cy = Math.cos(th), sx = Math.sin(th); return [rg.r * sx, rg.y + rg.r * cy * 1.03, rg.z, cy, rg.u]; };
     const colorAt = (cy, u) => {
-      if (u > 0.035 && u < 0.065 && cy > 0.25 && cy < 0.62) return cWin;
-      if (u > .12 && u < .75 && cy < -.17 && cy > -.23) return cTail;
-      if (cy < -0.3) return cBelly;
-      if (liv.tail2 && u > 0.78 && cy > -0.3) return cTail;
+      if (u>.031 && u<.075 && cy>.21 && cy<.6 && u+.018*cy>.038) return cWin;
+      if (operator==='SWA' && cy<-.16 && cy>-.34) return c('#fcb927');
+      if (cy < -.34+.95*Math.max(0,u-.66)) return cBelly;
+      if (operator==='UAL' && cy<-.18 && cy>-.34) return c('#3166b4');
       return cBody;
     };
     for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < segs; k++) {
       const a = vtx(rings[i], k), b = vtx(rings[i], k + 1), d = vtx(rings[i + 1], k), e = vtx(rings[i + 1], k + 1);
+      const cc=colorAt((a[3]+b[3])*.5,(a[4]+d[4])*.5);
       for (const v of [a, d, e, a, e, b]) {
         const j=v[4]===rings[i].u ? i : i+1;
         const prev=rings[Math.max(0,j-1)],next=rings[Math.min(rings.length-1,j+1)];
         const nz=(prev.r-next.r+(prev.y-next.y)*v[3])/(next.z-prev.z);
         const inv=1/Math.hypot(1,nz);
         normals.push(v[0]/rings[j].r*inv,v[3]*inv,nz*inv);
-        pos.push(v[0], v[1], v[2]); const cc = colorAt(v[3], v[4]); col.push(cc.r, cc.g, cc.b); }
+        pos.push(v[0], v[1], v[2]); col.push(cc.r, cc.g, cc.b); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3)); parts.push(g);
@@ -1030,13 +1156,13 @@ function aircraftGeometry(T, liv) {
   const sweep = Math.tan(T.sweep * DEG), dih = Math.tan(T.dih * DEG), tipC = rootC * (straight ? 0.62 : 0.24);
   const tipY = wy + semi * dih, tipZ = wz + semi * sweep;
   if (T.fam !== 'heli') for (const s of [-1, 1]) {
-    surface(parts, [s * R * 0.6, wy, wz], rootC, [s * semi, tipY, tipZ], tipC, 0.42 * tk, 0.1 * tk, [0, 1, 0], cWing);
+    parts.push(panelSurface([s * R * 0.6, wy, wz], rootC, [s * semi, tipY, tipZ], tipC, 0.42 * tk, 0.1 * tk, [0, 1, 0], cWing));
     if (T.wl > 0) surface(parts, [s * semi * 0.995, tipY, tipZ], tipC, [s * semi * 1.01, tipY + S * T.wl, tipZ + tipC * 0.8], tipC * 0.4, 0.06, 0.04, [1, 0, 0], liv.tail2 ? cTail2 : cTail);
   }
   // tail surfaces
   const finRootZ = L * 0.3, finC = L * (T.fam === 'bj' ? 0.17 : 0.16), finTop = H, finRootY = yc + R * 0.5;
   const finSweep = Math.tan((T.fam === 'bj' ? 40 : 37) * DEG) * (finTop - finRootY);
-  surface(parts, [0, finRootY, finRootZ], finC, [0, finTop, finRootZ + finSweep], finC * 0.38, 0.3 * tk, 0.1 * tk, [1, 0, 0], cTail);
+  parts.push(panelSurface([0, finRootY, finRootZ], finC, [0, finTop, finRootZ + finSweep], finC * 0.38, 0.3 * tk, 0.1 * tk, [1, 0, 0], cTail, operator));
   const stS = S * (T.fam === 'wb' || T.fam === 'tri' ? 0.36 : 0.37) / 2, stC = L * 0.1;
   const stY = T.tT ? finTop - 0.3 : yc + R * 0.25, stZ = T.tT ? finRootZ + finSweep * 0.95 : L * 0.35;
   if (T.fam !== 'heli') for (const s of [-1, 1]) surface(parts, [0, stY, stZ], stC, [s * stS, stY + stS * 0.08, stZ + stS * Math.tan(32 * DEG)], stC * 0.4, 0.18 * tk, 0.06 * tk, [0, 1, 0], T.tT ? cTail : cBody);
@@ -1050,6 +1176,14 @@ function aircraftGeometry(T, liv) {
     if (T.engs !== 'prop2') fans.push([x,y,z-el*.992]);
     const m = new THREE.Matrix4().makeTranslation(x, y, z);
     parts.push(prep(lathe.clone(), cEng, m)); parts.push(prep(disc.clone(), cDark, m));
+    if (T.engs!=='prop2') {
+      const ring=new THREE.TorusGeometry(.866*er,.083*er,6,24);
+      parts.push(prep(ring,c('#b1bbbf'),new THREE.Matrix4().makeTranslation(x,y,z-el*.991)));
+      const pipe=new THREE.CylinderGeometry(.52*er,.61*er,er*.72,18).rotateX(Math.PI/2);
+      parts.push(prep(pipe,c('#4d545a'),new THREE.Matrix4().makeTranslation(x,y,z)));
+      const core=new THREE.ConeGeometry(.31*er,.83*er,12).rotateX(Math.PI/2);
+      parts.push(prep(core,c('#818486'),new THREE.Matrix4().makeTranslation(x,y,z+.65*er)));
+    }
     if (pylon) { const b = new THREE.BoxGeometry(er * 0.25, pylon, el * 0.7); parts.push(prep(b, cWing, new THREE.Matrix4().makeTranslation(x, y + pylon / 2 + er * 0.6, z - el * 0.45))); }
   };
   const wingZ = (sx) => wz + Math.abs(sx) * sweep, wingY = (sx) => wy + Math.abs(sx) * dih;
@@ -1068,7 +1202,7 @@ function aircraftGeometry(T, liv) {
   // landing gear
   const gp = [], wheel = new THREE.CylinderGeometry(T.belly * 0.36, T.belly * 0.36, T.belly * 0.28, 12); wheel.rotateZ(Math.PI / 2);
   const strut = new THREE.CylinderGeometry(0.09 * (R / 2), 0.09 * (R / 2), 1, 6);
-  const wr = T.belly * 0.36, cG = c('#3a3e42'), cS = c('#b8bcc1');
+  const wr = T.belly * 0.36, cG = c('#1c1d1f'), cS = c('#b8bcc1');
   const gearAt = (x, z, n) => {
     const top = yc - R * 0.6, h = top - wr;
     gp.push(prep(strut.clone(), cS, new THREE.Matrix4().compose(new THREE.Vector3(x, wr + h / 2, z), new THREE.Quaternion(), new THREE.Vector3(1, h, 1))));
@@ -1079,7 +1213,7 @@ function aircraftGeometry(T, liv) {
   for (const s of [-1, 1]) gearAt(s * Math.max(R * 0.85, semi * 0.14), wz + rootC * 0.62, mg);
   const gear = mergeGeometries(gp);
   const lights = { nav: [[-semi, tipY, tipZ + tipC * 0.3], [semi, tipY, tipZ + tipC * 0.3], [0, yc + R * 0.7, L / 2]], bcn: [[0, yc + R + 0.15, -L * 0.05], [0, T.belly - 0.05, L * 0.05]], land: [[-R * 1.4, wy, wz + 0.4], [R * 1.4, wy, wz + 0.4]], taxi: [0, T.belly + 0.3, -L * 0.37] };
-  const out = { body, gear, lights, fans };
+  const out = { body, gear, lights, fans, print:fuselagePrint(T,operator) };
   geoCache.set(key, out); return out;
 }
 const acMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.25, envMapIntensity: 1.1, side: THREE.DoubleSide });
@@ -1201,7 +1335,7 @@ const FLOWS = {
 const SIM = { t: 0, flow: 'west', ac: [], nextId: 1, arrTimer: {}, rw: RWY.map(() => ({ occ: new Set(), cross: new Set(), req: new Set(), lastTk: -999 })) };
 const acGroup = new THREE.Group(); scene.add(acGroup);
 let selected = null, followSel = false, camMode = 'tour';
-const labelsOn = { mode: 'full' };
+const labelsOn = { mode: 'off' };
 
 const gateArea = (g) => {
   const nm = g.name;
@@ -1214,7 +1348,7 @@ const bigGate = (g) => /[DEF]/.test(g.size || 'C');
 const moveBridges = installBridges(scene,GATES,concourseWalls);
 function freeGates(op, T) {
   const wide = T && (T.fam === 'wb' || T.fam === 'tri');
-  return GATES.filter((g) => g.linked && !g.occ && (g.area === op.area || (op.area === 'E' && g.area === 'F' && Math.random() < 0.3) || (op.area === 'F' && g.area === 'E' && Math.random() < 0.3)) && (!wide || bigGate(g) || g.area === 'CARGO'));
+  return GATES.filter((g) => g.linked && !g.occ && (g.area === op.area || (op.area === 'E' && g.area === 'F' && Math.random() < 0.3) || (op.area === 'F' && g.area === 'E' && Math.random() < 0.3)) && (!wide || bigGate(g) || g.area === 'CARGO') && standAvailable(g,T,GATES,concourseWalls));
 }
 function pickOp(filter) { const list = OP_LIST.filter(filter || (() => true)); let tot = list.reduce((a, o) => a + o.w, 0), r = Math.random() * tot; for (const o of list) { r -= o.w; if (r <= 0) return o; } return list[0]; }
 function pickType(op) { let tot = op.fleet.reduce((a, f) => a + f[1], 0), r = Math.random() * tot; for (const [t, w] of op.fleet) { r -= w; if (r <= 0) return t; } return op.fleet[0][0]; }
@@ -1252,7 +1386,7 @@ function cabin(T){
   const count=Math.floor(T.L*.58/.79);
   for(const side of [-1,1]) for(let j=0;j<count;j++) {
     const z=T.L*(-.33+.59*j/count);
-    if(Math.abs(z)<1 && T.fam==='nb') continue;
+    if(Math.abs(z-.224*T.L)<.8 || Math.abs(z)<1 && T.fam==='nb') continue;
     const point=(a)=>{
       const h=.22*T.R+.175*Math.sin(a);
       return [side*(Math.sqrt(T.R*T.R-(h/1.03)**2)+.013),T.belly+T.R+h,z+.13*Math.cos(a)];
@@ -1265,6 +1399,11 @@ function cabin(T){
   geo.computeVertexNormals();cabinCache.set(T.t,geo);return geo;
 }
 function mountFans(ac,geo) {
+  ac.print?.removeFromParent();ac.print=null;
+  if(geo.print){
+    ac.print=new THREE.Mesh(geo.print.geo,geo.print.mat);
+    ac.print.receiveShadow=true;ac.obj.add(ac.print);
+  }
   ac.windows?.removeFromParent();ac.windows=null;
   if(['nb','wb','rj','tp'].includes(ac.T.fam) && !['FDX','UPS','MIL'].includes(ac.op.code)){
     ac.windows=new THREE.Mesh(cabin(ac.T),cabinGlass);ac.obj.add(ac.windows);
@@ -1586,12 +1725,21 @@ function populate() {
     if (g.area === 'MIL') { const ac = new Aircraft({ code: 'MIL', name: 'Arizona Air National Guard', liv: 'MIL', reg: () => `${rint(57, 64)}-${rint(1400, 1500)}`, hex: () => hex6(rint(0xAE0000, 0xAE7FFF)), fn: null, dest: ['LUF'] }, 'K35R', { static: true }); ac.callsign = `RCH${rint(100, 999)}`; parkAt(ac, g, Infinity); ac.static = true; continue; }
     if (g.area === 'MX') { if (Math.random() < 0.6) { const op = OPS[pick(['AAL', 'SWA'])]; const ac = new Aircraft({ code: op === OPS.AAL ? 'AAL' : 'SWA', ...op }, pickType(op), { static: true }); parkAt(ac, g, Infinity); ac.static = true; ac.phase = 'parked'; } continue; }
     if (!g.linked) { if (g.area === 'GA' && Math.random() < 0.7) { const op = { code: 'GA', ...OPS.GA }; const ac = new Aircraft(op, pickType(op), { static: true }); parkAt(ac, g, Infinity); ac.static = true; ac.phase = 'parked'; } continue; }
+    // A repeatable close-up for the explicitly simulated gate preview only.
+    if(startSim && params.get('view')==='gates' && ['E9','E7'].includes(g.name)){
+      const model=g.name==='E9'?'B739':'A320';
+      const op=OP_LIST.find(o=>o.code==='DAL');
+      if(standAvailable(g,typeSpec(model),GATES,concourseWalls))
+        parkAt(new Aircraft(op,model),g,1800+Math.random()*1200);
+      continue;
+    }
     if (Math.random() > 0.74) continue;
     const op = pickOp((o) => o.area === g.area && (o.code !== 'BAW' || bigGate(g)));
     if (!op || op.area !== g.area) continue;
     let type = pickType(op), T = typeSpec(type), tries = 0;
     while ((T.fam === 'wb' || T.fam === 'tri') && !bigGate(g) && g.area !== 'CARGO' && tries++ < 5) { type = pickType(op); T = typeSpec(type); }
     if ((T.fam === 'wb' || T.fam === 'tri') && !bigGate(g) && g.area !== 'CARGO') continue;
+    if(!standAvailable(g,T,GATES,concourseWalls))continue;
     const ac = new Aircraft(op, type);
     parkAt(ac, g, 20 + Math.random() * 4200);
   }
@@ -1735,8 +1883,9 @@ function clearAircraft() {
 }
 
 // Start on live traffic when a feed answers; otherwise run the simulator. The claude.ai preview blocks outside calls, so it always simulates.
-progress('Checking for a live ADS-B feed', 0.8);
-const firstPayload = await fetchFeed(3000).catch(() => null);
+const startSim=params.get('traffic')==='sim';
+if(!startSim)progress('Checking for a live ADS-B feed', 0.8);
+const firstPayload = startSim ? null : await fetchFeed(3000).catch(() => null);
 if (firstPayload) { LIVE.on = true; LIVE.lastOk = performance.now(); LIVE.src = firstPayload.src || FEED_HOST; liveIngest(firstPayload); }
 else { progress('Generating traffic', 0.85); await new Promise((r) => setTimeout(r, 0)); populate(); }
 
@@ -1771,14 +1920,15 @@ function updateAircraftVisual(ac, dtR) {
   const o = ac.obj;
   o.position.set(ac.x, ac.alt, -ac.n);
   const dist = camera.position.distanceTo(o.position);
+  if(ac.print)ac.print.visible=dist<690;
   if(ac.windows)ac.windows.visible=dist < 950;
   ac.rotors.visible = dist < 260 && !LOWQ;
   if (ac.rotors.visible && ac.engines) for(const r of ac.rotors.children) r.rotation.z += dtR*16;
   ac.contact.visible = ac.grounded && dist < 1800;
   if (ac.contact.visible) {
-    ac.contact.position.set(ac.x,.065,-ac.n);
+    ac.contact.position.set(ac.x,.12,-ac.n);
     ac.contact.rotation.y = -ac.hdg*DEG;
-    ac.contact.scale.set(ac.T.R*5,1,ac.T.L*1.14);
+    ac.contact.scale.set(ac.T.R*6.8,1,ac.T.L*1.27);
   }
   let pitch = 0;
   if (ac.grounded) { if (ac.phase === 'tkof' && ac.v > ac.T.vr - 3) pitch = clamp((ac.v - ac.T.vr + 3) / 6, 0, 1) * 8; }
@@ -1895,20 +2045,29 @@ function updateLabels() {
     const p = ac.lblParts;
     p[0].textContent = compact ? `${ac.callsign} ${ac.grounded ? '' : `${fmt(Math.round(altFt(ac) / 100) * 100)}`}`.trim() : ac.callsign;
     if (!compact) {
-      p[1].textContent = `Location: X=${fmt(ac.x, 1)} Y=${fmt(ac.n, 1)} Z=${fmt(ac.alt, 1)}`;
-      p[2].textContent = `Is Grounded?: ${ac.grounded}`; p[3].textContent = `ICAO: ${ac.hex}`; p[4].textContent = `Model: ${ac.type}`; p[5].textContent = `REGN: ${ac.reg}`;
+      p[1].textContent = ac.op.name;
+      p[2].textContent = [ac.type,ac.reg].filter(Boolean).join(' · ');
+      p[3].textContent = phaseOf(ac)[0]+' · '+Math.round(ac.v/KT)+' kt';
+      p[4].textContent = ac.grounded ? 'On surface' : fmt(Math.round(altFt(ac)))+' ft MSL';
+      p[5].textContent = state;
     }
     ac.lblEl.style.opacity = ac === selected ? 1 : clamp(1.15 - d / 16000, 0.45, 1);
   });
 }
 
 // ---------------------------------------------------------------- camera modes
-const TOUR = [ // [x, n, alt, tx, tn] world meters
-  [2900, -2300, 620, 300, -150], [1500, -1500, 260, -500, -450], [-200, -1250, 190, -1700, -420], [-2500, -900, 260, -600, 200],
-  [-2700, 300, 300, -300, 700], [-1800, 1700, 240, 600, 650], [200, 1900, 330, 600, 150], [2300, 1500, 380, 800, 0], [3300, -400, 520, 300, -200],
+// Pairs are keyed together so target and eye pass each pier at the same time.
+const TOUR = [ // east, north, height, target east, target north, target height
+  [1462,-210,43, 1217,-3,16], [1325,-201,40, 1145,-24,14],
+  [1080,-210,66, 592,97,38], [455,-285,85, 182,72,22],
+  [-90,-175,56, 203,26,22], [-348,110,140, 385,126,45],
+  [80,600,89, 230,326,17], [370,565,59, 242,385,9],
+  [665,586,104, 870,286,21], [966,660,126, 1190,106,38],
+  [1630,614,95, 1320,213,25], [2060,170,196, 728,110,32],
+  [1875,-315,103, 1470,54,23],
 ];
-const tourPos = new THREE.CatmullRomCurve3(TOUR.map((k) => new THREE.Vector3(k[0], k[2], -k[1])), true, 'centripetal');
-const tourTgt = new THREE.CatmullRomCurve3(TOUR.map((k) => new THREE.Vector3(k[3], 0, -k[4])), true, 'centripetal');
+const tourPos = new THREE.CatmullRomCurve3(TOUR.map(k=>new THREE.Vector3(k[0],k[2],-k[1])),true);
+const tourTgt = new THREE.CatmullRomCurve3(TOUR.map(k=>new THREE.Vector3(k[3],k[5],-k[4])),true);
 let tourT = 0, zoomGoal = null;
 let subject=null, shot=0, cutAt=0;
 function setCam(mode) {
@@ -1917,12 +2076,14 @@ function setCam(mode) {
   $$('[data-cam]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cam === mode || (mode === 'follow' && b.dataset.cam === 'orbit'))));
   controls.enabled = !['tour','director','chase'].includes(mode);
   if (mode === 'tower') {
+    camera.fov=48; camera.updateProjectionMatrix();
     followSel = false;
     camera.position.set(TOWER.x + 0.25, TOWER.cab + 0.12, -TOWER.n - 0.8); controls.target.set(TOWER.x, TOWER.cab - 0.2, -TOWER.n); // looking south over 7L/25R and 7R/25L
     controls.minDistance = 0.5; controls.maxDistance = 1.2; controls.rotateSpeed = -0.35; controls.enablePan = false; controls.enableZoom = false; controls.maxPolarAngle = 170 * DEG;
   } else {
     controls.minDistance = 12; controls.maxDistance = 60000; controls.rotateSpeed = 1; controls.enablePan = true; controls.enableZoom = true; controls.maxPolarAngle = 88 * DEG;
-    if (camera.fov !== 48) { camera.fov = 48; camera.updateProjectionMatrix(); }
+    const fov=mode==='tour' ? (innerWidth/innerHeight<1 ? 48 : 31) : mode==='director'||mode==='chase' ? 30 : 48;
+    if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
   zoomGoal = null;
   if (mode === 'orbit' && controls.target.y > 50) controls.target.y = 0;
@@ -1935,7 +2096,7 @@ function centerOn(ac) {
   if (off.y < dist * 0.25) off.y = dist * 0.35;
   controls.target.copy(tgt); camera.position.copy(tgt).add(off);
 }
-const leaveTour = () => { if (['director','chase'].includes(camMode)) setCam('orbit'); if (camMode === 'tour') { setCam('orbit'); controls.target.copy(tourTgt.getPointAt(tourT % 1)); } };
+const leaveTour = () => { if (['director','chase'].includes(camMode)) setCam('orbit'); if (camMode === 'tour') { setCam('orbit'); controls.target.copy(tourTgt.getPoint(tourT % 1)); } };
 canvas.addEventListener('pointerdown', leaveTour);
 
 // Zoom: buttons, scroll wheel, pinch and +/- keys all work in every view. In the tower cab zoom narrows the field of view.
@@ -1994,6 +2155,7 @@ $$('[data-cam]').forEach((b) => (b.onclick = () => { if (b.dataset.cam === 'tour
 $$('[data-spd]').forEach((b) => (b.onclick = () => { simSpeed = +b.dataset.spd; $$('[data-spd]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
 $$('[data-lbl]').forEach((b) => (b.onclick = () => { labelsOn.mode = b.dataset.lbl; $$('[data-lbl]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
 const tod = $('#tod');
+$('#light').onchange=()=>{ENV.lastEnvAlt=99;updateSky(clockMs);};
 function setLive(on) { live = on; $('#live').setAttribute('aria-pressed', String(on)); if (on) clockMs = Date.now(); }
 const feedNote = (msg) => { const n = $('#feed-note'); n.textContent = msg; n.hidden = !msg; };
 function syncModeUi() {
@@ -2040,8 +2202,9 @@ async function setDataMode(mode) {
 }
 $('#mode-sim').onclick = () => setDataMode('sim'); $('#mode-live').onclick = () => setDataMode('live');
 document.addEventListener('visibilitychange', () => { if (LIVE.on && !document.hidden) schedulePoll(200); });
-$('#live').onclick = () => setLive(true);
+$('#live').onclick = () => { setLive(true); $('#light').value='local'; updateSky(clockMs); };
 tod.oninput = () => {
+  $('#light').value='local';
   const h = +tod.value, now = mst(clockMs);
   const base = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + 7 * 3600000;
   clockMs = base + h * 3600000; setLive(false); updateSky(clockMs); ENV.lastEnvAlt = 99;
@@ -2051,7 +2214,9 @@ $('#d-follow').onclick = () => { followSel = !followSel; if (followSel && select
 $('#d-center').onclick = () => selected && centerOn(selected);
 $('#tbtn').onclick = () => { const t = $('#traffic'), open = t.classList.toggle('closed') === false; $('#tbtn').setAttribute('aria-expanded', String(open)); };
 addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  camera.aspect=innerWidth/innerHeight;
+  if(camMode==='tour')camera.fov=camera.aspect<1?48:31;
+  camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight, false); labelRenderer.setSize(innerWidth, innerHeight);
 });
 if (D.photoAir || D.photoMetro) $('#credit-imagery').textContent = `Imagery: USDA NAIP aerial photography${D.photoInfo && D.photoInfo.flown ? `, flown ${D.photoInfo.flown.slice(0, 7)}` : ''} (airfield and metro), Copernicus Sentinel-2 (region)`;
@@ -2061,10 +2226,10 @@ if (LIVE.on) schedulePoll();
 
 // ---------------------------------------------------------------- main loop
 updateSky(clockMs);
-camera.position.copy(tourPos.getPointAt(0)); camera.lookAt(tourTgt.getPointAt(0)); controls.target.copy(tourTgt.getPointAt(0));
+camera.position.copy(tourPos.getPoint(0)); camera.lookAt(tourTgt.getPoint(0)); controls.target.copy(tourTgt.getPoint(0));
 setCam('tour');
 progress('Ready', 1);
-let last = performance.now(), uiT = 0, skyT = 0, lblT = 0;
+let last = performance.now(), uiT = 1, skyT = 0, lblT = 0;
 $('#atmosphere').onchange = e => { skyMode=e.target.value; ENV.lastEnvAlt=99; updateSky(clockMs); };
 $('#film').onclick = () => $('#app').classList.toggle('film');
 addEventListener('keydown', e => { if(e.key==='Escape') $('#app').classList.remove('film'); });
@@ -2113,8 +2278,8 @@ function frame(now) {
       camera.lookAt(controls.target);
     } else setCam('tour');
   } else if (camMode === 'tour') {
-    tourT = (tourT + dtR / 110) % 1;
-    camera.position.copy(tourPos.getPointAt(tourT)); camera.lookAt(tourTgt.getPointAt(tourT));
+    tourT = (tourT + dtR / 186) % 1;
+    camera.position.copy(tourPos.getPoint(tourT)); camera.lookAt(tourTgt.getPoint(tourT));
   } else {
     if (camMode === 'follow' && selected) {
       const tgt = selected.obj.position, d = tgt.clone().sub(controls.target);
@@ -2131,8 +2296,9 @@ function frame(now) {
   const near = clamp(Math.min(camAgl * 0.1, camMode === 'tour' ? 1e9 : controls.getDistance() * 0.2), 0.3, 40);
   if (Math.abs(near - camera.near) / camera.near > 0.15) { camera.near = near; camera.updateProjectionMatrix(); }
   // shadows follow the view
-  const focus = camMode === 'tour' ? tourTgt.getPointAt(tourT) : controls.target;
-  const span = clamp(camera.position.distanceTo(focus) * 0.9, 250, 2600);
+  const focus = camMode === 'tour' ? tourTgt.getPoint(tourT) : controls.target;
+  const span = clamp(camera.position.distanceTo(focus)*.93, 100, 3000);
+  sun.shadow.normalBias=clamp(span / sun.shadow.mapSize.x*.62,.035,.7);
   const sc = sun.shadow.camera; sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span; sc.near = 10; sc.far = 14000; sc.updateProjectionMatrix();
   sun.target.position.copy(focus); sun.target.updateMatrixWorld(); sun.position.copy(ENV.dir).multiplyScalar(6000).add(focus);
   skyT += dtR; if (skyT > 0.5) { skyT = 0; updateSky(clockMs); }
@@ -2166,11 +2332,11 @@ function frame(now) {
 }
 requestAnimationFrame((t) => { last = t; frame(t); });
 setTimeout(() => { $('#loading').hidden = true; }, 150);
-if (!isNarrow()) $('#traffic').classList.remove('closed');
+
 window.__twin = { SIM, LIVE, DETAIL, ENDS, RWY, GATES, select, setCam, camera, controls, nToIcao, updateSky, setFlow, astar, simStep, liveIngest, setDataMode, zoomBy, resetView };
 
 $('#cinema').onclick=()=>{ $('#studio').open=false; $('#app').classList.add('film');
-  $('#film').textContent='Exit cinema · '+(LIVE.on ? 'ADS-B' : 'Simulation'); };
+  $('#film').textContent='Exit cinema · '+(LIVE.on ? 'ADS-B' : 'Simulation')+' · '+$('#light').selectedOptions[0].textContent; };
 $('#stand-view').onclick=()=>{
   const g=GATES.find(g=>g.name==='E9') || GATES[0];
   setCam('orbit');
@@ -2178,6 +2344,7 @@ $('#stand-view').onclick=()=>{
   camera.position.copy(controls.target).add(new THREE.Vector3(89,29,-34));
   controls.update(); $('#studio').open=false;
 };
+if(params.get('view')==='gates') $('#stand-view').click();
 if(vectorOnly) $('#surface-note').textContent='Vector pavement on regional imagery. Buildings, bridges and movements are modeled.';
 else if (archive) $('#surface-note').textContent='Original aerial imagery includes historical aircraft at gates.';
 import { installReplay } from './data/runtime/replay.js';
