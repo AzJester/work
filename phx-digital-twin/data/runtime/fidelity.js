@@ -26,10 +26,13 @@ export function weather(p, now = Date.now()) {
   const time = Date.parse(p?.timestamp);
   if (!Number.isFinite(time) || now-time > 90*60000 || time-now > 300000) return null;
   const read = k => Number.isFinite(p[k]?.value) ? p[k].value : null;
-  const wind = read('windSpeed'), unit = p.windSpeed?.unitCode?.split(':').pop();
-  const factor = { km_h: 1/1.852, m_s: 1.94384, kt: 1 }[unit];
+  const unit = p.windSpeed?.unitCode?.split(':').pop();
+  const factors = { km_h: 1/1.852, 'km_h-1': 1/1.852, m_s: 1.94384, 'm_s-1': 1.94384, kt: 1 };
+  const factor = Object.hasOwn(factors,unit) ? factors[unit] : null;
+  const knots = key => read(key) == null || !factor ? null : Math.round(read(key)*factor);
   const visibility = read('visibility');
-  return { time, direction: read('windDirection'), knots: wind == null || !factor ? null : Math.round(wind*factor),
+  return { time, direction: read('windDirection'), knots: knots('windSpeed'),
+    gust: p.windGust?.unitCode===p.windSpeed?.unitCode ? knots('windGust') : null,
     visibility: p.visibility?.unitCode?.endsWith(':m') ? visibility : null,
     temp: p.temperature?.unitCode?.endsWith(':degC') ? read('temperature') : null,
     wet: /rain|drizzle|shower/i.test(p.textDescription || ''), sky: p.textDescription || '' };

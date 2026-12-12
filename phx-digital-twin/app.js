@@ -911,7 +911,8 @@ function updateWind() {
   $('#station').textContent = wx ? [
     'KPHX', new Date(wx.time).toISOString().slice(11,16)+'Z', wx.sky,
     wx.temp == null ? '' : Math.round(wx.temp)+' °C',
-    wx.knots == null ? '' : (wx.direction == null ? 'VRB' : Math.round(wx.direction)+'°')+' '+wx.knots+' kt',
+    wx.knots == null ? '' : wx.knots===0 ? 'Calm' :
+      (wx.direction == null ? 'VRB' : Math.round(wx.direction)+'°')+' '+wx.knots+(wx.gust>0?' G'+wx.gust:'')+' kt',
     wx.visibility == null ? '' : (wx.visibility/1000).toFixed(1)+' km'
   ].filter(Boolean).join(' · ') : 'KPHX observation unavailable';
 }
