@@ -500,12 +500,12 @@ kbd{color:var(--accent)}
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
-import { overview } from './data/runtime/overview.js?v=plan3';
+import { overview } from './data/runtime/overview.js?v=motion1';
 const probe = document.createElement('canvas');
 if (new URLSearchParams(location.search).has('plan') || !(probe.getContext('webgl2') || probe.getContext('webgl'))) {
   overview();
 } else {
-  try { await import('./app.js?v=phx-arch-1'); }
+  try { await import('./app.js?v=motion1'); }
   catch (error) { console.error(error); overview(); }
 }
 </script>

@@ -9,7 +9,7 @@ const ORIGIN = new URL(SITE).origin;
 let bad = false;
 
 console.log(`== page ${SITE}`);
-for (const path of ["", "app.js", "adsb.js", "data/runtime/fidelity.js", "data/runtime/overview.js", "data/runtime/replay.js", "data/runtime/terminal.js", "data/runtime/tower.js", "data/runtime/garage.js", "data/runtime/imagery.js", "data/runtime/airframe.js", "data/runtime/apron.js", "data/runtime/atmosphere.js", "data/runtime/clock.js", "data/runtime/traffic.js", "data/airport.json", "data/imagery.jpg", "data/photo_airfield.jpg", "data/photo_metro.jpg", "data/photo_tiles/index.json", "data/photo_tiles/2_4.jpg"]) {
+for (const path of ["", "app.js", "adsb.js", "data/runtime/motion.js", "data/runtime/live-motion.js", "data/runtime/aircraft-motion.js", "data/runtime/fidelity.js", "data/runtime/overview.js", "data/runtime/replay.js", "data/runtime/terminal.js", "data/runtime/tower.js", "data/runtime/garage.js", "data/runtime/imagery.js", "data/runtime/airframe.js", "data/runtime/apron.js", "data/runtime/atmosphere.js", "data/runtime/clock.js", "data/runtime/traffic.js", "data/airport.json", "data/imagery.jpg", "data/photo_airfield.jpg", "data/photo_metro.jpg", "data/photo_tiles/index.json", "data/photo_tiles/2_4.jpg"]) {
   try {
     const res = await fetch(SITE + path, { signal: AbortSignal.timeout(30000) });
     const bytes = (await res.arrayBuffer()).byteLength;

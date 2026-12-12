@@ -2,10 +2,12 @@
 // World frame: meters, origin at the KPHX datum (33.434278N, -112.011583W, 1,135 ft MSL).
 // x = east, n = north, y = up. In three.js space: (x, y, -n).
 import * as THREE from 'three';
+import { tourPath, shortestArc, response, startGlide, glide, stepTrain, resolutionBudget } from './data/runtime/motion.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { trafficBoard } from './data/runtime/traffic.js';
 import { mst, sliderHour, atPhoenixHour, sunPosition, solarTime } from './data/runtime/clock.js';
 import { panelSurface, fuselagePrint } from './data/runtime/airframe.js';
+import { flareHeight, steer, updateAttitude } from './data/runtime/aircraft-motion.js';
 import { cleanApron, installRamp, southwestApron } from './data/runtime/apron.js?v=phx-arch-1';
 import { desertSky } from './data/runtime/atmosphere.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
@@ -16,6 +18,7 @@ import { installTower } from './data/runtime/tower.js';
 import { installTerminalArchitecture, installBridges, parkingPoint, standAvailable } from './data/runtime/terminal.js?v=phx-arch-1';
 import { runwayEvidence, turnRate, reportAge, inferStand, status as trackStatus, weather, agl } from './data/runtime/fidelity.js?v=phx-ramp-2';
 import { FIELD, localToLL, nToIcao, hex6, normalize, estimateQnhOffset, predict, modelKey, operatorOf, flowVote } from './adsb.js?v=phx-clock-1';
+import { livePosition, reconcile, steerLive } from './data/runtime/live-motion.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -180,7 +183,9 @@ try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 catch (e) { fail('This browser could not start WebGL, which the 3D twin needs. Try a desktop browser with hardware acceleration on.'); throw e; }
 const MOBILE = matchMedia('(pointer:coarse)').matches || innerWidth < 760;
 const LOWQ = !!window.__TWIN_LOWQ || params.has('eco'); // headless test hook: software GL cannot keep up with full quality
-renderer.setPixelRatio(Math.min(devicePixelRatio, LOWQ ? 1 : MOBILE ? 1.5 : 1.75));
+const nativeRatio = Math.min(devicePixelRatio, LOWQ ? 1 : MOBILE ? 1.5 : 1.75);
+const frameBudget = resolutionBudget(nativeRatio);
+renderer.setPixelRatio(nativeRatio);
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.62;
@@ -190,6 +195,8 @@ const MAXTEX = renderer.capabilities.maxTextureSize;
 const ANISO = renderer.capabilities.getMaxAnisotropy();
 
 const scene = new THREE.Scene();
+// Update once before projecting the lights and labels. Both renderers reuse it.
+scene.matrixWorldAutoUpdate = false;
 const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 2, 180000);
 const labelRenderer = new CSS2DRenderer({ element: $('#labels') });
 labelRenderer.setSize(innerWidth, innerHeight);
@@ -284,8 +291,31 @@ if (midTex) {
       diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uMid, muv).rgb, mw);`);
   };
 }
-const terrain = new THREE.Mesh(gridGeo(tInner, TN, THALF), terrainMat);
-terrain.receiveShadow = true; scene.add(terrain);
+// Split only the index buffers. Shared positions, UVs and normals keep the
+// full survey resolution and continuous edges, with per-patch frustum culling.
+function addTerrain(grid, material, size, patch, y) {
+  const last = size-1, pt = new THREE.Vector3();
+  for (let r=0; r<last; r+=patch) for (let c=0; c<last; c+=patch) {
+    const rows = Math.min(last-r,patch), cols = Math.min(last-c,patch);
+    const indices = new grid.index.array.constructor(rows*cols*6);
+    const g = new THREE.BufferGeometry();
+    for (const [key,attr] of Object.entries(grid.attributes)) g.setAttribute(key,attr);
+    const bounds = new THREE.Box3();
+    for (let j=0; j<=rows; j++) {
+      const start = ((r+j)*last+c)*6;
+      if (j<rows) indices.set(grid.index.array.subarray(start,start+cols*6), j*cols*6);
+      for (let i=0; i<=cols; i++) bounds.expandByPoint(pt.fromBufferAttribute(g.attributes.position,(r+j)*size+c+i));
+    }
+    g.setIndex(new THREE.BufferAttribute(indices,1));
+    g.boundingBox = bounds;
+    g.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+    const mesh = new THREE.Mesh(g,material);
+    mesh.position.y = y;
+    mesh.receiveShadow = y === 0;
+    scene.add(mesh);
+  }
+}
+addTerrain(gridGeo(tInner,TN,THALF), terrainMat, TN, 64, 0);
 {
   const g = gridGeo(tOuter, TM, THALF2);
   const p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
@@ -295,8 +325,7 @@ terrain.receiveShadow = true; scene.add(terrain);
     const k = 0.93 + Math.random() * 0.1; col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const outer = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  outer.position.y = -0.5; scene.add(outer);
+  addTerrain(g, new THREE.MeshLambertMaterial({vertexColors:true}), TM, 50, -.5);
 }
 
 // ---------------------------------------------------------------- runway model
@@ -878,7 +907,8 @@ const skyTrains = [];
       const band = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.9, 11.2), bandMat); band.position.y = 0.4; car.add(band);
       grp.add(car);
     }
-    scene.add(grp); skyTrains.push({ curve, len, grp, s: Math.random() * len, dir: 1, wait: 0 });
+    scene.add(grp);
+    skyTrains.push({ curve, len, grp, s: 20 + Math.random() * (len-40), dir: 1, speed: 0, wait: 0 });
   }
   skyTrains.bandMat = bandMat;
 }
@@ -1327,7 +1357,7 @@ class Aircraft {
     this.obj = new THREE.Group(); this.obj.rotation.order = 'YXZ';
     this.body = new THREE.Mesh(geo.body, acMat); this.body.castShadow = true; this.body.receiveShadow = true; this.body.userData.ac = this;
     this.gearMesh = new THREE.Mesh(geo.gear, acMat); this.gearMesh.castShadow = true;
-    this.contact = new THREE.Mesh(contactGeo,contactMat);
+    this.contact = new THREE.Mesh(contactGeo,contactMat.clone());
     scene.add(this.contact); mountFans(this,geo);
     this.obj.add(this.body, this.gearMesh); this.lightsLocal = geo.lights;
     // label
@@ -1349,7 +1379,8 @@ class Aircraft {
   get moving() { return !['gate', 'parked', 'stop'].includes(this.phase); }
   setPath(path, phase) { this.path = path; this.s = 0; this.phase = phase; path.i = 0; }
   dispose() {
-    this.contact.removeFromParent(); acGroup.remove(this.obj); this.label.element.remove(); this.label.removeFromParent();
+    this.contact.removeFromParent(); this.contact.material.dispose();
+    acGroup.remove(this.obj); this.label.element.remove(); this.label.removeFromParent();
     for (const r of SIM.rw) { r.occ.delete(this); r.cross.delete(this); r.req.delete(this); }
     if (this.gate && this.gate.occ === this) this.gate.occ = null;
     SIM.ac.splice(SIM.ac.indexOf(this), 1);
@@ -1361,6 +1392,7 @@ class Aircraft {
 function parkAt(ac, gate, timer) {
   ac.gate = gate; gate.occ = ac; [ac.x,ac.n] = parkingPoint(gate,ac.T,concourseWalls); ac.hdg = gate.h; ac.alt = 0; ac.v = 0;
   ac.phase = 'gate'; ac.timer = timer; ac.engines = false; ac.path = null; ac.holds = [];
+  ac.vs = ac.yawRate = 0;
 }
 
 // ---- arrivals
@@ -1411,6 +1443,7 @@ function arrivalPath(ac, endId) {
   const all = pts.concat(taxi.slice(1));
   const path = new Path(all);
   path.sThr = path.tags.thr;
+  path.flareLength = tdD;
   path.sExitRwy = path.tags.exit;
   path.end = E;
   return path;
@@ -1565,25 +1598,26 @@ function stepAircraft(ac, dt) {
   // heading
   let h = P.heading(ac.s, ac.grounded ? 9 : 80);
   if (ac.phase === 'push' && h !== null) h = (h + 180) % 360;
-  if (h !== null) {
-    const maxRate = ac.grounded ? 22 : 4.5;
-    const dh = clamp(angDiff(ac.hdg, h), -maxRate * dt, maxRate * dt);
-    ac.yawRate = lerp(ac.yawRate, dh / Math.max(dt, 1e-3), 0.1);
-    ac.hdg = (ac.hdg + dh + 360) % 360;
+  // Align gradually with the stand rather than pivoting when parking finishes.
+  if (ac.phase === 'taxi' && h !== null && ac.gate) {
+    h = (h + angDiff(h, ac.gate.h) * sstep(0, 1, 1 - (P.len - ac.s) / 26) + 360) % 360;
   }
+  if (h !== null) steer(ac, h, dt);
   // vertical
   if (ac.phase === 'arr') {
-    const old = ac.alt; ac.alt = p.alt; ac.vs = (ac.alt - old) / Math.max(dt, 1e-3);
+    const old = ac.alt;
+    ac.alt = ac.s < P.sThr ? p.alt : flareHeight(ac.s - P.sThr, P.flareLength);
+    ac.vs = (ac.alt - old) / Math.max(dt, 1e-3);
     if (ac.s > P.sThr - 1200 && !ac.onRw) { ac.onRw = true; SIM.rw[ac.rwyEnd.rw.idx].occ.add(ac); }
-    if (ac.alt <= 0.01 && ac.s > P.sThr) { ac.phase = 'roll'; }
+    if (ac.s >= P.sThr + P.flareLength) { ac.phase = 'roll'; ac.vs = 0; }
   } else if (ac.phase === 'roll') {
     ac.alt = 0; ac.vs = 0;
     if (ac.s > P.sExitRwy + 50 && rwyAt(ac.x, ac.n, 8) < 0) { SIM.rw[ac.rwyEnd.rw.idx].occ.delete(ac); ac.onRw = false; ac.phase = 'taxi'; }
   } else if (ac.phase === 'tkof' || ac.phase === 'climb') {
     const Vr = ac.T.vr;
     if (ac.v >= Vr || ac.alt > 0) {
-      const tgtVs = ac.alt < 15 ? 4 : ac.T.vs;
-      ac.vs = lerp(ac.vs, tgtVs, clamp(dt * 0.6, 0, 1));
+      const tgtVs = lerp(4, ac.T.vs, sstep(0, 30, ac.alt));
+      ac.vs = lerp(ac.vs, tgtVs, -Math.expm1(-dt * .6));
       ac.alt += ac.vs * dt;
       if (ac.alt > 1) ac.phase = 'climb';
     }
@@ -1592,7 +1626,7 @@ function stepAircraft(ac, dt) {
   } else { ac.alt = 0; ac.vs = 0; }
   // end of path
   if (ac.s >= P.len - 0.05 && ac.v < 0.05) {
-    if (ac.phase === 'push') { ac.phase = 'start'; ac.timer = 12 + Math.random() * 14; if (ac.gate) { ac.gate.occ = null; ac.gate = null; } ac.hdg = (P.heading(P.len - 0.1, 6) + 180) % 360; }
+    if (ac.phase === 'push') { ac.phase = 'start'; ac.timer = 12 + Math.random() * 14; if (ac.gate) { ac.gate.occ = null; ac.gate = null; } }
     else if (ac.phase === 'taxi' || ac.phase === 'roll') { parkAt(ac, ac.gate, 2100 + Math.random() * 2400); for (const z of ac.zones || []) { SIM.rw[z.r].cross.delete(ac); SIM.rw[z.r].req.delete(ac); } }
   }
 }
@@ -1605,14 +1639,6 @@ function simStep(dt) {
   }
   for (const ac of [...SIM.ac]) stepAircraft(ac, dt);
 }
-function stepTrains(dt) {
-  for (const tr of skyTrains) {
-    if (tr.wait > 0) { tr.wait -= dt; continue; }
-    tr.s += tr.dir * 14 * dt;
-    if (tr.s > tr.len - 20 || tr.s < 20) { tr.dir *= -1; tr.wait = 25; tr.s = clamp(tr.s, 20, tr.len - 20); }
-  }
-}
-
 // ---- initial population
 function populate() {
   for (const g of GATES) {
@@ -1671,7 +1697,7 @@ function liveIdentity(ac, r) {
 function makeLiveAircraft(r) {
   const o = operatorOf(r.flight, r.reg, r.mil), key = modelKey(r.type, r.category, KNOWN_MODELS);
   const ac = new Aircraft({ code: o.code, name: o.name, liv: o.liv }, key, { live: true, reg: r.reg || '—', hex: r.hex, callsign: r.flight || r.reg || r.hex });
-  ac.modelKey = key; ac.livKey = o.liv; ac.type = r.type || '—'; ac.sq = r.squawk; ac.ex = ac.en = ac.ea = 0;
+  ac.modelKey = key; ac.livKey = o.liv; ac.type = r.type || '—'; ac.sq = r.squawk; ac.correction = null;
   return ac;
 }
 const evidence=new Map(), axes=Object.values(ENDS);
@@ -1714,16 +1740,15 @@ function liveIngest(j) {
     const vote = match?.kind==='arrival' && evidence.get(r.hex)?.samples>=2 && flowVote(r);
     if (vote) { LIVE.votes[vote] += 1; LIVE.lastVote=tNow; }
     let ac = LIVE.map.get(r.hex);
-    const p = predict(r, tNow);
     if (!ac) {
       ac = makeLiveAircraft(r); LIVE.map.set(r.hex, ac);
+      const p = predict(r, tNow);
       ac.x = p.x; ac.n = p.n; ac.alt = p.alt;
       const g = r.ground && r.hasSpeed && r.gs < 1.2 ? nearestGate(r.x, r.n, r.hdg) : null;
       ac.hdg = r.hdg ?? (g ? g.h : r.track);
     } else {
       liveIdentity(ac, r);
-      ac.ex = ac.x - p.x; ac.en = ac.n - p.n; ac.ea = ac.alt - p.alt;
-      if (Math.hypot(ac.ex, ac.en) > 600) { ac.ex = ac.en = 0; ac.ea = 0; } // a jump that large is a new track, not an error to smooth
+      ac.correction = reconcile(ac.rep, ac.correction, r, tNow);
     }
     ac.rep = r;
     if (r.ground) { const g = r.hasSpeed && r.gs < 1.2 ? nearestGate(r.x, r.n, r.hdg) : null, rw = rwyAt(r.x, r.n, 4); ac.liveSpot = g ? `Near ${g.name} (inferred)` : rw >= 0 ? `Runway ${RWY[rw].name.replace(/\b0/g, '')}` : ''; } else ac.liveSpot = '';
@@ -1733,7 +1758,7 @@ function liveIngest(j) {
   if (Math.max(west, east) > 1.5 && Math.max(west, east) > 2 * Math.min(west, east)) { const f = west > east ? 'west' : 'east'; if (!LIVE.flowSeen || SIM.flow !== f) { LIVE.flowSeen = true; setFlow(f); } }
 }
 function liveStep(dt) {
-  const tNow = performance.now() / 1000, k = Math.exp(-dt / 1.3);
+  const tNow = performance.now() / 1000;
   if (LIVE.flowSeen && tNow-LIVE.lastVote > 180) {
     LIVE.flowSeen=false;
     LIVE.votes={west:0,east:0};
@@ -1742,14 +1767,10 @@ function liveStep(dt) {
   for (const ac of LIVE.map.values()) {
     const r = ac.rep, age = tNow-r.t;
     if (age >= 60) { ac.dispose(); continue; }
-    const p = predict(r, tNow);
-    ac.ex *= k; ac.en *= k; ac.ea *= k;
-    ac.x = p.x + ac.ex; ac.n = p.n + ac.en; ac.alt = Math.max(0, p.alt + ac.ea);
+    const p = livePosition(r, ac.correction, tNow);
+    ac.x = p.x; ac.n = p.n; ac.alt = p.alt;
     ac.v = r.gs; ac.vs = r.vs;
-    if (r.hdg !== null) {
-      const rate = r.ground ? 40 : 8, dh = clamp(angDiff(ac.hdg, r.hdg + (r.turn || 0)*clamp(age,0,4)/DEG), -rate * dt, rate * dt);
-      ac.yawRate = lerp(ac.yawRate, dt > 0 ? dh / dt : 0, 0.08); ac.hdg = (ac.hdg + dh + 360) % 360;
-    } else ac.yawRate *= 0.9;
+    steerLive(ac, tNow, dt);
     if (r.ground) ac.phase = !r.hasSpeed ? 'surface' : r.gs < 1.2 ? 'stop' : (r.gs > 18 && rwyAt(ac.x, ac.n, 4) >= 0 ? 'roll' : 'taxi');
     else ac.phase = !r.hasRate ? 'unknown' : r.vs < -1.2 ? 'arr' : r.vs > 1.2 ? 'climb' : 'lvl';
     ac.engines = !(r.ground && r.gs < 1.2);
@@ -1817,24 +1838,23 @@ function updateAcLights() {
 // ---------------------------------------------------------------- visuals per frame
 function updateAircraftVisual(ac, dtR) {
   const o = ac.obj;
-  o.position.set(ac.x, ac.alt, -ac.n);
+  updateAttitude(ac, ac.live ? dtR : dtR * simSpeed);
+  // Pitch around the main wheels near the runway, preserving model clearance.
+  const gearZ = ac.T.L * (ac.T.sweep < 10 ? -.016 : ac.T.fam === 'bj' ? .0354 : .0478);
+  const lift = gearZ * Math.sin(ac.pitch * DEG) * (1 - sstep(0, 12, ac.alt));
+  o.position.set(ac.x, ac.alt + lift, -ac.n);
   const dist = camera.position.distanceTo(o.position);
   if(ac.print)ac.print.visible=dist<690;
   if(ac.windows)ac.windows.visible=dist < 950;
   ac.rotors.visible = dist < 260 && !LOWQ;
   if (ac.rotors.visible && ac.engines) for(const r of ac.rotors.children) r.rotation.z += dtR*16;
-  ac.contact.visible = ac.grounded && dist < 1800;
+  ac.contact.visible = ac.alt < 4 && dist < 1800;
   if (ac.contact.visible) {
+    ac.contact.material.opacity = 1 - sstep(0, 4, ac.alt);
     ac.contact.position.set(ac.x,.12,-ac.n);
     ac.contact.rotation.y = -ac.hdg*DEG;
     ac.contact.scale.set(ac.T.R*6.8,1,ac.T.L*1.27);
   }
-  let pitch = 0;
-  if (ac.grounded) { if (ac.phase === 'tkof' && ac.v > ac.T.vr - 3) pitch = clamp((ac.v - ac.T.vr + 3) / 6, 0, 1) * 8; }
-  else pitch = Math.atan2(ac.vs, Math.max(ac.v, 30)) / DEG + (ac.phase === 'arr' ? lerp(2.5, 0.5, clamp((ac.v - ac.T.vref) / 40, 0, 1)) : 3);
-  ac.pitch = lerp(ac.pitch, pitch, clamp(dtR * 3, 0, 1));
-  const bank = ac.grounded ? 0 : clamp(Math.atan(ac.v * ac.yawRate * DEG / 9.81) / DEG, -27, 27);
-  ac.bank = lerp(ac.bank, bank, clamp(dtR * 2, 0, 1));
   o.rotation.set(ac.pitch * DEG, -ac.hdg * DEG, -ac.bank * DEG);
   ac.gearMesh.visible = ac.grounded || (ac.phase === 'arr' && ac.alt < 650) || (ac.phase === 'climb' && ac.alt < 70);
 }
@@ -1847,9 +1867,11 @@ const PH = {
 const PH_LIVE = { unknown:['Airborne','ph-dep'], surface:['On ground','ph-gate'], arr: ['Descending', 'ph-arr'], climb: ['Climbing', 'ph-dep'], lvl: ['Level', 'ph-dep'], roll: ['On runway', 'ph-rwy'], taxi: ['Taxiing', 'ph-taxi'], stop: ['Stopped', 'ph-gate'] };
 const phaseOf = (ac) => ac.live ? (ac.phase==='arr' && evidence.get(ac.hex)?.kind==='arrival' && evidence.get(ac.hex).samples>=2 && performance.now()/1000-evidence.get(ac.hex).time<10 ? ['Approach', 'ph-arr'] : PH_LIVE[ac.phase] || ['—', 'ph-gate']) : (ac.phase === 'taxiout' && ac.holding && ac.v < 0.3 ? ['Holding short', 'ph-hold'] : ac.holding && ac.phase === 'taxi' ? ['Holding', 'ph-hold'] : PH[ac.phase] || [ac.phase, 'ph-gate']);
 function select(ac) {
+  if (acquiring && acquiring !== ac) cancelTravel();
   if (selected) selected.lblEl.classList.remove('sel');
   selected = ac;
   if(camMode==='chase') subject=ac;
+  if(camMode==='follow' && ac) centerOn(ac);
   if (!ac) {
     $('#detail').hidden=true;
     if(camMode==='follow')setCam('orbit');
@@ -1905,7 +1927,7 @@ const board=trafficBoard({
   fleet:()=>SIM.ac,selected:()=>selected,phaseOf,altitude:altText,refreshTags:updateLabels,
   choose(ac){
     select(ac);
-    if(camMode!=='chase')centerOn(ac);
+    if(camMode!=='chase' && camMode!=='follow')centerOn(ac);
     $('#d-cs').focus({preventScroll:true});
   }
 });
@@ -1913,11 +1935,14 @@ function toggleBoard(on,focus){
   if(on&&isNarrow()&&selected)select(null);
   board.open(on,focus);
 }
+function writeLabel(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
 function updateLabels() {
   const camPos = camera.position, mode = labelsOn.mode;
+  if (mode === 'off') return;
   const cand = [];
   for (const ac of SIM.ac) {
-    if(mode==='off'){ac.label.visible=false;continue;}
     const d = camPos.distanceTo(ac.obj.position);
     const want = ac === selected ||
       (board.matches(ac) && ((ac.moving && d < 16000) || (!ac.moving && d < 700)));
@@ -1940,16 +1965,18 @@ function updateLabels() {
     ac.label.visible = true;
     ac.lblEl.classList.toggle('compact', compact);
     const state=ageState(ac);
-    ac.lblEl.dataset.state = state;
-    ac.lblEl.title = state;
+    if (ac.lblEl.dataset.state !== state) {
+      ac.lblEl.dataset.state = state;
+      ac.lblEl.title = state;
+    }
     const p = ac.lblParts;
-    p[0].textContent = compact ? `${ac.callsign} ${ac.grounded ? '' : `${fmt(Math.round(altFt(ac) / 100) * 100)}`}`.trim() : ac.callsign;
+    writeLabel(p[0], compact ? `${ac.callsign} ${ac.grounded ? '' : `${fmt(Math.round(altFt(ac) / 100) * 100)}`}`.trim() : ac.callsign);
     if (!compact) {
-      p[1].textContent = ac.op.name;
-      p[2].textContent = [ac.type,ac.reg].filter(Boolean).join(' · ');
-      p[3].textContent = phaseOf(ac)[0]+' · '+speedText(ac);
-      p[4].textContent = ac.grounded ? 'On surface' : fmt(Math.round(altFt(ac)))+' ft MSL';
-      p[5].textContent = state;
+      writeLabel(p[1], ac.op.name);
+      writeLabel(p[2], [ac.type,ac.reg].filter(Boolean).join(' · '));
+      writeLabel(p[3], phaseOf(ac)[0]+' · '+speedText(ac));
+      writeLabel(p[4], ac.grounded ? 'On surface' : fmt(Math.round(altFt(ac)))+' ft MSL');
+      writeLabel(p[5], state);
     }
     ac.lblEl.style.opacity = ac === selected ? 1 : clamp(1.15 - d / 16000, 0.45, 1);
   });
@@ -1966,10 +1993,41 @@ const TOUR = [ // east, north, height, target east, target north, target height
   [1630,614,95, 1320,213,25], [2060,170,196, 728,110,32],
   [1875,-315,103, 1470,54,23],
 ];
-const tourPos = new THREE.CatmullRomCurve3(TOUR.map(k=>new THREE.Vector3(k[0],k[2],-k[1])),true);
-const tourTgt = new THREE.CatmullRomCurve3(TOUR.map(k=>new THREE.Vector3(k[3],k[5],-k[4])),true);
-let tourT = 0, zoomGoal = null;
-let subject=null, shot=0, cutAt=0, tourPaused=false, noticeTimer;
+const tour = tourPath(TOUR);
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const goal = { eye: new THREE.Vector3(), aim: new THREE.Vector3(), fov: 48 };
+const offset = new THREE.Vector3(), trackOffset = new THREE.Vector3();
+let tourT = 0, zoomGoal = null, travel = null, acquiring = null;
+let subject = null, tracked = null, heading = 0, shot = 0, shotTime = 0;
+let tourPaused = false, noticeTimer, started = false, entering = false;
+
+function lens(fov) {
+  if (camera.fov === fov) return;
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+}
+function cancelTravel() {
+  travel = acquiring = null;
+  entering = false;
+}
+function transition() {
+  entering = false;
+  travel = started && !reducedMotion.matches ? startGlide(camera, controls.target, goal) : null;
+  if (!travel) showGoal(0);
+}
+function showGoal(dt) {
+  if (travel && !reducedMotion.matches) {
+    lens(glide(travel, dt, goal, camera.position, controls.target));
+    if (travel.time === travel.duration) travel = null;
+  } else {
+    travel = null;
+    camera.position.copy(goal.eye);
+    controls.target.copy(goal.aim);
+    lens(goal.fov);
+  }
+  camera.lookAt(controls.target);
+  if (!travel) acquiring = null;
+}
 function notice(message){
   clearTimeout(noticeTimer);
   $('#notice').textContent=message;
@@ -1985,70 +2043,96 @@ function pauseTour(paused){
 }
 $('#pause-tour').onclick=()=>pauseTour(!tourPaused);
 function setCam(mode) {
-  const previous=camMode;
-  if(previous==='tour'&&mode!=='tour')controls.target.copy(tourTgt.getPoint(tourT));
-  if(previous==='tower'&&mode==='orbit'){
-    const direction=camera.position.clone().sub(controls.target).setY(0).normalize();
-    camera.position.copy(controls.target).addScaledVector(direction,184);
-    camera.position.y+=64;
-  }
-  subject=null;
-  camMode=mode;
-  // The cab camera sits inside the model.
-  TOWER.exterior.visible = mode !== 'tower';
-  $('#pause-tour').hidden=mode!=='tour';
-  if(mode==='tour')pauseTour(false);
-  $$('[data-cam]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cam === mode || (mode === 'follow' && b.dataset.cam === 'orbit'))));
-  controls.enabled = !['tour','director','chase'].includes(mode);
-  if (mode === 'tower') {
-    camera.fov=48; camera.updateProjectionMatrix();
-    camera.position.set(TOWER.x + 0.25, TOWER.cab + 0.12, -TOWER.n - 0.8); controls.target.set(TOWER.x, TOWER.cab - 0.2, -TOWER.n); // looking south over 7L/25R and 7R/25L
-    controls.minDistance = 0.5; controls.maxDistance = 1.2; controls.rotateSpeed = -0.35; controls.enablePan = false; controls.enableZoom = false; controls.maxPolarAngle = 170 * DEG;
-  } else {
-    controls.minDistance = 12; controls.maxDistance = 60000; controls.rotateSpeed = 1; controls.enablePan = true; controls.enableZoom = true; controls.maxPolarAngle = 88 * DEG;
-    const fov=mode==='tour' ? (innerWidth/innerHeight<1 ? 48 : 31) : mode==='director'||mode==='chase' ? 30 : 48;
-    if(camera.fov!==fov){
-      if(mode==='orbit'&&['tour','director','chase'].includes(previous)){
-        const ratio=Math.tan(camera.fov*DEG/2)/Math.tan(fov*DEG/2);
-        camera.position.sub(controls.target).multiplyScalar(ratio).add(controls.target);
-      }
-      camera.fov=fov;camera.updateProjectionMatrix();
-    }
-  }
+  const previous = camMode;
+  cancelTravel();
   zoomGoal = null;
-  if(mode==='chase' && selected)subject=selected;
+  // Discard residual OrbitControls momentum without changing the visible pose.
+  if (controls.enabled) {
+    const eye = camera.position.clone(), aim = controls.target.clone();
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
+    camera.position.copy(eye);
+    controls.target.copy(aim);
+    camera.lookAt(aim);
+  }
+  camMode = mode;
+  subject = mode === 'chase' ? selected : null;
+  tracked = null;
+  TOWER.exterior.visible = mode !== 'tower';
+  $('#pause-tour').hidden = mode !== 'tour';
+  if (mode === 'tour') pauseTour(false);
+  $$('[data-cam]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cam === mode || (mode === 'follow' && b.dataset.cam === 'orbit'))));
+  controls.enabled = !['tour','director','chase'].includes(mode);
+  const cab = mode === 'tower';
+  controls.minDistance = cab ? .5 : 12;
+  controls.maxDistance = cab ? 1.2 : 60000;
+  controls.rotateSpeed = cab ? -.35 : 1;
+  controls.enablePan = controls.enableZoom = !cab;
+  controls.maxPolarAngle = (cab ? 170 : 88) * DEG;
+  // Enter the enclosed cab directly instead of flying through its walls.
+  if (cab) {
+    camera.position.set(TOWER.x+.25, TOWER.cab+.12, -TOWER.n-.8);
+    controls.target.set(TOWER.x, TOWER.cab-.2, -TOWER.n);
+    lens(48);
+    controls.update();
+  } else if (previous === 'tower') {
+    offset.subVectors(camera.position, controls.target).setY(0).setLength(184);
+    camera.position.copy(controls.target).add(offset);
+    camera.position.y += 64;
+    lens(48);
+    camera.lookAt(controls.target);
+  }
+  // Dragging out of an automatic view keeps the existing lens and framing.
+  entering = started && !controls.enabled;
   updateDetail();
 }
 function centerOn(ac) {
   if (camMode !== 'follow') setCam('orbit');
-  const tgt = ac.obj.position.clone(), off = camera.position.clone().sub(controls.target);
-  const dist=clamp(ac.T.L*(camera.aspect<1?4.2:3.4),70,350); off.setLength(dist);
-  if (off.y < dist * 0.25) off.y = dist * 0.35;
-  controls.target.copy(tgt); camera.position.copy(tgt).add(off);
+  zoomGoal = null;
+  const dist = clamp(ac.T.L * (camera.aspect < 1 ? 4.2 : 3.4), 70, 350);
+  trackOffset.subVectors(camera.position, controls.target).setLength(dist);
+  if (trackOffset.y < dist * .25) trackOffset.y = dist * .35;
+  acquiring = ac;
+  goal.aim.copy(ac.obj.position);
+  goal.eye.copy(goal.aim).add(trackOffset);
+  goal.fov = 48;
+  transition();
 }
 function leaveTour(){
-  if(['director','chase','tour'].includes(camMode))setCam('orbit');
+  if (['director','chase','tour'].includes(camMode)) setCam('orbit');
+  cancelTravel();
 }
-canvas.addEventListener('pointerdown',leaveTour,{capture:true});
+canvas.addEventListener('pointerdown', () => {
+  leaveTour();
+  zoomGoal = null;
+}, {capture:true});
 
-// Zoom: buttons, scroll wheel, pinch and +/- keys all work in every view. In the tower cab zoom narrows the field of view.
 function zoomBy(f) {
   leaveTour();
-  if (camMode === 'tower') { camera.fov = clamp(camera.fov * f, 5, 70); camera.updateProjectionMatrix(); return; }
-  const cur = zoomGoal ?? camera.position.distanceTo(controls.target);
-  zoomGoal = clamp(cur * f, controls.minDistance, controls.maxDistance);
+  const cab = camMode === 'tower';
+  const cur = zoomGoal ?? (cab ? camera.fov : controls.getDistance());
+  zoomGoal = cab ? clamp(cur*f, 5, 70) : clamp(cur*f, controls.minDistance, controls.maxDistance);
 }
 function resetView() {
-  setCam('orbit'); zoomGoal = null;
-  const distance=Math.max(3960,3410/camera.aspect);
-  controls.target.set(0,0,50);
-  camera.position.set(0,.86*distance,.51*distance+50);controls.update();
+  setCam('orbit');
+  const distance = Math.max(3960, 3410/camera.aspect);
+  goal.aim.set(0,0,50);
+  goal.eye.set(0,.86*distance,.51*distance+50);
+  goal.fov = 48;
+  transition();
 }
-canvas.addEventListener('wheel', (e) => {
-  if (['tour','tower','director','chase'].includes(camMode)) { e.preventDefault(); zoomBy(e.deltaY > 0 ? 1.12 : 0.89); } else zoomGoal = null;
-}, { passive: false });
-// aircraft tags sit above the canvas and would otherwise swallow the scroll wheel
-$('#labels').addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 1.12 : 0.89); }, { passive: false });
+function wheelZoom(e) {
+  e.preventDefault();
+  // Capture before OrbitControls' own wheel handler, so each event zooms once.
+  e.stopImmediatePropagation();
+  const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+  if (pixels) zoomBy(Math.exp(clamp(pixels * (e.ctrlKey ? .008 : .0013), -.30, .30)));
+}
+for (const node of [canvas, $('#labels')]) {
+  node.addEventListener('wheel', wheelZoom, {capture:true, passive:false});
+}
+
 addEventListener('keydown',e=>{
   if(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || $('#replay').open)return;
   const key=e.key.toLowerCase();
@@ -2080,8 +2164,10 @@ $('#zhome').onclick = resetView;
 $('#north').onclick=()=>{
   leaveTour();
   const off=camera.position.clone().sub(controls.target);
-  camera.position.copy(controls.target).add(new THREE.Vector3(0,off.y,Math.hypot(off.x,off.z)));
-  controls.update();
+  goal.aim.copy(controls.target);
+  goal.eye.set(0,off.y,Math.hypot(off.x,off.z)).add(goal.aim);
+  goal.fov = camera.fov;
+  transition();
   notice('Facing north');
 };
 
@@ -2117,7 +2203,7 @@ function setSpeed(speed){
   for(const b of $$('[data-spd]'))b.setAttribute('aria-pressed',String(+b.dataset.spd===speed));
 }
 for(const b of $$('[data-spd]'))b.onclick=()=>{setSpeed(+b.dataset.spd);drawClock();};
-$$('[data-lbl]').forEach((b) => (b.onclick = () => { labelsOn.mode = b.dataset.lbl; $$('[data-lbl]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
+$$('[data-lbl]').forEach((b) => (b.onclick = () => { labelsOn.mode = b.dataset.lbl; $('#labels').hidden = labelsOn.mode === 'off'; $$('[data-lbl]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
 const tod = $('#tod');
 $('#light').onchange=()=>{ENV.lastEnvAlt=99;updateSky(clockMs);drawClock();};
 const dateLabel=new Intl.DateTimeFormat('en-US',{timeZone:'America/Phoenix',month:'short',day:'numeric',weekday:'short'});
@@ -2290,8 +2376,8 @@ if(firstPayload===pendingFeed) {
 
 // ---------------------------------------------------------------- main loop
 updateSky(clockMs);
-camera.position.copy(tourPos.getPoint(0)); camera.lookAt(tourTgt.getPoint(0)); controls.target.copy(tourTgt.getPoint(0));
 setCam('tour');
+updateCamera(0);
 progress('Ready', 1);
 let last = performance.now(), uiT = 1, skyT = 0, lblT = 0;
 $('#atmosphere').onchange = e => { skyMode=e.target.value; ENV.lastEnvAlt=99; updateSky(clockMs); };
@@ -2319,59 +2405,113 @@ $('#surface').textContent = archive ? 'Rebuild stands' : 'Original photo';
 for(const btn of $$('#studio [data-cam]')) btn.addEventListener('click',()=>{ $('#studio').open=false; });
 $('#vector-link').textContent = vectorOnly ? 'Photo hybrid' : 'Vector airfield';
 $('#quality').textContent = LOWQ ? 'Full detail' : 'Economy';
-function frame(now) {
-  const elapsed=Math.max(0,(now-last)/1000);
-  const dtR=Math.min(.1,elapsed);last=now;
-  const dt = dtR * (LIVE.on ? 1 : simSpeed);
-  clockMs=live ? Date.now() : clockMs+dt*1000;
-  if (LIVE.on) { liveStep(dtR); }
-  else {
-    let rem = dt; while (rem > 1e-6) { const h = Math.min(0.25, rem); simStep(h); rem -= h; }
+function updateCamera(dt) {
+  if (camMode === 'director' || camMode === 'chase') {
+    const director = camMode === 'director';
+    shotTime += dt;
+    if (!SIM.ac.includes(subject) || (director && shotTime >= 14)) {
+      const options = SIM.ac.filter(a => a.moving && a !== subject && a.alt < 1100 && Math.hypot(a.x, a.n) < 8000);
+      subject = (!director && selected) || (options.length && options[shot++ % options.length]) || SIM.ac[0];
+      shotTime = 0;
+    }
+    if (subject) {
+      if (tracked !== subject) {
+        tracked = subject;
+        heading = subject.hdg * DEG;
+        entering = true;
+      }
+      // A turn through north must not whip the camera around the aircraft.
+      const delta = shortestArc(heading, subject.hdg * DEG) * response(dt, 3.5);
+      heading += clamp(delta, -dt, dt);
+      const angle = heading + (director ? .85 + shotTime/14 * 1.3 : .32);
+      const len = Math.max(22, subject.T.L);
+      goal.aim.copy(subject.obj.position);
+      goal.aim.y += subject.T.H * .38;
+      goal.eye.set(-Math.sin(angle)*len*2.6, len*.92, Math.cos(angle)*len*2.6).add(goal.aim);
+      goal.fov = 30;
+      if (entering) transition();
+      showGoal(dt);
+      return;
+    }
+    setCam('tour');
   }
-  stepTrains(dt);
+  if (camMode === 'tour') {
+    if (tourPaused && !entering) return;
+    if (!tourPaused) tourT = (tourT + dt/186) % 1;
+    tour.eye.getPoint(tourT, goal.eye);
+    tour.aim.getPoint(tourT, goal.aim);
+    goal.fov = camera.aspect < 1 ? 48 : 31;
+    if (entering) transition();
+    showGoal(dt);
+    return;
+  }
+  if (travel) {
+    if (acquiring && SIM.ac.includes(acquiring)) {
+      goal.aim.copy(acquiring.obj.position);
+      goal.eye.copy(goal.aim).add(trackOffset);
+    }
+    showGoal(dt);
+    return;
+  }
+  if (camMode === 'follow' && selected) {
+    offset.subVectors(selected.obj.position, controls.target);
+    controls.target.copy(selected.obj.position);
+    camera.position.add(offset);
+  }
+  if (zoomGoal !== null) {
+    const cab = camMode === 'tower';
+    const distance = cab ? camera.fov : controls.getDistance();
+    const error = Math.log(zoomGoal / distance);
+    const done = Math.abs(error) < .00025 || reducedMotion.matches;
+    const next = done ? zoomGoal : distance * Math.exp(error * response(dt, 12));
+    if (cab) lens(next);
+    else camera.position.sub(controls.target).setLength(next).add(controls.target);
+    if (done) zoomGoal = null;
+  }
+  controls.dampingFactor = reducedMotion.matches ? 1 : response(Math.max(dt, .001), 8);
+  controls.update();
+}
+
+
+document.addEventListener('visibilitychange', () => { last = performance.now(); });
+function frame(now) {
+  const elapsed = Math.max(0, (now-last)/1000);
+  last = now;
+  const dtR = Math.min(.1, elapsed);
+  const dt = dtR * (LIVE.on ? 1 : simSpeed);
+  clockMs = live ? Date.now() : clockMs + dt*1000;
+  const ratio = frameBudget(elapsed);
+  if (ratio !== null) {
+    renderer.setPixelRatio(ratio);
+    // On sustained load, cap the costly desktop shadow pass for this session.
+    if (ratio < nativeRatio && sun.shadow.mapSize.x > 2048) {
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+      sun.shadow.mapSize.set(2048,2048);
+    }
+  }
+  if (LIVE.on) liveStep(dtR);
+  // Keep turns, nose rotation and braking stable even at accelerated time.
+  const steps = Math.ceil(dt * 30);
+  for (let i=0; i<steps; i++) {
+    if (!LIVE.on) simStep(dt / steps);
+    for (const tr of skyTrains) stepTrain(tr, dt / steps);
+  }
   moveBridges(ENV.night,dt);
   for (const ac of SIM.ac) updateAircraftVisual(ac, dtR);
   for (const tr of skyTrains) {
     tr.grp.children.forEach((car, k) => {
-      const s = clamp(tr.s - k * 12.2 * tr.dir, 0, tr.len), u = s / tr.len;
+      const s = clamp(tr.s + (k-1) * 12.2, 0, tr.len), u = s / tr.len;
       const p = tr.curve.getPointAt(u), t = tr.curve.getTangentAt(u);
       car.position.set(p.x, p.y + 1.9, p.z); car.rotation.set(0, Math.atan2(t.x, t.z), 0);
     });
   }
-  // camera
-  if (camMode === 'director' || camMode === 'chase') {
-    if (!SIM.ac.includes(subject) || (camMode === 'director' && now >= cutAt)) {
-      const options = SIM.ac.filter(a => a.moving && a !== subject && a.alt < 1100 && Math.hypot(a.x,a.n)<8000);
-      subject = (camMode === 'chase' && selected) || options[shot++ % options.length] || SIM.ac[0];
-      cutAt = now+14000;
-    }
-    if (subject) {
-      const a=subject, h=a.hdg*DEG, len=Math.max(22,a.T.L);
-      const angle=h+(camMode === 'director' ? .85+((14000+now-cutAt)/14000)*1.3 : .32);
-      controls.target.copy(a.obj.position); controls.target.y+=a.T.H*.38;
-      camera.position.copy(controls.target).add(new THREE.Vector3(-Math.sin(angle)*len*2.6,len*.92,Math.cos(angle)*len*2.6));
-      camera.lookAt(controls.target);
-    } else setCam('tour');
-  } else if (camMode === 'tour') {
-    if(!tourPaused)tourT=(tourT+dtR/186)%1;
-    camera.position.copy(tourPos.getPoint(tourT)); camera.lookAt(tourTgt.getPoint(tourT));
-  } else {
-    if (camMode === 'follow' && selected) {
-      const tgt = selected.obj.position, d = tgt.clone().sub(controls.target);
-      controls.target.add(d); camera.position.add(d);
-    }
-    if (zoomGoal !== null) {
-      const off = camera.position.clone().sub(controls.target), cur = off.length(), next = lerp(cur, zoomGoal, 1 - Math.exp(-dtR * 9));
-      camera.position.copy(controls.target).add(off.setLength(next));
-      if (Math.abs(next - zoomGoal) < Math.max(0.5, zoomGoal * 0.004)) zoomGoal = null;
-    }
-    controls.update();
-  }
+  updateCamera(dtR);
   const camAgl = camera.position.y - Math.min(terrainH(camera.position.x, -camera.position.z), 0);
   const near = clamp(Math.min(camAgl * 0.1, camMode === 'tour' ? 1e9 : controls.getDistance() * 0.2), 0.3, 40);
   if (Math.abs(near - camera.near) / camera.near > 0.15) { camera.near = near; camera.updateProjectionMatrix(); }
   // shadows follow the view
-  const focus = camMode === 'tour' ? tourTgt.getPoint(tourT) : controls.target;
+  const focus = controls.target;
   const span = clamp(camera.position.distanceTo(focus)*.93, 100, 3000);
   sun.shadow.normalBias=clamp(span / sun.shadow.mapSize.x*.62,.035,.7);
   const sc = sun.shadow.camera; sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span; sc.near = 10; sc.far = 14000; sc.updateProjectionMatrix();
@@ -2391,13 +2531,14 @@ function frame(now) {
   updateTerminals(camera, ENV.night);
   updateGarages(camera, ENV.night);
   scene.updateMatrixWorld();
+  camera.updateMatrixWorld();
   updateAcLights();
   lblT += elapsed; if (lblT > 0.2) { lblT = 0; updateLabels(); updatePhotoTiles(focus); }
   uiT+=elapsed;
   if(!$('#app').classList.contains('film')){
-    const dir=camMode==='tour'?tourTgt.getPoint(tourT):controls.target;
+    const dir=controls.target;
     const bearing=Math.atan2(dir.x-camera.position.x,camera.position.z-dir.z);
-    const rotation='rotate('+Math.round(-bearing/DEG)+'deg)';
+    const rotation='rotate('+(-bearing/DEG).toFixed(2)+'deg)';
     const compass=$('#needle');
     if(compass.style.transform!==rotation)compass.style.transform=rotation;
   }
@@ -2406,7 +2547,7 @@ function frame(now) {
     drawClock();
   }
   renderer.render(scene, camera);
-  labelRenderer.render(scene, camera);
+  if (labelsOn.mode !== 'off' && !$('#app').classList.contains('film')) labelRenderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame((t) => { last = t; frame(t); });
@@ -2424,9 +2565,10 @@ const places=$('#places');
 const views=new Map();
 function look(x,n,height,east,north,up){
   setCam('orbit');
-  controls.target.set(x,height,-n);
-  camera.position.copy(controls.target).add(new THREE.Vector3(east,up,-north));
-  controls.update();
+  goal.aim.set(x,height,-n);
+  goal.eye.set(east,up,-north).add(goal.aim);
+  goal.fov = 48;
+  transition();
 }
 views.set('airport',resetView);
 views.set('tower',()=>look(TOWER.x,TOWER.n,53,-122,-156,20));
@@ -2480,12 +2622,13 @@ places.onchange=()=>jump(places.value);
 $('#stand-view').onclick=()=>jump('gates');
 if(params.has('view'))jump(params.get('view'));
 else if(matchMedia('(prefers-reduced-motion: reduce)').matches)pauseTour(true);
+started = true;
 if(vectorOnly) $('#surface-note').textContent='Vector pavement on regional imagery. Buildings, bridges and movements are modeled.';
 else if (archive) $('#surface-note').textContent='Original aerial imagery includes historical aircraft at gates.';
-import { installReplay } from './data/runtime/replay.js?v=plan3';
+import { installReplay } from './data/runtime/replay.js?v=motion1';
 installReplay(AP, () => ({
   time:clockMs, source: LIVE.on ? LIVE.src : 'Simulation',
   tracks:SIM.ac.filter(a=> Math.abs(a.x)<2800 && Math.abs(a.n)<1550).map(a=>[
-    a.x,a.n,a.hdg,a.callsign,ageState(a)
+    a.x,a.n,a.hdg,a.callsign,ageState(a),a.id
   ])
 }));
