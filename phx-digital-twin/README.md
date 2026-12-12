@@ -10,7 +10,7 @@ Unofficial visualization. Not for navigation or operational use.
 
 ## Start here
 
-The flyover opens south of Terminal 4. Pause it to inspect the scene or drag to orbit. **Go to** jumps to the whole airport, a terminal, a mapped passenger gate or a runway threshold. The **Scene** drawer contains weather, tag density, replay, the 2D plan, simulation controls, rendering options and source credits.
+The flyover opens south of Terminal 4. Pause it to inspect the scene or drag to orbit. **Go to** jumps to the whole airport, a terminal, a mapped passenger gate or a runway threshold. Inspect the [Southwest concourse](https://azjester.github.io/work/phx-digital-twin/?view=southwest) or the [control tower exterior](https://azjester.github.io/work/phx-digital-twin/?view=tower). The Tower camera looks out from the cab. The **Scene** drawer contains weather, tag density, replay, the 2D plan, simulation controls, rendering options and source credits.
 
 **Match Clock** is the default. The sun follows the displayed Phoenix date and time, including darkness overnight. Midday, Afternoon, Twilight and Night affect lighting only. Explicit links can use `?light=noon`, `?light=gold`, `?light=dusk` or `?light=night`. Omit the parameter or use `?light=local` for Match Clock. Moving the simulation time slider restores Match Clock. **Now** resets to Phoenix time and 1× speed. Switching back to 1× alone retains the selected time.
 
@@ -18,10 +18,17 @@ The page tries live ADS-B first. Use [Gate E9 in simulation](https://azjester.gi
 
 **Scene → Replay** keeps up to 300 snapshots sampled every two seconds in tab memory. Step through a frozen selection, play at two snapshots per second or isolate a callsign. Latest refreshes the timeline. The 3D scene continues running. Browser throttling and simulation speed affect the time covered. Every snapshot retains the displayed source, Phoenix date, local time and UTC time.
 
+## June 2025 photography and architecture
+
+The airport, streaming tiles, 2D plan and metro area use one June 7, 2025 USDA NAIP survey. The six [Planetary Computer NAIP](https://planetarycomputer.microsoft.com/dataset/naip) quarter quads have 60 cm ground sampling. This is newer but coarser than the previous 30 cm photography. The [acquisition report](tools/imagery_report.json) records the exact source URLs, acquisition date, pixel spacing and checksums for all 44 generated assets.
+
+- Terminal 3 and Terminal 4 retain the Overture footprints. The viewer adds recessed window bays, shade fins, service doors, skylights and rooftop equipment. The designs reference [DWL’s Terminal 3 modernization](https://www.dwlarchitects.com/portfolio/phxt3-mod/) and [SmithGroup’s Southwest concourse](https://smithgroup.com/projects/phoenix-sky-harbor-international-airport-terminal-4-southwest-concourse).
+- Eight fixed boarding bridges along the Southwest concourse follow the photography. They have no simulated assignments. The existing moving bridges extend for parked simulated aircraft. Service vehicles, lead-ins and light pools are illustrative.
+- The [tower structure](https://www.schuff.com/project/phoenix-sky-harbor-air-traffic-control-tower/) has a 300 ft cab floor and a 326 ft roof. The camera sits at eye level above the floor. The facade, rooftop fixtures, podium and garage details are modeled estimates.
+- The normal 3D view reconstructs pavement at stands and under selected aircraft photographed in transit. It can leave artifacts or cover small details. Use `?archive=1` for the unpatched airfield surface or `?plan=1` to inspect the photograph from above. Use `?vector=1` for painted pavement. These switches do not change the stored images.
+
 ## Sources and limits
 
-- The stand reconstruction blends concrete and tire wear into the same world positions across overview and detail photos. Separate meshes draw mapped linework, modeled lead-ins and gate identifiers. It can leave photographic artifacts or cover small details. Use `?archive=1` to compare the underlying photography. Use `?vector=1` for painted pavement without the NAIP airfield layer. The source files are unchanged.
-- Gate equipment, wall finishes, roof plant, boarding bridges, tower cladding, airline paint, lighting, vehicle placement and pavement wear are illustrative. The airfield source may contain older or repeated gate numbers. No service vehicles are tracked. Simulated aircraft use wall clearance when parking. Bridges extend only for simulated parked aircraft. No surveyed architectural meshes or airline-specific model files were added.
 - The default weather mode reads [KPHX station observations](https://api.weather.gov/stations/KPHX/observations/latest) every five minutes, accepting observations up to 90 minutes old. It approximates visibility, sky coverage from the most extensive reported cloud layer, and wet surfaces. The rendered clouds are procedural. Presets are visual scenarios. In live mode the socks use station wind when available. Simulated socks follow synthetic flow.
 - Use `?eco=1` to limit resolution, tile count and geometry details or `?plan=1` for the [interactive 2D airport plan](https://azjester.github.io/work/phx-digital-twin/?plan=1) with pan, zoom, location search by menu and no moving traffic. The 2D plan also starts if the 3D module cannot initialize. Imagery and quality switches reload the page and reset replay.
 - The displayed airport reference is 1,135 ft MSL per the [FAA KPHX chart](https://aeronav.faa.gov/d-tpp/2612/00322RY25R.PDF). The source files retain the original reference. When loading terrain, the renderer corrects its datum away from the flattened apron and blends the correction across the original 500 m transition. AGL uses modeled terrain relief. Pavement remains planar and the absolute vertical alignment has not been surveyed.
@@ -34,11 +41,11 @@ See the [application review and verification steps](REVIEW.md). Run `node --test
 
 | Layer | Source | Fidelity |
 |---|---|---|
-| Airfield photography | USDA NAIP aerial imagery flown 2023-09-17, public domain, via the Interior GeoPlatform image service | 30 cm detail tiles loaded around the view, 0.65 m across the whole field. Shows the airport as it was that day, including aircraft at gates |
+| Airfield photography | USDA NAIP, June 7, 2025, via Microsoft Planetary Computer | 60 cm source. Tiles sampled at 0.575 m, desktop overview at 0.86 m, mobile at 1.29 m per pixel |
 | Metro photography | Same NAIP flight | 3 m per pixel over a 12.3 km square |
 | Regional imagery | Copernicus Sentinel-2 L2A, June 2025, 10 m | 30 x 30 km, toned to match the aerial photos |
 | Terrain | AWS Terrain Tiles (SRTM/USGS 3DEP) | 60 m inner grid, 120 km outer ring |
-| Buildings | Overture Maps 2026-10 (OSM footprints, USGS lidar heights) | 3,900 extruded footprints with roofs textured from the photos; flat roofs, procedural facades. ATC tower modeled by hand at 326 ft |
+| Buildings | Overture Maps 2026-10 (OSM footprints, USGS lidar heights) | 3,900 extrusions with aerial roof textures, modeled terminal facades, tower, garage decks and rooftop features |
 | Runway and taxiway lights, PAPIs, gates, taxi routing graph | X-Plane Scenery Gateway data for KPHX (via FlightGear, GPL) | Scenery positions, not independently surveyed |
 | PHX Sky Train | Overture transportation segments | Real alignment, estimated heights |
 | Aircraft, **Live ADS-B** mode | Community receivers through the relay | Reported positions and identities, dead-reckoned between requests with a 2 s polling delay. See limits |
@@ -75,7 +82,7 @@ So today the live traffic most likely comes from adsb.fi. That is fine for a per
 - Dropped: TIS-B tracks without an ICAO address and surface vehicles.
 
 **Limits.**
-- Aircraft with transponders off (most aircraft parked at gates) do not appear. Aircraft visible at gates in the photography are from September 2023, not now.
+- Aircraft with transponders off (most aircraft parked at gates) do not appear. Aircraft in the photography were recorded on June 7, 2025.
 - Surface coverage depends on which volunteer receivers can see the airfield.
 - ADS-B carries no origin, destination or gate. The nearest stand shown for a stopped aircraft is an inference.
 - Free community feeds have no SLA.
@@ -95,8 +102,8 @@ Use the compass to face north. Drag to orbit, right-drag to pan, and scroll or p
 - `phx-twin.html`: the page as published to claude.ai artifacts. Edit this.
 - `index.html`: standalone build for static hosting. Generated by `node phx-digital-twin/tools/build_index.mjs`; a test fails if it is stale.
 - `app.js`: renderer, simulator, live-feed client. `adsb.js`: pure ADS-B helpers shared with the tests.
-- `data/`: `photo_tiles/` (40 tiles, 26 MB), `photo_airfield.jpg`, `photo_metro.jpg`, Sentinel-2 base, terrain, buildings, airfield JSON.
-- `tools/fetch_imagery.py`: fetches and bakes the aerial photography. It needs the open internet, so it runs in GitHub Actions (`.github/workflows/phx-twin-data.yml`) and commits the result. `tools/imagery_report.json` records the source, flight date and exposure.
+- `data/`: `photo_tiles/` (40 tiles, approximately 18 MB), `photo_airfield.jpg`, `photo_metro.jpg`, Sentinel-2 base, terrain, buildings, airfield JSON.
+- `tools/fetch_imagery.py` reads RGB windows from the six georeferenced files and projects them onto the airport grid. The PHX twin data workflow rebuilds and commits imagery on its branch when the script or config changes. To refresh the acquisition, update the tile list, flight date and ground sampling in `tools/imagery.config.json`, update the date in `data/runtime/imagery.js`, and recheck the reconstruction masks in `data/runtime/apron.js`. Run `python phx-digital-twin/tools/fetch_imagery.py` with the dependencies in the workflow.
 - `tools/probe_feeds.mjs`, `tools/check_deployment.mjs`: report what the ADS-B feeds return and whether the deployed page and relay work. Run from Actions: PHX twin data, Run workflow.
 - Other `tools/*.py`: preprocessing for airfield, terrain, buildings and taxi graph (Python 3 with numpy, rasterio, shapely, pyproj, pyarrow, fsspec).
 
@@ -106,4 +113,4 @@ West flow (default): arrivals 25L and 26, departures 25R and 26; east flow mirro
 
 ## Attribution
 
-Aerial photography: USDA Farm Production and Conservation, National Agriculture Imagery Program (public domain), served by the USFS Geospatial Technology and Applications Center and the Interior GeoPlatform. Regional imagery: contains modified Copernicus Sentinel data 2025. Terrain: Mapzen/AWS Terrain Tiles. Buildings and rail: Overture Maps Foundation (ODbL for OpenStreetMap-derived features, USGS lidar heights). Airfield data: X-Plane Scenery Gateway contributors (GPL v2+, via FlightGear). Live traffic: adsb.fi and adsb.lol community receivers. Liveries are generic color schemes, not airline artwork.
+The USDA National Agriculture Imagery Program supplied the public-domain aerial photography via Microsoft Planetary Computer. Regional imagery: contains modified Copernicus Sentinel data 2025. Terrain: Mapzen/AWS Terrain Tiles. Buildings and rail: Overture Maps Foundation (ODbL for OpenStreetMap-derived features, USGS lidar heights). Airfield data: X-Plane Scenery Gateway contributors (GPL v2+, via FlightGear). Live traffic: adsb.fi and adsb.lol community receivers. Liveries are generic color schemes, not airline artwork.

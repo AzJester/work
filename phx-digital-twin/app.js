@@ -6,11 +6,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { trafficBoard } from './data/runtime/traffic.js';
 import { mst, sliderHour, atPhoenixHour, sunPosition, solarTime } from './data/runtime/clock.js';
 import { panelSurface, fuselagePrint } from './data/runtime/airframe.js';
-import { cleanApron, installRamp } from './data/runtime/apron.js';
+import { cleanApron, installRamp, southwestApron } from './data/runtime/apron.js?v=phx-arch-1';
 import { desertSky } from './data/runtime/atmosphere.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { installBridges, parkingPoint, standAvailable } from './data/runtime/terminal.js?v=phx-ramp-2';
+import { photoURL, surveyLabel } from './data/runtime/imagery.js?v=20250607';
+import { installGarages } from './data/runtime/garage.js';
+import { installTower } from './data/runtime/tower.js';
+import { installTerminalArchitecture, installBridges, parkingPoint, standAvailable } from './data/runtime/terminal.js?v=phx-arch-1';
 import { runwayEvidence, turnRate, reportAge, inferStand, status as trackStatus, weather, agl } from './data/runtime/fidelity.js?v=phx-ramp-2';
 import { FIELD, localToLL, nToIcao, hex6, normalize, estimateQnhOffset, predict, modelKey, operatorOf, flowVote } from './adsb.js?v=phx-clock-1';
 
@@ -44,7 +47,12 @@ async function getData() {
   // Aerial photography is optional: when the files are missing the airfield is painted from vector data instead.
   const optImg = (u) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
   const small = matchMedia('(pointer:coarse)').matches || innerWidth < 760 || !!window.__TWIN_LOWQ || new URLSearchParams(location.search).has('eco');
-  const photos = Promise.all([small ? optImg('data/photo_airfield_4k.jpg') : optImg('data/photo_airfield.jpg').then(im => im || optImg('data/photo_airfield_4k.jpg')), optImg('data/photo_metro.jpg'), fetch('data/photo_tiles/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null)]);
+  const compactPhoto = () => optImg(photoURL('photo_airfield_4k.jpg'));
+  const photos = Promise.all([
+    small ? compactPhoto() : optImg(photoURL('photo_airfield.jpg')).then(im => im || compactPhoto()),
+    optImg(photoURL('photo_metro.jpg')),
+    fetch(photoURL('photo_tiles/index.json')).then(r => r.ok ? r.json() : null).catch(() => null)
+  ]);
   const fonts = document.fonts ? Promise.all([document.fonts.load('700 26px "Barlow Condensed"'), document.fonts.load('600 12px "Barlow Condensed"')]).catch(() => {}) : Promise.resolve();
   const [airport, terrTxt, bldTxt] = await Promise.all([get('data/airport.json', 'json'), get('data/terrain.b64.txt'), get('data/buildings.b64.txt')]);
   const terr = b64(terrTxt), bld = b64(bldTxt);
@@ -445,7 +453,7 @@ function paintAirfield() {
 }
 function apronLayer(photo,left,north,width,height) {
   if (archive || vectorOnly) return photo;
-  return cleanApron(photo,left,north,width,height,AP.gates);
+  return cleanApron(photo,left,north,width,height,AP.gates,D.photoAir,AP.meta.plane);
 }
 function bakeAirfield() {
   const Wm = PX1 - PX0, Hm = PN1 - PN0;
@@ -463,7 +471,7 @@ function bakeAirfield() {
   const ng = nc.getContext('2d'); const ns = nc.width / Wm;
   ng.fillStyle = '#000'; ng.fillRect(0, 0, nc.width, nc.height);
   ng.setTransform(ns, 0, 0, -ns, -PX0 * ns, PN1 * ns); ng.globalCompositeOperation = 'lighter';
-  for (const gt of AP.gates) {
+  for (const gt of [...AP.gates, ...southwestApron]) {
     const [x, n] = gt.p, rad = gt.type === 'gate' ? 75 : 55;
     const gr = ng.createRadialGradient(x, n, 0, x, n, rad); gr.addColorStop(0, 'rgba(255,214,150,0.55)'); gr.addColorStop(1, 'rgba(255,200,130,0)');
     ng.fillStyle = gr; ng.fillRect(x - rad, n - rad, 2 * rad, 2 * rad);
@@ -505,7 +513,7 @@ const airfieldMat = new THREE.MeshStandardMaterial({ map: AF.tex, roughness: 0.9
 }
 
 // ---------------------------------------------------------------- full-detail aerial tiles
-// The airfield photo is 0.65 m per pixel. Around wherever the view is focused, 30 cm tiles are loaded on top of it
+// The overview is 0.86 m per pixel on desktop. Tiles from the 60 cm acquisition load around the camera focus
 // and dropped again when the view moves away, so close-ups stay sharp without holding the whole field in GPU memory.
 const DETAIL = { info: vectorOnly ? null : D.photoInfo, tiles: new Map(), bad: new Set(), busy: 0, cap: MOBILE || LOWQ ? 4 : 10, night: null };
 const tileLoader = new THREE.TextureLoader();
@@ -530,7 +538,7 @@ function updatePhotoTiles(focus) {
     if (have) { have.used = now; continue; }
     if (DETAIL.busy >= 2 || DETAIL.bad.has(key)) continue;
     const t = { used: now, mesh: null }; DETAIL.tiles.set(key, t); DETAIL.busy++;
-    tileLoader.load(`data/photo_tiles/${key}.jpg`, (tex) => {
+    tileLoader.load(photoURL(`photo_tiles/${key}.jpg`), (tex) => {
       DETAIL.busy--;
       if (DETAIL.tiles.get(key) !== t) { tex.dispose(); return; }
       tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISO;
@@ -664,62 +672,8 @@ const groundColor = (() => {
     return at(s2, (x + 15360) / 30720, (15360 - n) / 30720);
   };
 })();
-// Use the existing concourse outlines. All trim dimensions are illustrative.
-const trim=[], darkTrim=[], equipment=[], concourseWalls=[];
-function facade(x,n,dx,dn,length,base,top) {
-  concourseWalls.push([x,n,dx,dn]);
-  if(length < 1 || top-base < 7) return;
-  const axis = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.atan2(dn,dx));
-  function add(batch,t,h,out,w,height,depth) {
-    const pos = new THREE.Vector3(x+t*dx+out*dn/length,h,-n-t*dn+out*dx/length);
-    batch.push(new THREE.Matrix4().compose(pos,axis,new THREE.Vector3(w,height,depth)));
-  }
-  // Deep fascia, shadow reveal, projecting passenger-level canopy and piers
-  add(trim,.5,top+.24,.94,length+1.93,.78,2.54);
-  add(darkTrim,.5,top-.31,.87,length+1.75,.35,2.1);
-  add(trim,.5,top-2.14,.69,length+1.36,.23,1.63);
-  add(trim,.5,5.95,1.32,length+2.6,.36,2.97);
-  add(darkTrim,.5,5.67,1.23,length+2.4,.21,2.78);
-  add(darkTrim,.5,12.5,.45,length+.57,.31,1.12);
-  if(top<21) {
-    add(trim,.5,12.75,.49,length+1.46,.22,1.65);
-    add(darkTrim,.5,6.63,.28,length+.42,.23,.65);
-  }
-  const count=Math.max(1,Math.round(length/8.1));
-  for(let i=0;i<count;i++){
-    add(trim,i/count,2.92,2.15,.54,5.83,.57);
-    if(top>21||i%3===0)add(trim,i/count,(top+5.95)/2,.18,.27,top-5.95,.47);
-    add(darkTrim,i/count,top-.76,.83,.13,.68,1.68);
-  }
-}
-function roofPlant(pts,y) {
-  const xs=pts.map(p=>p[0]),ns=pts.map(p=>p[1]);
-  function inside(x,n){
-    let yes=false;
-    for(let i=0,j=pts.length-1;i<pts.length;j=i++){
-      const [a,b]=pts[i],[c,d]=pts[j];
-      if((b>n)!==(d>n)&&x<a+(c-a)*(n-b)/(d-b))yes=!yes;
-    }
-    return yes;
-  }
-  for(let x=Math.min(...xs)+9;x<Math.max(...xs);x+=16){
-    for(let n=Math.min(...ns)+9;n<Math.max(...ns);n+=19){
-      if(Math.sin(x*17+n)<-.26||![-7,0,7].every(dx=>[-6,0,6].every(dn=>inside(x+dx,n+dn))))continue;
-      const add=(list,dx,dn,h,w,t,l)=>list.push(new THREE.Matrix4().makeScale(w,t,l).setPosition(x+dx,y+h,-n+dn));
-      const h=1.2+.54*Math.cos(x*n);
-      add(darkTrim,0,0,.16,7,.32,3.4);
-      add(equipment,0,0,h/2+.31,6.6,h,2.94);
-      add(trim,0,0,h+.36,6.72,.14,3.12);
-      for(const dx of [-2,0,2]){
-        add(darkTrim,dx,0,h+.46,1.64,.10,1.61);
-        add(darkTrim,dx,1.5,.33+h/2,1.73,h*.72,.08);
-      }
-      add(equipment,-3.7,1.6,.56,1.6,.99,6.2);
-      add(trim,-.71,4.1,.55,5.32,.95,1.24);
-      add(darkTrim,2.16,4.1,.23,1.38,.46,1.49);
-    }
-  }
-}
+// Retain real footprint vertices for wall details and bridge clearance checks.
+const terminals=[], garages=[], concourseWalls=[];
 function buildBuildings(buf) {
   const dv = new DataView(buf), count = dv.getUint32(0, true);
   let off = 4;
@@ -745,15 +699,15 @@ function buildBuildings(buf) {
       col.lerp(pc, kind === 4 ? 0.35 : 0.7);
     }
     const garage=kind===1 && cx>330 && cx<1500 && cn>72 && cn<190 && h>=19;
-    const terminal = kind === 3 && nv >= 35 && cx > -500 && cx < 1800 && Math.abs(cn) < 600;
-    if (terminal) roofPlant(pts,y1);
+    const terminal = kind === 3 && nv >= 10 && cx > -500 && cx < 1800 && Math.abs(cn) < 600;
+    if (terminal) terminals.push({pts,y0,y1});
+    if (garage) garages.push({pts,y0,y1});
     let u = 0;
     for (let i = 0; i < nv; i++) {
       const [ax, an] = pts[i], [bx, bn] = pts[(i + 1) % nv];
       const dx = bx - ax, dn = bn - an, L = Math.hypot(dx, dn);
       if (L < 0.05) continue;
-      if (terminal)
-        facade(ax,an,dx,dn,L,y0,y1);
+      if (terminal) concourseWalls.push([ax,an,dx,dn]);
       const nx = dn / L, nn = -dx / L;
       const quad = [[ax, y0, -an, u], [bx, y0, -bn, u + L], [bx, y1, -bn, u + L], [ax, y0, -an, u], [bx, y1, -bn, u + L], [ax, y1, -an, u]];
       for (const q of quad) { P.push(q[0], q[1], q[2]); N.push(nx, 0, -nn); Cc.push(col.r, col.g, col.b); R.push(0); K.push(garage?8:terminal?(h<21?7:6):kind); U.push(q[3]); }
@@ -876,57 +830,14 @@ progress('Extruding 3,900 buildings from lidar heights', 0.65);
 await new Promise((r) => setTimeout(r, 0));
 const buildings = buildBuildings(D.bld); scene.add(buildings);
 const lightApron = installRamp(scene,AP,concourseWalls,LSTY,LOWQ);
-const curtain = new THREE.MeshStandardMaterial({color:0x404343,roughness:.57,metalness:.32});
-const facadeGroup = new THREE.Group();
-for(const [list,material] of [[trim,new THREE.MeshStandardMaterial({color:0xdfd9c8,roughness:.58})],[darkTrim,curtain],[equipment,new THREE.MeshStandardMaterial({color:0x9c9f99,metalness:.38,roughness:.48})]]){
-  if (!list.length) continue;
-  const batch=new THREE.InstancedMesh(new THREE.BoxGeometry(),material,list.length);
-  list.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));
-  batch.castShadow=!LOWQ;batch.receiveShadow=true;
-  facadeGroup.add(batch);
-}
-scene.add(facadeGroup);
+const updateGarages = installGarages(scene, garages, LOWQ);
+const updateTerminals = installTerminalArchitecture(scene, terminals, AP.gates, LOWQ);
 
 // ---------------------------------------------------------------- ATC tower, Sky Train, windsocks
 const concrete = new THREE.MeshStandardMaterial({ color: '#d6d0c4', roughness: 0.85 });
-const glassMat = new THREE.MeshStandardMaterial({ color: '#2a4250', roughness: 0.08, metalness: 0.65, emissive: new THREE.Color('#7fd6e6'), emissiveIntensity: 0, envMapIntensity: 1.4 });
-const TOWER = { x: 553, n: 122, cab: 97.8 };
-{
-  const T = new THREE.Group(); T.position.set(TOWER.x, 0, -TOWER.n);
-  const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = m.receiveShadow = true; T.add(m); return m; };
-  add(new THREE.CylinderGeometry(15, 17, 10, 28), concrete, 5);
-  const terracotta = new THREE.MeshStandardMaterial({color:0xa05132,roughness:.61,metalness:.18});
-  add(new THREE.CylinderGeometry(5.65,6.6,64,12),concrete,42);
-  add(new THREE.CylinderGeometry(11,6.3,18,8),terracotta,82);
-  add(new THREE.CylinderGeometry(7.2,7.2,4,8),concrete,93);
-  for(let i=0;i<4;i++){
-    const r=8.45+i*.98;
-    add(new THREE.CylinderGeometry(r,r-.71,3.3,8),glassMat,77.8+3.77*i);
-    add(new THREE.CylinderGeometry(r+.08,r+.08,.4,8),curtain,79.43+3.77*i);
-  }
-  for(let k=0;k<8;k++){
-    const a=k*Math.PI/4;
-    const fin=add(new THREE.BoxGeometry(1.3,19.22,1.48),terracotta,82.3);
-    fin.rotation.order='YXZ';fin.rotation.y=a;fin.rotation.x=.244;
-    fin.position.x=9*Math.sin(a);fin.position.z=9*Math.cos(a);
-  }
-  add(new THREE.CylinderGeometry(9.4, 8.2, 5.6, 8, 1, true), glassMat, 97.8);
-  add(new THREE.CylinderGeometry(10.8, 9.6, 1.6, 8), concrete, 101.4);
-  add(new THREE.CylinderGeometry(0.25, 0.3, 9, 6), concrete, 106.7);
-  add(new THREE.CylinderGeometry(10.2,10.1,.62,8),curtain,95);
-  add(new THREE.CylinderGeometry(7.6,7.1,2,8),concrete,103);
-  for(let k=0;k<8;k++){
-    const a=k*Math.PI/4;
-    const pillar=add(new THREE.CylinderGeometry(.18,.18,5.87,5),concrete,97.8);
-    pillar.position.x=8.86*Math.sin(a);pillar.position.z=8.86*Math.cos(a);
-    pillar.rotation.order='YXZ'; pillar.rotation.y=a; pillar.rotation.x=.2;
-    const antenna=add(new THREE.CylinderGeometry(.068,.1,4+k%4,5),curtain,104.55);
-    antenna.position.x=8*Math.sin(a);antenna.position.z=8*Math.cos(a);
-  }
-  scene.add(T);
-  // Obstruction light added below.
-}
-const towerLight = pointsFrom([[TOWER.x, TOWER.n, 111.5, C.R, 3.0, [0, 0.5, 0.5]]]); scene.add(towerLight);
+const TOWER = installTower(scene, LOWQ || MOBILE);
+const towerLight = pointsFrom([[TOWER.x, TOWER.n, TOWER.beacon, C.R, 3.0, [0, 0.5, 0.5]]]);
+scene.add(towerLight);
 
 const skyTrains = [];
 {
@@ -1062,7 +973,7 @@ function updateSky(ms) {
   cabinGlass.emissiveIntensity=night*.67;
   lightApron(night);
 
-  glassMat.emissiveIntensity = night * 0.6; if (skyTrains.bandMat) skyTrains.bandMat.emissiveIntensity = night * 0.8;
+  TOWER.light(night); if (skyTrains.bandMat) skyTrains.bandMat.emissiveIntensity = night * 0.8;
   lightUniforms.uNight.value = night; lightUniforms.uDay.value = lerp(0.6, 0.3, day);
   if (Math.abs(alt - ENV.lastEnvAlt) > 1.5 * DEG) {
     ENV.lastEnvAlt = alt;
@@ -2083,6 +1994,8 @@ function setCam(mode) {
   }
   subject=null;
   camMode=mode;
+  // The cab camera sits inside the model.
+  TOWER.exterior.visible = mode !== 'tower';
   $('#pause-tour').hidden=mode!=='tour';
   if(mode==='tour')pauseTour(false);
   $$('[data-cam]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cam === mode || (mode === 'follow' && b.dataset.cam === 'orbit'))));
@@ -2356,7 +2269,7 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight, false); labelRenderer.setSize(innerWidth, innerHeight);
   frameFlight();
 });
-if (D.photoAir || D.photoMetro) $('#credit-imagery').textContent = `Imagery: USDA NAIP aerial photography${D.photoInfo && D.photoInfo.flown ? `, flown ${D.photoInfo.flown.slice(0, 7)}` : ''} (airfield and metro), Copernicus Sentinel-2 (region)`;
+if (D.photoAir || D.photoMetro) $('#credit-imagery').textContent = `USDA NAIP · ${surveyLabel} · 60 cm source imagery via Microsoft Planetary Computer · Copernicus Sentinel-2 regional base`;
 setFlow(SIM.flow);
 syncModeUi();
 if (LIVE.on) schedulePoll();
@@ -2475,7 +2388,8 @@ function frame(now) {
   pc.needsUpdate = true;
   lightUniforms.uTime.value = now / 1000;
   lightUniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * DEG / 2));
-  facadeGroup.visible = camera.position.y < 1500 && Math.abs(camera.position.x-800)<4500 && Math.abs(camera.position.z)<3800;
+  updateTerminals(camera, ENV.night);
+  updateGarages(camera, ENV.night);
   scene.updateMatrixWorld();
   updateAcLights();
   lblT += elapsed; if (lblT > 0.2) { lblT = 0; updateLabels(); updatePhotoTiles(focus); }
@@ -2515,6 +2429,11 @@ function look(x,n,height,east,north,up){
   controls.update();
 }
 views.set('airport',resetView);
+views.set('tower',()=>look(TOWER.x,TOWER.n,53,-122,-156,20));
+views.set('southwest',()=>{
+  const zoom = clamp(.78 / camera.aspect,1,1.8);
+  look(895,-22,11,-93*zoom,-126*zoom,51*zoom);
+});
 views.set('t3',()=>look(202,177,10,480,595,273));
 views.set('t4',()=>look(1240,140,10,490,-850,370));
 function addPlace(group,label,key,visit){
@@ -2563,7 +2482,7 @@ if(params.has('view'))jump(params.get('view'));
 else if(matchMedia('(prefers-reduced-motion: reduce)').matches)pauseTour(true);
 if(vectorOnly) $('#surface-note').textContent='Vector pavement on regional imagery. Buildings, bridges and movements are modeled.';
 else if (archive) $('#surface-note').textContent='Original aerial imagery includes historical aircraft at gates.';
-import { installReplay } from './data/runtime/replay.js?v=plan2';
+import { installReplay } from './data/runtime/replay.js?v=plan3';
 installReplay(AP, () => ({
   time:clockMs, source: LIVE.on ? LIVE.src : 'Simulation',
   tracks:SIM.ac.filter(a=> Math.abs(a.x)<2800 && Math.abs(a.n)<1550).map(a=>[

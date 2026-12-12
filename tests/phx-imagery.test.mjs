@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { photoURL, surveyDate, surveyLabel } from '../phx-digital-twin/data/runtime/imagery.js';
+
+const read = path => readFileSync(new URL('../phx-digital-twin/'+path,import.meta.url));
+const json = name => JSON.parse(read(name));
+const source = json('tools/imagery.config.json');
+const report = json('tools/imagery_report.json');
+const grid = json('data/photo_tiles/index.json');
+
+test('PHX uses one dated acquisition across the airfield, metro and plan',()=>{
+  assert.equal(surveyDate,source.flown);
+  assert.ok(surveyDate > '2023-09-17');
+  assert.equal(grid.flown,surveyDate);
+  assert.equal(report.flown,surveyDate);
+  assert.equal(grid.native_m_per_px,source.gsd_m);
+  assert.equal(report.native_m_per_px,source.gsd_m);
+  assert.equal(source.tiles.length,6);
+  assert.deepEqual(report.sources.map(s=>s.tile),source.tiles);
+  const stamp=surveyDate.replaceAll('-','');
+  for(const {url,stac_item,tile} of report.sources){
+    const id='m_'+tile+'_12_'+String(Math.round(source.gsd_m*100)).padStart(3,'0')+'_'+stamp;
+    assert.equal(stac_item,'az_'+id);
+    assert.ok(url.endsWith('/'+id+'.tif'));
+  }
+  assert.ok(surveyLabel.endsWith(surveyDate.slice(0,4)));
+  for(const path of ['photo_metro.jpg','photo_airfield_4k.jpg','photo_tiles/index.json','photo_tiles/2_4.jpg']){
+    assert.equal(photoURL(path),'data/'+path+'?survey='+surveyDate);
+  }
+});
+
+test('all 43 published images and the grid match the recorded mosaic checksums',()=>{
+  const files=['photo_airfield.jpg','photo_airfield_4k.jpg','photo_metro.jpg','photo_tiles/index.json'];
+  for(let y=0;y<grid.rows;y++)for(let x=0;x<grid.cols;x++)files.push('photo_tiles/'+y+'_'+x+'.jpg');
+  assert.deepEqual(Object.keys(report.sha256).sort(),files.sort());
+  for(const name of files){
+    const data=read('data/'+name);
+    if(name.endsWith('.jpg')){
+      assert.equal(data.readUInt16BE(0),0xffd8,name);
+      assert.equal(data.readUInt16BE(data.length-2),0xffd9,name);
+    }
+    assert.equal(createHash('sha256').update(data).digest('hex'),report.sha256[name],name);
+  }
+  const [w,e,s,n]=json('data/airport.json').meta.plane;
+  assert.equal(grid.x0,w);
+  assert.equal(grid.n1,n);
+  assert.equal(grid.cols*grid.tile_m,e-w);
+  assert.ok(grid.rows*grid.tile_m >= n-s);
+  assert.ok(Math.abs(grid.tile_m/grid.px-report.airfield.tile_ground_m_per_px)<.0001);
+});

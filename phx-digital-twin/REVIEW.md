@@ -31,7 +31,8 @@ Run `npm test` at the repository root. After editing `phx-twin.html`, regenerate
 
 ## Remaining limits and priorities
 
-- The airport photography is from September 2023. The terminal facades, bridges, liveries and pavement finishes include procedural detail. A current survey or newer registered imagery would improve close-up accuracy most.
+- The June 7, 2025 flight replaces the earlier airfield, plan and metro photography. Its native 60 cm sampling is less detailed than the prior 30 cm flight. The 3D reconstruction also adds building features that the photographs alone cannot show from a low angle. See [sources and model limits](README.md#june-2025-photography-and-architecture).
+- The terminal and garage structures are fitted to mapped footprints. The tower uses published cab and roof heights. Smaller facade details, equipment and reconstructed pavement still need surveyed data for dimensional verification.
 - The feed depends on community coverage. Some parked aircraft stop transmitting. Stand proximity, local terrain height and runway activity are estimates. The weather display uses a station observation, and the sky is rendered procedurally.
 - Session replay samples only the airport area in the current tab. Reloading clears it. Simulation speed and browser throttling affect the interval between simulated events.
 - Browser checks used Chromium with software rendering at desktop and phone viewport sizes. Physical-device touch behavior, GPU performance and full assistive-technology conformance still need independent validation.

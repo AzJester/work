@@ -1,34 +1,67 @@
 // T3 / T4 ramp dressing. Gate positions and linework come from airport.json.
 // Vehicles, lead-ins, lighting fixtures and service stains are illustrative.
 import * as THREE from 'three';
-import { wallDistance } from './terminal.js?v=phx-ramp-2';
+import { wallDistance } from './terminal.js?v=phx-arch-1';
 
 const terminal = g => /^[A-F]\d+$/.test(g.name);
 const radians = Math.PI/180;
 
+// S1 lead-in directions and approximate apron positions from the orthophoto.
+// These affect only pavement, wear and light pools, never stand assignments.
+export const southwestApron = [
+  [841,-3,90], [840,-46,90], [839,-82,64], [866,-100,13],
+  [908,-100,342], [947,-93,312], [945,-51,280], [947,-11,270]
+].map(([x,n,h])=>({p:[x,n],h,visualOnly:true}));
+
 // Feather from opaque, aircraft-free concrete to the original photography.
 // Use the same world coordinates for the base map and every streaming tile.
-// The extra points are parked or taxiing aircraft in the 2023 image.
-export function cleanApron(photo,left,north,width,height,gates) {
+// Stand adjustments for the June 7, 2025 acquisition. The static Southwest
+// bridges are separate from the simulation's older operational gate graph.
+export function cleanApron(photo,left,north,width,height,gates,overview,plane) {
   const patches=gates.map(g=>[...g.p, terminal(g) ? 66 : 40]);
-  patches.push([221,451,47],[385,372,42],[724,475,39],[1047,298,39],
-    [1355,451,38],[1320,317,39],[1545,370,40],[1700,436,47],[1731,254,51],
-    [410,-94,40],[835,-42,47],[1275,-99,36],[130,-229,39],[-70,-18,40]);
+  patches.push([942,-50,41],[889,-84,39],[846,-57,37],[853,-19,34],[853,10,30],[935,-18,31],
+    [798,302,34],[1278,463,35],[1238,396,39],[1238,291,33],[1501,395,35],
+    [1680,377,51],[-79,42,31],[-321,77,33],[-233,-68,34]);
+  // A runway aircraft and its cast shadow, plus taxiing aircraft away from
+  // the stands. Only the reconstructed layer samples nearby clear pavement.
+  // Each record is east, north, radius and the east/north donor offset (m).
+  const transient=[
+    [-581,-357,27,-130,0],[-528,-357,27,-174,0],
+    [-121,-151,33,-94,0],[1459,-149,28,-65,0],[1024,521,34,-116,0],
+    [1799,500,50,-2,-89],[726,-201,30,0,-50],[1691,-312,25,12,47],
+    [-757,2,44,125,0]
+  ];
   const nearby=([x,n,r])=>x+r>left && x-r<left+width && n-r<north && n+r>north-height;
-  if(!patches.some(nearby))return photo;
+  if(!patches.some(nearby)&&!transient.some(nearby))return photo;
   const c=document.createElement('canvas');
   c.width=photo.width; c.height=photo.height;
   const g=c.getContext('2d');
   g.drawImage(photo,0,0);
   const sx=c.width/width, sy=c.height/height;
   g.setTransform(sx,0,0,sy,-left*sx,north*sy);
+  if(overview && plane){
+    const [west,east,south,top]=plane;
+    const u=overview.width/(east-west),v=overview.height/(top-south);
+    for(const [x,n,r,dx,dn] of transient.filter(nearby)){
+      // Refer to the same unaltered frame even across streamed tile edges.
+      const sample=document.createElement('canvas');
+      sample.width=sample.height=Math.ceil(2*r*Math.max(sx,sy));
+      const ctx=sample.getContext('2d'),s=sample.width;
+      ctx.drawImage(overview,(x+dx-r-west)*u,(top-n-dn-r)*v,2*r*u,2*r*v,0,0,s,s);
+      const mask=ctx.createRadialGradient(s/2,s/2,s*.365,s/2,s/2,s/2);
+      mask.addColorStop(0,'#fff');mask.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.globalCompositeOperation='destination-in';
+      ctx.fillStyle=mask;ctx.fillRect(0,0,s,s);
+      g.drawImage(sample,x-r,-n-r,2*r,2*r);
+    }
+  }
   for(const [x,n,r] of patches.filter(nearby)){
     const f=g.createRadialGradient(x,-n,0,x,-n,r);
     f.addColorStop(0,'#afa99e'); f.addColorStop(.66,'#b9b5a9');
     f.addColorStop(1,'rgba(182,180,170,0)');
     g.fillStyle=f;g.fillRect(x-r,-n-r,2*r,2*r);
   }
-  for(const {p:[x,n],h} of gates.filter(g=>terminal(g)&&nearby([...g.p,80]))){
+  for(const {p:[x,n],h} of [...gates,...southwestApron].filter(g=>(g.visualOnly||terminal(g))&&nearby([...g.p,80]))){
     g.save();g.translate(x,-n);g.rotate(h*radians);
     for(const [side,z,w,l,a] of [[0,-11,5,9,.44],[0,3,11,16,.26],[-7,-13,6,7,.22],[9,-8,4,8,.29],[-4,3,3,18,.25],[4,3,3,18,.25]]){
       g.save();g.translate(side,z);g.scale(w,l);
@@ -50,7 +83,7 @@ export function cleanApron(photo,left,north,width,height,gates) {
 
 // Preserve the mapped line widths at close range, independent of photo resolution.
 export function installRamp(scene,airport,walls,styles,low) {
-  const gates=airport.gates.filter(terminal);
+  const gates=[...airport.gates.filter(terminal),...southwestApron];
   const paint=[], enamel=[], wheels=[], cones=[], contacts=[], lamps=[];
   const up=new THREE.Vector3(0,1,0);
   const color=new THREE.Color();
@@ -102,7 +135,7 @@ export function installRamp(scene,airport,walls,styles,low) {
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 82px Arial, sans-serif';
   const signs=[],labels=[], signUV=[],labelUV=[];
   for(const [i,g] of gates.entries()){
-    const {p:[x,n],h,name}=g,d=wallDistance(g,walls);
+    const {p:[x,n],h,name}=g,d=g.visualOnly ? 26 : wallDistance(g,walls);
     const axis=new THREE.Quaternion().setFromAxisAngle(up,-h*radians);
     const origin=new THREE.Vector3(x,0,-n);
     const point=(a,y,b)=>new THREE.Vector3(a,y,b).applyQuaternion(axis).add(origin);
@@ -119,6 +152,19 @@ export function installRamp(scene,airport,walls,styles,low) {
     for(let k=0;k<4;k++){
       const z=-dist+k*1.6;
       line(-1.65,z,1.65,z,.38,black,.069);line(-1.54,z,1.54,z,.18,yellow,.079);
+    }
+    if(g.visualOnly){
+      // Short apron safety lines, with no guessed gate numbers.
+      for(const s of [-1,1]){
+        line(s*9,-8,s*16,3,.17,0xba513b,.074);
+        line(s*16,3,s*16,17,.17,0xba513b,.074);
+      }
+      part(contacts,-7,.11,-12,5,1,8);
+      for(let j=0;j<3;j++){
+        box(8,.05,-13+j*1.4,.48,.09,.48,black);
+        part(cones,8,.39,-13+j*1.4,.2,.68,.2,0xf47726);
+      }
+      continue;
     }
     const col=i%8,row=Math.floor(i/8);
     ctx.fillStyle='#171a1c';ctx.fillRect(col*256,row*64,256,64);

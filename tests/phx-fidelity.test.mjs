@@ -84,7 +84,7 @@ test('simulated parking respects wall clearance without changing source coordina
 });
 
 test('all page modules are in the Pages deployment copy set',()=>{
-  for(const name of ['clock','traffic','fidelity','overview','replay','terminal','airframe','apron','atmosphere']){
+  for(const name of ['clock','traffic','fidelity','overview','replay','terminal','imagery','tower','garage','airframe','apron','atmosphere']){
     const path='data/runtime/'+name+'.js';
     assert.ok(readFileSync(new URL('../phx-digital-twin/'+path,import.meta.url)).length);
     assert.ok(readFileSync(new URL('../phx-digital-twin/tools/check_deployment.mjs',import.meta.url),'utf8').includes(path));
