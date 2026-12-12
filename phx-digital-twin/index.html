@@ -465,7 +465,7 @@ const probe = document.createElement('canvas');
 if (new URLSearchParams(location.search).has('plan') || !(probe.getContext('webgl2') || probe.getContext('webgl'))) {
   overview();
 } else {
-  try { await import('./app.js?v=phx-ramp-2'); }
+  try { await import('./app.js?v=phx-ramp-3'); }
   catch (error) { console.error(error); overview(); }
 }
 </script>

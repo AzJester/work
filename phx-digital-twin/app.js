@@ -137,10 +137,20 @@ const KNOWN_MODELS = new Set(Object.keys(TYPES));
 function typeSpec(t) { const [fam, L, S, H, o] = TYPES[t]; return { t, fam, L, S, H, ...FAM[fam], ...(o || {}) }; }
 
 // ================================================================= boot
+// Overlap the first request with imagery loading. A slow receiver must not
+// block the airport or override an explicit choice to stay in simulation.
+const params=new URLSearchParams(location.search);
+const startSim=params.get('traffic')==='sim';
+const DEFAULT_FEED = 'https://hqqwlkmggwgaoiyzgrhy.supabase.co/functions/v1/adsb-relay';
+const FEED_URL = (() => {
+  try { const u = new URLSearchParams(location.search).get('feed'); if (u && /^https?:\/\//.test(u)) return u; } catch { /* no query string here */ }
+  return window.PHX_TWIN_FEED || DEFAULT_FEED;
+})();
+const FEED_HOST = (() => { try { return new URL(FEED_URL).hostname; } catch { return 'feed'; } })();
+const initialFeed = startSim ? null : fetchFeed().catch(()=>null);
 let D;
 try { D = await getData(); } catch (e) { fail(`Could not load the airport data (${e.message}). Reload the page to try again.`); throw e; }
 const AP = D.airport;
-const params=new URLSearchParams(location.search);
 const vectorOnly=params.has('vector');
 const lightChoice=params.get('light');
 if (Array.from($('#light').options).some(o=>o.value===lightChoice)) $('#light').value=lightChoice;
@@ -1751,14 +1761,8 @@ function populate() {
 // ---------------------------------------------------------------- live ADS-B feed
 // The page polls a relay (or any readsb-format endpoint given as ?feed=URL) and renders exactly what the feed reports.
 // Between reports each aircraft is dead-reckoned along its track; corrections are blended in rather than snapped.
-const DEFAULT_FEED = 'https://hqqwlkmggwgaoiyzgrhy.supabase.co/functions/v1/adsb-relay';
-const FEED_URL = (() => {
-  try { const u = new URLSearchParams(location.search).get('feed'); if (u && /^https?:\/\//.test(u)) return u; } catch { /* no query string here */ }
-  return window.PHX_TWIN_FEED || DEFAULT_FEED;
-})();
-const FEED_HOST = (() => { try { return new URL(FEED_URL).hostname; } catch { return 'feed'; } })();
 const LIVE = { on: false, map: new Map(), timer: 0, fails: 0, lastOk: 0, src: '', qnh: 0, qnhSet: false, votes: { west: 0, east: 0 }, flowSeen: false, err: '' };
-async function fetchFeed(timeoutMs = 6000) {
+async function fetchFeed(timeoutMs = 12000) {
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const r = await fetch(FEED_URL, { cache: 'no-store', signal: ctl.signal });
@@ -1865,15 +1869,20 @@ function liveStep(dt) {
   }
 }
 function schedulePoll(ms = 2000) { clearTimeout(LIVE.timer); LIVE.timer = setTimeout(pollLive, ms); }
+let modeVersion=0, pollVersion=0;
 async function pollLive() {
   if (!LIVE.on) return;
+  const generation=++pollVersion;
   try {
     const j = await fetchFeed();
-    if (!LIVE.on) return;
+    if (!LIVE.on || generation!==pollVersion) return;
     liveIngest(j); LIVE.fails = 0; LIVE.lastOk = performance.now();
     if ((j.src || FEED_HOST) !== LIVE.src) { LIVE.src = j.src || FEED_HOST; syncModeUi(); }
     schedulePoll(document.hidden ? 15000 : 2000);
-  } catch (e) { LIVE.fails++; LIVE.err = e.message; schedulePoll(Math.min(15000, 3000 * LIVE.fails)); }
+  } catch (e) {
+    if (!LIVE.on || generation!==pollVersion) return;
+    LIVE.fails++; LIVE.err = e.message; schedulePoll(Math.min(15000, 3000 * LIVE.fails));
+  }
 }
 function clearAircraft() {
   for (const a of [...SIM.ac]) a.dispose();
@@ -1883,10 +1892,12 @@ function clearAircraft() {
 }
 
 // Start on live traffic when a feed answers; otherwise run the simulator. The claude.ai preview blocks outside calls, so it always simulates.
-const startSim=params.get('traffic')==='sim';
 if(!startSim)progress('Checking for a live ADS-B feed', 0.8);
-const firstPayload = startSim ? null : await fetchFeed(3000).catch(() => null);
-if (firstPayload) { LIVE.on = true; LIVE.lastOk = performance.now(); LIVE.src = firstPayload.src || FEED_HOST; liveIngest(firstPayload); }
+const pendingFeed = Symbol('pending');
+const firstPayload = initialFeed && await Promise.race([
+  initialFeed, new Promise(resolve=>setTimeout(()=>resolve(pendingFeed),3000))
+]);
+if (firstPayload && firstPayload!==pendingFeed) { LIVE.on = true; LIVE.lastOk = performance.now(); LIVE.src = firstPayload.src || FEED_HOST; liveIngest(firstPayload); }
 else { progress('Generating traffic', 0.85); await new Promise((r) => setTimeout(r, 0)); populate(); }
 
 // ---------------------------------------------------------------- aircraft lights (nav, beacon, strobe, landing)
@@ -2160,6 +2171,7 @@ function setLive(on) { live = on; $('#live').setAttribute('aria-pressed', String
 const feedNote = (msg) => { const n = $('#feed-note'); n.textContent = msg; n.hidden = !msg; };
 function syncModeUi() {
   const on = LIVE.on;
+  if($('#app').classList.contains('film'))$('#film').textContent='Exit cinema · '+(on ? 'ADS-B' : 'Simulation')+' · '+$('#light').selectedOptions[0].textContent;
   $('#mode-sim').setAttribute('aria-pressed', String(!on)); $('#mode-live').setAttribute('aria-pressed', String(on));
   for (const b of [$('#flow-west'), $('#flow-east'), ...$$('[data-spd]')]) b.disabled = on;
   tod.disabled = on; $('#live').disabled = on;
@@ -2185,20 +2197,42 @@ function updateModeChip() {
   const age = Math.round((performance.now() - LIVE.lastOk) / 1000);
   chip.className = LIVE.fails ? 'chip warn' : 'chip live';
   chip.textContent = LIVE.fails ? `Live feed lost · ${age} s` : 'Live ADS-B';
-  chip.title = LIVE.fails ? `No answer from the feed (${LIVE.err}). Holding last known tracks and retrying.` : `Real aircraft positions from ${LIVE.src || FEED_HOST}, refreshed every 2 seconds. Aircraft with transponders off do not appear.`;
+  chip.title = LIVE.fails ? `No answer from the feed (${LIVE.err}). Holding last known tracks and retrying.` : `Real aircraft positions from ${LIVE.src || FEED_HOST}, with a two-second pause between requests. Aircraft with transponders off do not appear.`;
+}
+function useLiveFeed(j) {
+  clearAircraft();
+  LIVE.on=true;
+  LIVE.fails=0;
+  LIVE.lastOk=performance.now();
+  LIVE.src=j.src || FEED_HOST;
+  LIVE.flowSeen=false;
+  LIVE.votes={west:0,east:0};
+  liveIngest(j);
+  schedulePoll();
+  feedNote('');
+  syncModeUi();
 }
 async function setDataMode(mode) {
-  if (mode === 'live' && !LIVE.on) {
-    feedNote('Connecting to the live feed…');
+  const version=++modeVersion;
+  feedNote('');
+  if (mode==='live' && !LIVE.on) {
+    feedNote('Connecting to live ADS-B…');
     let j;
-    try { j = await fetchFeed(5000); }
-    catch (e) { feedNote(`No live feed is reachable from this page (${e.name === 'TypeError' || e.name === 'AbortError' ? 'the request was blocked or timed out' : e.message}). The claude.ai preview blocks outside data; live traffic runs on the hosted copy.`); return; }
-    clearAircraft(); LIVE.on = true; LIVE.fails = 0; LIVE.lastOk = performance.now(); LIVE.src = j.src || FEED_HOST; LIVE.flowSeen = false; LIVE.votes = { west: 0, east: 0 };
-    liveIngest(j); schedulePoll(); feedNote('');
-  } else if (mode === 'sim' && LIVE.on) {
-    LIVE.on = false; clearTimeout(LIVE.timer); clearAircraft(); SIM.t = 0; SIM.arrTimer = {}; populate(); feedNote('');
+    try { j=await fetchFeed(); }
+    catch {
+      if(version===modeVersion)feedNote('Live ADS-B unavailable. Showing simulated traffic. Select Live ADS-B to retry.');
+      return;
+    }
+    if(version===modeVersion)useLiveFeed(j);
+  } else if (mode==='sim' && LIVE.on) {
+    ++pollVersion;
+    LIVE.on=false;
+    clearTimeout(LIVE.timer);
+    clearAircraft();
+    SIM.t=0; SIM.arrTimer={};
+    populate();
+    syncModeUi();
   }
-  syncModeUi();
 }
 $('#mode-sim').onclick = () => setDataMode('sim'); $('#mode-live').onclick = () => setDataMode('live');
 document.addEventListener('visibilitychange', () => { if (LIVE.on && !document.hidden) schedulePoll(200); });
@@ -2223,6 +2257,19 @@ if (D.photoAir || D.photoMetro) $('#credit-imagery').textContent = `Imagery: USD
 setFlow(SIM.flow);
 syncModeUi();
 if (LIVE.on) schedulePoll();
+if(firstPayload===pendingFeed) {
+  feedNote('Showing simulation while live ADS-B connects…');
+  // A simulation control also counts as a deliberate choice of mode.
+  const actions=$$('#flow-west,#flow-east,[data-spd],#tod,#live');
+  const stay=()=>{ if(!LIVE.on)void setDataMode('sim'); };
+  for (const el of actions) el.addEventListener(el===tod?'input':'click',stay);
+  initialFeed.then(j=>{
+    for(const el of actions) el.removeEventListener(el===tod?'input':'click',stay);
+    if(modeVersion!==0)return;
+    if(j)useLiveFeed(j);
+    else feedNote('Live ADS-B unavailable. Showing simulated traffic.');
+  });
+}
 
 // ---------------------------------------------------------------- main loop
 updateSky(clockMs);

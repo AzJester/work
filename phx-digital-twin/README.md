@@ -37,7 +37,7 @@ Test from the repository root with `node --test tests/phx-fidelity.test.mjs`.
 | Buildings | Overture Maps 2026-10 (OSM footprints, USGS lidar heights) | 3,900 extruded footprints with roofs textured from the photos; flat roofs, procedural facades. ATC tower modeled by hand at 326 ft |
 | Runway and taxiway lights, PAPIs, gates, taxi routing graph | X-Plane Scenery Gateway data for KPHX (via FlightGear, GPL) | Scenery positions, not independently surveyed |
 | PHX Sky Train | Overture transportation segments | Real alignment, estimated heights |
-| Aircraft, **Live ADS-B** mode | Community receivers through the relay | Real positions and identities every 2 s, dead-reckoned in between. See limits |
+| Aircraft, **Live ADS-B** mode | Community receivers through the relay | Reported positions and identities, dead-reckoned between requests with a 2 s polling delay. See limits |
 | Aircraft, **Simulated** mode | Rules-based simulator in `app.js` | Plausible, not observed |
 | Aircraft 3D models | Procedural, operator-inspired colors, text and tail patterns | Dimensions by model class, with illustrative markings and no tail-specific artwork |
 
@@ -47,7 +47,7 @@ When the photo files are missing the page falls back to a painted airfield built
 
 ## Live ADS-B
 
-The page starts in live mode whenever a feed answers and falls back to the simulator when none does. In live mode the traffic simulator is off, speed and the time slider are locked to now, and runway flow is inferred from landing traffic.
+The page checks live ADS-B as the imagery loads. After three additional seconds it can show clearly labeled simulation while waiting for a response. Relay requests time out after 12 seconds. An explicit simulation selection cancels the switch to live. A late response replaces the simulated fleet completely before displaying the live tracks. In live mode the traffic simulator is off, speed and the time slider are locked to now, and runway flow is inferred from landing traffic.
 
 **Data path.** Public ADS-B APIs send no CORS headers, so a browser cannot call them. `supabase/functions/adsb-relay` fetches one fixed area (40 NM around KPHX) server-side, trims the payload and returns it to the Pages origin. No secrets, no request parameters, 2 s cache. It tries `adsb.lol` then `adsb.fi` and keeps using whichever answered.
 
