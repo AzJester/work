@@ -161,8 +161,8 @@ export function installReplay(ap,snapshot){
     for(const [state,item] of keys)item.hidden=!tracks.some(t=>t[4]===state);
     const descriptions=tracks.map(t=>t[3]+' '+t[4]);
     const title=f.source+' · '+replayTime(f.time);
-    const flags=transitions(review[index-1],f);
-    if(offset && to)flags.push(...transitions(f,to));
+    const flags=transitions(review[index-1],f,filter.value);
+    if(offset && to)flags.push(...transitions(f,to,filter.value));
     if(!f.simulated && f.status)flags.push(f.status+' at capture');
     alert.textContent=flags.join(' · ');
     inspector.textContent=filter.value?describeTrack(replayTracks(f,filter.value)[0]):'';
@@ -183,6 +183,14 @@ export function installReplay(ap,snapshot){
   function seek(index){
     stop();offset=0;slider.value=String(index);draw();
   }
+  function refreshGaps(){
+    const gaps=review.flatMap((frame,i)=>transitions(review[i-1],frame,filter.value).map(text=>'Frame '+(i+1)+' · '+text));
+    slider.title=gaps.join('\n');
+    details.querySelector('.replay-alt')?.remove();
+    const list=document.createElement('div');list.className='replay-alt';
+    list.textContent=gaps.length ? gaps.join('\n') : 'No session changes or capture gaps detected.';
+    details.querySelector('summary').after(list);
+  }
   function refresh(){
     stop();offset=0;delete out.dataset.key;
     review=frames.concat(capture());
@@ -194,12 +202,7 @@ export function installReplay(ap,snapshot){
     for(const [id,label] of [...ids].sort((a,b)=>a[1].localeCompare(b[1])))filter.add(new Option(label,id));
     if(ids.has(selected))filter.value=selected;
     slider.max=String(review.length-1);slider.value=slider.max;
-    const gaps=review.flatMap((frame,i)=>transitions(review[i-1],frame).map(text=>'Frame '+(i+1)+' · '+text));
-    slider.title=gaps.join('\n');
-    details.querySelector('.replay-alt')?.remove();
-    const list=document.createElement('div');list.className='replay-alt';
-    list.textContent=gaps.length ? gaps.join('\n') : 'No session changes or capture gaps detected.';
-    details.querySelector('summary').after(list);
+    refreshGaps();
     exit.textContent=review.at(-1).simulated?'Back to simulation':'Back to current view';
     draw();
   }
@@ -224,7 +227,7 @@ export function installReplay(ap,snapshot){
   next.onclick=()=>seek(Number(slider.value)+1);
   $('[data-latest]').onclick=refresh;
   slider.oninput=()=>seek(slider.value);
-  filter.onchange=()=>{stop();offset=0;draw();};
+  filter.onchange=()=>{stop();offset=0;refreshGaps();draw();};
   document.addEventListener('visibilitychange',()=>{if(document.hidden && timer!==null)stop();});
   dialog.onclose=()=>{
     stop();review=[];filter.replaceChildren();base=null;details.open=false;inspector.textContent=alert.textContent='';

@@ -4,7 +4,7 @@ import { runwaySurvey } from './airfield.js';
 export function trackKey(frame,track){
   return 'track/'+(frame.epoch??0)+'/'+track[5];
 }
-export function transitions(previous,frame){
+export function transitions(previous,frame,selection=''){
   if(!previous)return [];
   const notes=[];
   const delay=frame.recordedAt-previous.recordedAt;
@@ -13,9 +13,10 @@ export function transitions(previous,frame){
   if(frame.source!==previous.source)notes.push('Provider changed');
   const delta=frame.time-previous.time;
   if(delta<0||delta>delay*12+250)notes.push('Clock changed');
-  if(!notes.length){
+  if(frame.epoch===previous.epoch && frame.source===previous.source){
     const segments=new Map(previous.tracks.map(t=>[t[5],t[6]?.segment]));
-    if(frame.tracks.some(t=>segments.has(t[5])&&segments.get(t[5])!==t[6]?.segment))
+    if(frame.tracks.some(t=>(!selection || trackKey(frame,t)===selection) &&
+        segments.has(t[5]) && segments.get(t[5])!==t[6]?.segment))
       notes.push('Track reacquired');
   }
   return notes;
@@ -35,7 +36,7 @@ export function exportReview(frames,selection=''){
     frames:[]
   };
   frames.forEach((f,index)=>{
-    const marks=transitions(frames[index-1],f);
+    const marks=transitions(frames[index-1],f,selection);
     if(marks.length)output.checks.breaks++;
     const frame={source:provider(f.source),build:f.build,session:f.epoch,capturedMs:f.capturedMs,clockMs:f.time,
       relativeMs:Math.round(f.recordedAt-frames[0].recordedAt),status:f.status,events:marks,
@@ -46,7 +47,7 @@ export function exportReview(frames,selection=''){
       const [east,north,heading,,state,,data={}]=t;
       const id=trackKey(f,t);
       if(selection && id!==selection)continue;
-      if(![east,north,heading].every(Number.isFinite))output.checks.nonFiniteDisplay++;
+      if(![east,north,heading,data.altM].every(Number.isFinite))output.checks.nonFiniteDisplay++;
       const o=data.observed;
       if(o && o.fixMs==null)output.checks.unknownFixTime++;
       if(state==='Stale')output.checks.stale++;
@@ -64,8 +65,8 @@ export function exportReview(frames,selection=''){
 export function describeTrack(t) {
   if(!t)return 'This track is outside the recorded area or absent from this frame.';
   const info=t[6]??{}, o=info.observed;
-  const fmt=(v,unit)=>v==null?'unknown':Number(v.toFixed(2))+' '+unit;
-  const point='Model position '+fmt(t[0],'m east')+' · '+fmt(t[1],'m north')+' · '+t[4];
+  const fmt=(v,unit)=>!Number.isFinite(v)?'unknown':Number(v.toFixed(2))+' '+unit;
+  const point='Model position '+fmt(t[0],'m east')+' · '+fmt(t[1],'m north')+' · '+fmt(info.altM,'m relative to field')+' · '+t[4];
   if(!o)return point+' · Simulated speed '+fmt(info.gs,'m/s');
   const stamp=v=>v==null?'unknown':new Date(v).toISOString().replace('T',' ');
   return [point,'Last observation '+stamp(o.fixMs)+' · '+(o.type||'unknown source type'),
