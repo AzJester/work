@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { launchTwin, twinURL, useTwinGraphics } from './phx-support.mjs';
+import { launchTwin, pauseGpuAfterFirstFrame, twinURL, useTwinGraphics } from './phx-support.mjs';
 
 useTwinGraphics();
 const seed = 'traffic=sim&eco=1&seed=12345';
@@ -63,15 +63,24 @@ test('PHX missing replay dependency leaves vector 3D interactive without optiona
 });
 
 test('PHX slow metro image does not block the first frame or prevent later refinement', async({page,baseURL})=>{
-  let release;
+  // Keep one real frame. Subsequent GPU work must not obscure network timing.
+  await pauseGpuAfterFirstFrame({page});
+  await page.setViewportSize({width:390,height:580});
+  let release, requests=0;
   const pending = new Promise(resolve=>{release=resolve;});
-  await page.route(/\/photo_metro\.jpg/,async route=>{await pending;await route.continue();});
+  await page.route(/\/photo_metro\.jpg/,async route=>{
+    if (++requests>1) return route.continue();
+    await pending;
+    await route.abort('failed').catch(()=>{});
+  });
   try {
     await launchTwin(page,baseURL,seed);
-    await expect(page.locator('#imagery-state')).toContainText(/Loading photography|Unavailable metro photo/);
+    expect(requests).toBe(1);
+    await expect(page.locator('#imagery-state')).toContainText(/Loading photography|Unavailable .*metro photo/);
+    await page.evaluate(()=>window.dispatchEvent(new Event('online')));
   } finally { release(); }
-  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
   await expect(page.locator('#imagery-state')).toContainText('photography ready',{timeout:30000});
+  expect(requests).toBe(2);
 });
 
 test('PHX graphics loss suspends display, restores on the same page and retains a plan exit', async({page,baseURL})=>{

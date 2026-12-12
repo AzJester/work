@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as settled } from 'node:timers/promises';
-import { TileCache } from '../phx-digital-twin/data/runtime/assets.js';
+import { TileCache, decodeImage, PhotoRequests } from '../phx-digital-twin/data/runtime/assets.js';
 
 test('failed close-up imagery retries with bounded backoff and clears on success',async()=>{
   let attempts=0;
@@ -49,4 +49,39 @@ test('fast camera travel cancels old requests, frees slots and caps retained mes
   assert.equal(cache.tiles.size,4);
   assert.equal(cache.busy,0);
   assert.equal(removed.length,100);
+});
+
+test('reconnection before rejection queues one retry and success clears queued retries',()=>{
+  const photos = new PhotoRequests();
+  for (const key of ['metro','air']) {
+    photos.pending.add(key);
+    assert.equal(photos.retry(key),false);
+    assert.equal(photos.retry(key),false);
+  }
+  assert.equal(photos.finish('metro',null),true);
+  assert.equal(photos.finish('air',{}),false);
+  assert.equal(photos.queued.size,0);
+  assert.equal(photos.retry('air'),true);
+  photos.pending.add('metro');
+  assert.equal(photos.finish('metro',null),false);
+  assert.equal(photos.pending.size,0);
+});
+
+test('cancellation releases a stalled decoder and disposes the late bitmap',async t=>{
+  const ctrl = new AbortController();
+  let finish, closed=0, started;
+  const decoding = new Promise(resolve=>{started=resolve;});
+  const original = globalThis.createImageBitmap;
+  t.after(()=>{
+    if (original) globalThis.createImageBitmap=original;
+    else delete globalThis.createImageBitmap;
+  });
+  globalThis.createImageBitmap=()=>new Promise(resolve=>{finish=resolve;started();});
+  const task=decodeImage('data:image/jpeg;base64,/9j/',ctrl.signal,true);
+  await decoding;
+  ctrl.abort();
+  await assert.rejects(task,{name:'AbortError'});
+  finish({close:()=>closed++});
+  await settled();
+  assert.equal(closed,1);
 });

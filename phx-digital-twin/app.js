@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { graphicsRecovery } from './data/runtime/graphics.js';
 import { installReview } from './data/runtime/review.js';
-import { loadAirport, decodeImage, TileCache } from './data/runtime/assets.js';
+import { loadAirport, decodeImage, PhotoRequests, TileCache } from './data/runtime/assets.js';
 import { validSeed, scenarioRandom, simulationClock, tick } from './data/runtime/scenario.js';
 import { airfieldProfile, pavementGeometry, aircraftElevation, groundAttitude, runwaySurvey, approachStations } from './data/runtime/airfield.js';
 import { standCatalog, unmappedStands, appendUnavailable } from './data/runtime/stands.js';
@@ -3014,14 +3014,14 @@ imageryState.setAttribute('role','status');
 retryPhotos.textContent='Retry imagery';
 retryPhotos.type='button';
 $('#surface-note').after(imageryState,retryPhotos);
-const pendingPhotos=new Set(Object.keys(D.photos));
+const photoRequests = new PhotoRequests();
 function imageryStatus() {
-  const missing = Object.keys(D.loaders).filter(key=>!D[key]&&!pendingPhotos.has(key));
+  const missing = Object.keys(D.loaders).filter(key=>!D[key]&&!photoRequests.pending.has(key));
   const retrying = [...DETAIL.visible].some(key=>DETAIL.bad.has(key));
   const parts = [];
   if (!vectorOnly) {
     if (!D.photoAir) parts.push('Vector pavement');
-    if (pendingPhotos.size) parts.push('Loading photography');
+    if (photoRequests.pending.size) parts.push('Loading photography');
     if (missing.length) parts.push('Unavailable '+missing.map(key=>({photoAir:'airfield photo',photoMetro:'metro photo',photoInfo:'tile index'})[key]).join(', '));
     if (retrying) parts.push('Retrying close-up imagery');
     if (!parts.length) parts.push('Aerial photography ready');
@@ -3031,7 +3031,7 @@ function imageryStatus() {
   retryPhotos.hidden=!missing.length&&!retrying;
 }
 function attachPhoto(key, promise) {
-  pendingPhotos.add(key);
+  photoRequests.pending.add(key);
   promise.then(value=>{
     if (!value || D[key]===value) return;
     D[key]=value;
@@ -3056,7 +3056,7 @@ function attachPhoto(key, promise) {
       uniforms.uPhoto.value.set(midTex ? 1 : 0, D.photoAir ? 1 : 0);
     }
   }).catch(()=>{D[key]=null;}).finally(()=>{
-    pendingPhotos.delete(key);
+    if (photoRequests.finish(key,D[key])) attachPhoto(key,D.loaders[key]());
     DETAIL.info = D.photoAir ? D.photoInfo : null;
     if (D.photoAir || D.photoMetro) $('#credit-imagery').textContent = 'USDA NAIP · '+surveyLabel+' · 60 cm source imagery via Microsoft Planetary Computer · Copernicus Sentinel-2 regional base';
     imageryStatus();
@@ -3065,7 +3065,7 @@ function attachPhoto(key, promise) {
 for(const [key,promise] of Object.entries(D.photos)) attachPhoto(key,promise);
 function retryImagery() {
   DETAIL.bad.clear();
-  for(const [key,load] of Object.entries(D.loaders)) if(!D[key]&&!pendingPhotos.has(key)) attachPhoto(key,load());
+  for(const [key,load] of Object.entries(D.loaders)) if(!D[key]&&photoRequests.retry(key)) attachPhoto(key,load());
   imageryStatus();
 }
 retryPhotos.onclick=retryImagery;

@@ -8,8 +8,21 @@ async function read(path, type, signal) {
   return response[type]();
 }
 
-export async function decodeImage(path, signal, economy=false) {
+// Unlike fetch, the browser's bitmap decoder has no cancellation option.
+// Free the caller on abort. The decode task still closes any late bitmap.
+export function decodeImage(path, signal, economy=false) {
+  return new Promise((resolve,reject)=>{
+    signal.throwIfAborted();
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort',abort,{once:true});
+    decodeTask(path,signal,economy).then(resolve,reject)
+      .finally(()=>signal.removeEventListener('abort',abort));
+  });
+}
+
+async function decodeTask(path, signal, economy) {
   const blob = await read(path, 'blob', signal);
+  signal.throwIfAborted();
   // Reduce the memory retained by the overview. Tiles keep native detail.
   // Use a canvas rather than a bare ImageBitmap so WebGL honors flipY.
   if (economy && typeof createImageBitmap === 'function') {
@@ -25,6 +38,7 @@ export async function decodeImage(path, signal, economy=false) {
       } finally { bitmap.close(); }
     }
   }
+  signal.throwIfAborted();
   const objectURL = URL.createObjectURL(blob);
   const image = new Image();
   const cancel = () => image.removeAttribute('src');
@@ -45,6 +59,22 @@ function decodeBuffer(text) {
   const binary = atob(text.trim()), bytes = new Uint8Array(binary.length);
   for (let i=0; i<bytes.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes.buffer;
+}
+
+// A reconnect may precede the rejection of an old offline request. Coalesce
+// those notifications into one retry, only if the old request really fails.
+export class PhotoRequests {
+  pending = new Set();
+  queued = new Set();
+  retry(key) {
+    if (!this.pending.has(key)) return true;
+    this.queued.add(key);
+    return false;
+  }
+  finish(key,loaded) {
+    this.pending.delete(key);
+    return this.queued.delete(key) && !loaded;
+  }
 }
 
 export function optionalPhotos(compact,economy) {
