@@ -1,303 +1,196 @@
-"""Bake public-domain aerial photography for the PHX twin.
+"""Rebuild the PHX textures from a single dated USDA NAIP acquisition.
 
-Runs on a machine with open internet (GitHub Actions: .github/workflows/phx-twin-data.yml).
-Pulls NAIP orthoimagery from US federal ArcGIS image services, reprojects it onto the twin's
-local grid (transverse Mercator on the KPHX datum, same as tools/parse_apt.py), color-matches it
-to the Sentinel-2 base so the seams do not show, and writes:
-
-  data/photo_tiles/r_c.jpg    airfield at full detail, 0.32 m/px, 8 x 5 tiles of 2048 px (loaded near the view)
-  data/photo_tiles/index.json tile grid description
-  data/photo_airfield.jpg     whole airfield plane, 0.65 m/px (8192 px wide)
-  data/photo_airfield_4k.jpg  same area at 1.3 m/px for phones
-  data/photo_metro.jpg        12.3 km square around the airport, 3 m/px
-  tools/imagery_report.json   which source was used and what each source answered
-
-Usage: python phx-digital-twin/tools/fetch_imagery.py   (from the repo root)
+Run python phx-digital-twin/tools/fetch_imagery.py after installing rasterio,
+numpy, pillow and opencv-python-headless. The six RGBIR GeoTIFFs are public
+on Microsoft Planetary Computer. Read just the RGB windows and overview
+levels needed for the airport. No key, online basemap or runtime API required.
 """
-import hashlib, io, json, math, os, sys, time
 from concurrent.futures import ThreadPoolExecutor
-import numpy as np, requests, cv2
+from datetime import date
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import tempfile
+
+import cv2
+import numpy as np
 from PIL import Image
-from pyproj import Transformer
+import rasterio as rio
+from rasterio.warp import reproject, transform_bounds
+from rasterio.enums import Resampling
+from rasterio.transform import from_bounds
+from rasterio.windows import Window
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "..", "data")
-TILES = os.path.join(DATA, "photo_tiles")
-LAT0, LON0 = 33.434277778, -112.011583333
-TMERC = f"+proj=tmerc +lat_0={LAT0} +lon_0={LON0} +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs"
-to_merc = Transformer.from_crs(TMERC, "EPSG:3857", always_xy=True)
-to_ll = Transformer.from_crs(TMERC, "EPSG:4326", always_xy=True)
-PLANE = (-2650.0, 2650.0, -1550.0, 1450.0)   # x0, x1, n0, n1 of the airfield plane (airport.json meta.plane)
-METRO_HALF = 6144.0
-S2_HALF = 15360.0
-UA = {"User-Agent": "airport-twin-imagery/1.0"}
-
-# In priority order. Measured 2026-11-11: all three that answered serve Arizona NAIP flown September 2023 at 30 cm.
-SOURCES = [
-    {"name": "DOI GeoPlatform NAIP Plus", "url": "https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP_plus/ImageServer"},
-    {"name": "USGS NAIP Plus", "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer"},
-    {"name": "USGS NAIP Imagery", "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer"},
-    {"name": "USDA NAIP CONUS Prime", "url": "https://gis.apfo.usda.gov/arcgis/rest/services/NAIP/USDA_CONUS_PRIME/ImageServer"},
-]
+TOOLS = Path(__file__).resolve().parent
+DATA = TOOLS.parent / "data"
+REPORT = TOOLS / "imagery_report.json"
+CONFIG = TOOLS / "imagery.config.json"
+CFG = json.loads(CONFIG.read_text())
+LOCAL = "+proj=tmerc +lat_0=33.434277778 +lon_0=-112.011583333 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs"
+METRO = (-6144, -6144, 6144, 6144)
+FIELD = (-2650, -1862.5, 2650, 1450)  # lower edge includes the last row of square tiles
+COLS, ROWS, SIZE = 8, 5, 1152
+BASE = "https://naipeuwest.blob.core.windows.net/naip/v002/az"
+DATE = date.fromisoformat(CFG["flown"])
+CM = round(CFG["gsd_m"] * 100)
+SOURCE = "USDA NAIP via Microsoft Planetary Computer"
 
 
-def log(*a):
-    print(*a, flush=True)
+def asset(tile):
+    filename = f"m_{tile}_12_{CM:03}_{DATE:%Y%m%d}"
+    return f"{BASE}/{DATE.year}/az_{CM:03}cm_{DATE.year}/{tile[:5]}/{filename}.tif"
 
 
-def get(url, params, timeout=120, tries=3):
-    err = None
-    for k in range(tries):
-        try:
-            r = requests.get(url, params=params, headers=UA, timeout=timeout)
-            if r.status_code == 200:
-                return r
-            err = f"HTTP {r.status_code}: {r.text[:200]!r}"
-        except Exception as e:  # noqa: BLE001
-            err = repr(e)
-        time.sleep(2 + 3 * k)
-    raise RuntimeError(err)
+def fetch_window(job):
+    tile, name, bounds, scale, folder = job
+    path = folder / f"{Path(asset(tile)).stem}_{name}.tif"
+    if path.exists():
+        return path
+    with rio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_TIMEOUT="75",
+                 GDAL_HTTP_MAX_RETRY="3", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif",
+                 GDAL_HTTP_MULTIPLEX="NO"):
+        with rio.open("/vsicurl/" + asset(tile)) as src:
+            if (src.crs.to_epsg() != 26912 or src.count != 4 or
+                    not np.allclose(src.res, [CFG["gsd_m"]] * 2)):
+                raise ValueError(f"Unexpected NAIP grid for {tile}")
+            rect = src.window(*transform_bounds(LOCAL, src.crs, *bounds))
+            left, top = math.floor(rect.col_off / scale) - 4, math.floor(rect.row_off / scale) - 4
+            window = Window(left * scale, top * scale,
+                            (math.ceil(rect.width / scale) + 10) * scale,
+                            (math.ceil(rect.height / scale) + 10) * scale)
+            window = window.intersection(Window(0, 0, src.width, src.height))
+            w, h = round(window.width / scale), round(window.height / scale)
+            pixels = src.read([1, 2, 3], window=window, out_shape=(3, h, w),
+                              resampling=Resampling.bilinear)
+            transform = src.window_transform(window) * rio.Affine.scale(window.width / w, window.height / h)
+            with rio.open(path, "w", driver="GTiff", width=w, height=h, count=3,
+                          dtype="uint8", transform=transform, crs=src.crs) as dst:
+                dst.write(pixels)
+    print(f"Read {tile} {name} {w} x {h}", flush=True)
+    return path
 
 
-def meta(src):
-    j = get(src["url"], {"f": "pjson"}, timeout=60).json()
-    if "error" in j:
-        raise RuntimeError(json.dumps(j["error"])[:300])
-    keep = {k: j.get(k) for k in ("pixelSizeX", "pixelSizeY", "bandCount", "maxImageWidth", "maxImageHeight", "pixelType", "capabilities", "copyrightText", "name")}
-    keep["spatialReference"] = j.get("spatialReference")
-    keep["timeInfo"] = (j.get("timeInfo") or {}).get("timeExtent")
-    return keep
+def acquire(folder):
+    jobs = [(t, "metro", METRO, 4, folder) for t in CFG["tiles"]]
+    # The western pair of quarter quads lies outside the airfield plane.
+    jobs += [(t, "field", FIELD, 1, folder) for t in CFG["tiles"] if t not in ("3311240_SW", "3311240_NW")]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        return list(pool.map(fetch_window, jobs))
 
 
-def catalog(src):
-    """Which rasters cover the airport, and when were they flown? Not every service allows this."""
-    try:
-        j = get(src["url"] + "/query", {"geometry": f"{LON0},{LAT0}", "geometryType": "esriGeometryPoint", "inSR": 4326, "spatialRel": "esriSpatialRelIntersects",
-                                       "outFields": "*", "returnGeometry": "false", "f": "json"}, timeout=60, tries=2).json()
-        out = []
-        for f in (j.get("features") or [])[:8]:
-            a = f.get("attributes") or {}
-            out.append({k: a[k] for k in a if any(s in k.lower() for s in ("name", "year", "date", "resol", "gsd", "state", "product", "category")) and a[k] is not None})
-        return out
-    except Exception as e:  # noqa: BLE001
-        return [{"error": repr(e)[:200]}]
-
-
-def export(src, bbox, w, h, bands):
-    """bbox in EPSG:3857 (xmin, ymin, xmax, ymax). Returns an RGB uint8 array (h, w, 3)."""
-    p = {"bbox": ",".join(f"{v:.3f}" for v in bbox), "bboxSR": 3857, "imageSR": 3857, "size": f"{w},{h}", "format": "jpg", "compressionQuality": 95,
-         "interpolation": "RSP_BilinearInterpolation", "f": "image"}
-    if bands and bands >= 3:
-        p["bandIds"] = "0,1,2"
-    r = get(src["url"] + "/exportImage", p)
-    ct = r.headers.get("content-type", "")
-    if "image" not in ct:
-        raise RuntimeError(f"not an image ({ct}): {r.text[:200]!r}")
-    im = Image.open(io.BytesIO(r.content)).convert("RGB")
-    if im.size != (w, h):
-        im = im.resize((w, h), Image.LANCZOS)
-    return np.asarray(im)
-
-
-def export_split(src, bb, w, h, bands, depth=0):
-    """export(), but a request the server times out on is retried as four smaller ones."""
-    try:
-        return export(src, bb, w, h, bands)
-    except Exception as e:  # noqa: BLE001
-        if depth >= 2 or min(w, h) < 256:
-            raise
-        log(f"    splitting a {w}x{h} request after: {repr(e)[:120]}")
-        res_x, res_y = (bb[2] - bb[0]) / w, (bb[3] - bb[1]) / h
-        w2, h2 = w // 2, h // 2
-        out = np.zeros((h, w, 3), np.uint8)
-        for (r0, hh) in ((0, h2), (h2, h - h2)):
-            for (c0, ww) in ((0, w2), (w2, w - w2)):
-                sub = (bb[0] + c0 * res_x, bb[3] - (r0 + hh) * res_y, bb[0] + (c0 + ww) * res_x, bb[3] - r0 * res_y)
-                out[r0:r0 + hh, c0:c0 + ww] = export_split(src, sub, ww, hh, bands, depth + 1)
-        return out
-
-
-def mosaic(src, bbox, res, bands, chunk=2000, workers=3):
-    """Fetch bbox at `res` mercator-metres per pixel in chunks; returns (array, x0, y1, res)."""
-    x0, y0, x1, y1 = bbox
-    W, H = int(math.ceil((x1 - x0) / res)), int(math.ceil((y1 - y0) / res))
-    out = np.zeros((H, W, 3), np.uint8)
-    jobs = []
-    for r0 in range(0, H, chunk):
-        for c0 in range(0, W, chunk):
-            w, h = min(chunk, W - c0), min(chunk, H - r0)
-            jobs.append((r0, c0, w, h, (x0 + c0 * res, y1 - (r0 + h) * res, x0 + (c0 + w) * res, y1 - r0 * res)))
-    t0 = time.time()
-    with ThreadPoolExecutor(workers) as ex:
-        for (r0, c0, w, h, _), tile in zip(jobs, ex.map(lambda j: export_split(src, j[4], j[2], j[3], bands), jobs)):
-            out[r0:r0 + h, c0:c0 + w] = tile
-    log(f"    mosaic {W}x{H} px in {len(jobs)} requests, {time.time() - t0:.0f} s, {(out.sum(2) == 0).mean() * 100:.2f}% empty")
-    return out, x0, y1, res
-
-
-def upsample(a, W, H):
-    """Bilinear upsample of a coarse grid whose corner samples sit exactly on the first and last output pixel centers."""
-    fx = np.linspace(0, a.shape[1] - 1, W); j0 = np.minimum(fx.astype(int), a.shape[1] - 2); wx = (fx - j0).astype(np.float32)
-    b = a[:, j0] * (1 - wx) + a[:, j0 + 1] * wx
-    fy = np.linspace(0, a.shape[0] - 1, H); i0 = np.minimum(fy.astype(int), a.shape[0] - 2); wy = (fy - i0).astype(np.float32)[:, None]
-    return (b[i0] * (1 - wy) + b[i0 + 1] * wy).astype(np.float32)
-
-
-def warp(m, x0, x1, n0, n1, W, H):
-    """Resample a mercator mosaic onto the twin grid. Row 0 is north. The projection is evaluated on a coarse grid
-    of output pixel centers (it is smooth at this scale) and interpolated in between."""
-    arr, mx0, my1, res = m
-    sx, sn = (x1 - x0) / W, (n1 - n0) / H
-    gx = np.linspace(x0 + 0.5 * sx, x1 - 0.5 * sx, W // 48 + 2)
-    gn = np.linspace(n1 - 0.5 * sn, n0 + 0.5 * sn, H // 48 + 2)
-    GX, GN = np.meshgrid(gx, gn)
-    MX, MY = to_merc.transform(GX, GN)
-    mapx = upsample(((MX - mx0) / res - 0.5).astype(np.float32), W, H)
-    mapy = upsample(((my1 - MY) / res - 0.5).astype(np.float32), W, H)
-    return cv2.remap(arr, mapx, mapy, interpolation=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-
-
-def merc_bbox(x0, x1, n0, n1, pad=60.0):
-    xs, ns = np.meshgrid(np.linspace(x0 - pad, x1 + pad, 9), np.linspace(n0 - pad, n1 + pad, 9))
-    MX, MY = to_merc.transform(xs, ns)
-    return float(MX.min()), float(MY.min()), float(MX.max()), float(MY.max())
-
-
-def sharpness(rgb):
-    g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    return float(cv2.Laplacian(g, cv2.CV_64F).var())
-
-
-def bake(src, entry, report):
-    bands = entry["meta"].get("bandCount")
-    k = 1 / math.cos(math.radians(LAT0))  # mercator metres per ground metre
-    native = float(entry["meta"].get("pixelSizeX") or 0.3)
-    log(f"== baking from {src['name']} (service pixel {native:.2f} m)")
-
-    # The photos keep their own exposure: a single gain that puts the brightest concrete just below white, nothing more.
-    # (Matching them to the contrast-stretched Sentinel-2 base clipped 11% of the airfield to white.) The page instead
-    # tones the Sentinel-2 base toward the photos using the per-channel statistics written to index.json.
-    metro = warp(mosaic(src, merc_bbox(-METRO_HALF, METRO_HALF, -METRO_HALF, METRO_HALF), 2.5 * k, bands, chunk=1024), -METRO_HALF, METRO_HALF, -METRO_HALF, METRO_HALF, 4096, 4096)
-    g = float(min(1.2, 242.0 / max(float(np.percentile(metro, 99.8)), 1.0)))
-    fix = lambda a: np.clip(a.astype(np.float32) * g, 0, 255).astype(np.uint8)  # noqa: E731
-    metro = fix(metro)
-    s2 = np.asarray(Image.open(os.path.join(DATA, "imagery.jpg")).convert("RGB")).astype(np.float32)
-    px = s2.shape[0] / (2 * S2_HALF)
-    c0, c1 = int((S2_HALF - METRO_HALF) * px), int((S2_HALF + METRO_HALF) * px)
-    ref = s2[c0:c1, c0:c1]
-    low = cv2.resize(metro, (ref.shape[1], ref.shape[0]), interpolation=cv2.INTER_AREA).astype(np.float32)
-    s2_gain = np.clip(low.reshape(-1, 3).std(0) / np.maximum(ref.reshape(-1, 3).std(0), 1e-3), 0.5, 1.5)
-    s2_off = low.reshape(-1, 3).mean(0) - ref.reshape(-1, 3).mean(0) * s2_gain
-    s2_match = {"gain": [round(float(v), 4) for v in s2_gain], "offset": [round(float(v), 2) for v in s2_off]}
-    report["photo_gain"] = round(g, 3)
-    report["s2_match"] = s2_match
-    report["metro_clip_pct"] = round(float((metro >= 254).mean() * 100), 2)
-    log("   photo gain", report["photo_gain"], "| Sentinel-2 to photo match", s2_match, "| clipped", report["metro_clip_pct"], "%")
-    Image.fromarray(metro).save(os.path.join(DATA, "photo_metro.jpg"), quality=84, optimize=True)
-    del metro, s2, low
-
-    # airfield at full detail: 8 x 5 tiles of 2048 px, 0.32 m/px, from the top-left (north-west) corner of the plane
-    x0, x1, n0, n1 = PLANE
-    cols, rows, T = 8, 5, 2048
-    tile_m = (x1 - x0) / cols
-    nb = n1 - rows * tile_m
-    m = mosaic(src, merc_bbox(x0, x1, nb, n1), max(native, 0.3), bands)
-    os.makedirs(TILES, exist_ok=True)
-    base = np.zeros((rows * T // 2, cols * T // 2, 3), np.uint8)
-    sharp = []
-    for r in range(rows):
-        for c in range(cols):
-            tx0, tn1 = x0 + c * tile_m, n1 - r * tile_m
-            tile = fix(warp(m, tx0, tx0 + tile_m, tn1 - tile_m, tn1, T, T))
-            sharp.append(sharpness(tile))
-            Image.fromarray(tile).save(os.path.join(TILES, f"{r}_{c}.jpg"), quality=80, optimize=True)
-            base[r * T // 2:(r + 1) * T // 2, c * T // 2:(c + 1) * T // 2] = cv2.resize(tile, (T // 2, T // 2), interpolation=cv2.INTER_AREA)
-    W = cols * T // 2
-    H = int(round(W * (n1 - n0) / (x1 - x0)))
-    air = base[:H]
-    json.dump({"x0": x0, "n1": n1, "tile_m": tile_m, "cols": cols, "rows": rows, "px": T, "source": src["name"], "flown": report.get("flown"), "s2_match": s2_match},
-              open(os.path.join(TILES, "index.json"), "w"))
-    report["airfield_clip_pct"] = round(float((air >= 254).mean() * 100), 2)
-    report["airfield"] = {"tiles": [cols, rows], "tile_ground_m_per_px": round(tile_m / T, 3), "tile_sharpness_median": round(float(np.median(sharp)), 1),
-                          "base_size": [W, H], "base_ground_m_per_px": round((x1 - x0) / W, 3)}
-    Image.fromarray(air).save(os.path.join(DATA, "photo_airfield.jpg"), quality=82, optimize=True)
-    Image.fromarray(cv2.resize(air, (W // 2, H // 2), interpolation=cv2.INTER_AREA)).save(os.path.join(DATA, "photo_airfield_4k.jpg"), quality=84, optimize=True)
+def mosaic(paths, name, bounds, width, height):
+    grid = from_bounds(*bounds, width, height)
+    rgb = np.zeros((3, height, width), dtype=np.uint8)
+    for path in paths:
+        if path.stem.endswith("_" + name):
+            with rio.open(path) as src:
+                reproject(rio.band(src, [1, 2, 3]), rgb, dst_transform=grid, dst_crs=LOCAL,
+                          resampling=Resampling.cubic, src_nodata=0, dst_nodata=0,
+                          init_dest_nodata=False, num_threads=2)
+    rgb = np.ascontiguousarray(rgb.transpose(1, 2, 0))
+    # Reject missing tiles or empty strips before publishing any output.
+    missing = (rgb.max(axis=2) == 0).mean()
+    if missing > .0001 or rgb.std() < 10:
+        raise ValueError(f"{name} coverage failed ({100 * missing:.4f}% empty)")
+    print(f"{name} {width} x {height}, empty {100 * missing:.4f}%", flush=True)
+    return rgb
 
 
 def inputs_sha():
-    h = hashlib.sha256()
-    for name in ("fetch_imagery.py", "imagery.config.json"):
-        h.update(open(os.path.join(HERE, name), "rb").read())
-    return h.hexdigest()[:16]
+    return hashlib.sha256(Path(__file__).read_bytes() + CONFIG.read_bytes()).hexdigest()[:16]
+
+
+def checksum(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def resize(rgb, width, height):
+    return cv2.resize(rgb, (width, height), interpolation=cv2.INTER_AREA)
+
+
+def sentinel_match(metro):
+    # Only harmonize the outer, 10 m Sentinel-2 layer. Keep the aerial RGB.
+    with Image.open(DATA / "imagery.jpg") as img:
+        offset = round(img.width * .3)
+        ref = np.asarray(img.convert("RGB"))[offset:-offset, offset:-offset].reshape(-1, 3)
+        side = img.width - 2 * offset
+    low = resize(metro, side, side).reshape(-1, 3)
+    gain = np.clip(low.std(0) / np.maximum(ref.std(0), 1e-3), .5, 1.5)
+    return {"gain": gain.round(4).tolist(), "offset": (low.mean(0) - ref.mean(0) * gain).round(2).tolist()}
+
+
+def save(path, rgb, quality):
+    Image.fromarray(rgb).save(path, quality=quality, optimize=True, subsampling=0)
+
+
+def clip_pct(rgb):
+    return round(float((rgb >= 254).mean() * 100), 3)
+
+
+def bake(paths, dst):
+    tiles = dst / "photo_tiles"
+    tiles.mkdir()
+    metro = mosaic(paths, "metro", METRO, 4096, 4096)
+    # Use one exposure for both planes. Never stretch channels separately.
+    gain = min(1.1, 244 / max(1, float(np.percentile(metro, 99.8))))
+    lut = np.clip(np.rint(np.arange(256) * gain), 0, 255).astype(np.uint8)
+    metro = cv2.LUT(metro, lut)
+    stats = sentinel_match(metro)
+    report = {
+        "chosen": SOURCE, "flown": DATE.isoformat(), "native_m_per_px": CFG["gsd_m"],
+        "inputs_sha": inputs_sha(), "sources": [
+            {"tile": t, "url": asset(t), "stac_item": "az_" + Path(asset(t)).stem}
+            for t in CFG["tiles"]
+        ],
+        "photo_gain": round(gain, 5), "s2_match": stats, "metro_clip_pct": clip_pct(metro)
+    }
+    save(dst / "photo_metro.jpg", metro, 87)
+    del metro
+    full = cv2.LUT(mosaic(paths, "field", FIELD, COLS * SIZE, ROWS * SIZE), lut)
+    tile_m = (FIELD[2] - FIELD[0]) / COLS
+    for r in range(ROWS):
+        for c in range(COLS):
+            tile = full[r * SIZE:(r+1) * SIZE, c * SIZE:(c+1) * SIZE]
+            save(tiles / f"{r}_{c}.jpg", tile, 92)
+    info = dict(x0=FIELD[0], n1=FIELD[3], tile_m=tile_m, cols=COLS, rows=ROWS, px=SIZE,
+                source=SOURCE, flown=DATE.isoformat(), native_m_per_px=CFG["gsd_m"], s2_match=stats)
+    (tiles / "index.json").write_text(json.dumps(info, indent=2) + "\n")
+    air = full[:round(3000 / tile_m * SIZE)]
+    report["airfield_clip_pct"] = clip_pct(air)
+    if max(report["airfield_clip_pct"], report["metro_clip_pct"]) >= 1:
+        raise ValueError("Excessive clipping in the orthophotos")
+    report["airfield"] = dict(tiles=[COLS, ROWS], tile_ground_m_per_px=round(tile_m / SIZE, 4),
+                              base_size=[6144, 3478], base_ground_m_per_px=round(5300 / 6144, 4))
+    save(dst / "photo_airfield.jpg", resize(air, 6144, 3478), 89)
+    save(dst / "photo_airfield_4k.jpg", resize(air, 4096, 2318), 86)
+    report["sha256"] = {p.relative_to(dst).as_posix(): checksum(p)
+                        for p in sorted(dst.rglob("*")) if p.is_file()}
+    for rel in report["sha256"]:
+        (DATA / rel).parent.mkdir(exist_ok=True)
+        (dst / rel).replace(DATA / rel)
+    REPORT.write_text(json.dumps(report, indent=2) + "\n")
+    print(f"Updated {len(report['sha256'])} assets from {SOURCE}, flown {DATE}")
 
 
 def main():
-    cfg = json.load(open(os.path.join(HERE, "imagery.config.json")))
-    k = 1 / math.cos(math.radians(LAT0))
-    sha, out_path = inputs_sha(), os.path.join(HERE, "imagery_report.json")
-    # Pull-request runs fire on every push. Skip when the committed bake already came from this script and config.
-    if os.path.exists(out_path) and os.environ.get("FORCE_BAKE") != "1":
-        prev = json.load(open(out_path))
-        if prev.get("inputs_sha") == sha and all(os.path.exists(os.path.join(DATA, f)) for f in ("photo_airfield.jpg", "photo_metro.jpg", "photo_tiles/index.json")):
-            log(f"Imagery is up to date for inputs {sha} (flown {prev.get('flown')}, source {prev.get('chosen')}). Nothing to do.")
-            return 0
-    report = {"generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "inputs_sha": sha, "sources": []}
-    usable = []
-    sx0, sx1, sn0, sn1 = 850.0, 1550.0, -80.0, 390.0  # sample: 700 x 470 m over Terminal 4
-    for src in SOURCES:
-        entry = {"name": src["name"], "url": src["url"]}
-        log(f"== {src['name']}")
-        try:
-            entry["meta"] = meta(src)
-            log("   meta", json.dumps(entry["meta"])[:400])
-            entry["catalog"] = catalog(src)
-            log("   catalog", json.dumps(entry["catalog"])[:600])
-            crop = warp(mosaic(src, merc_bbox(sx0, sx1, sn0, sn1, 20), 0.3 * k, entry["meta"].get("bandCount")), sx0, sx1, sn0, sn1, 2333, 1567)
-            entry["sample"] = {"sharpness": round(sharpness(crop), 1), "mean": [round(float(v), 1) for v in crop.reshape(-1, 3).mean(0)], "empty": round(float((crop.sum(2) == 0).mean()), 4)}
-            log("   sample", entry["sample"])
-            if entry["sample"]["empty"] < 0.02 and crop.std() > 8:
-                usable.append((src, entry))
-        except Exception as e:  # noqa: BLE001
-            entry["error"] = repr(e)[:400]
-            log("   FAILED", entry["error"])
-        report["sources"].append(entry)
-    out = os.path.join(HERE, "imagery_report.json")
-    if not usable:
-        json.dump(report, open(out, "w"), indent=1)
-        log("No imagery source answered. Nothing baked.")
-        return 1
-    best = max(e["sample"]["sharpness"] for _, e in usable)
-    want = cfg.get("source", "auto")
-    order = [p for p in usable if p[0]["name"] == want] + [p for p in usable if p[0]["name"] != want and p[1]["sample"]["sharpness"] >= 0.6 * best]
-    # acquisition date, when a source's catalog names the NAIP quarter quad (m_<quad>_<res>_<flown>_<published>)
-    for _, e in usable:
-        for item in e.get("catalog") or []:
-            name = str(item.get("name") or item.get("Name") or "")
-            parts = name.split("_")
-            if name.startswith("m_") and len(parts) >= 6 and parts[5].isdigit():
-                report["flown"] = f"{parts[5][:4]}-{parts[5][4:6]}-{parts[5][6:8]}"
-    for src, entry in order:
-        try:
-            bake(src, entry, report)
-            report["chosen"] = src["name"]
-            break
-        except Exception as e:  # noqa: BLE001
-            log(f"   bake from {src['name']} FAILED: {repr(e)[:300]}")
-            report.setdefault("bake_failures", []).append({"name": src["name"], "error": repr(e)[:300]})
-    json.dump(report, open(out, "w"), indent=1)
-    if "chosen" not in report:
-        log("Every source failed during the bake.")
-        return 1
-    total = 0
-    for root, _, files in os.walk(DATA):
-        for f in files:
-            if f.startswith("photo_") or "photo_tiles" in root:
-                total += os.path.getsize(os.path.join(root, f))
-    for f in ("photo_airfield.jpg", "photo_airfield_4k.jpg", "photo_metro.jpg"):
-        log(f"   wrote {f}: {os.path.getsize(os.path.join(DATA, f)) / 1e6:.1f} MB")
-    log(f"   aerial photography total: {total / 1e6:.1f} MB, flown {report.get('flown', 'unknown')}")
-    return 0
+    if REPORT.exists() and os.environ.get("FORCE_BAKE") != "1":
+        prev = json.loads(REPORT.read_text())
+        hashes = prev.get("sha256", {})
+        if (prev.get("inputs_sha") == inputs_sha() and len(hashes) == ROWS * COLS + 4
+                and all((DATA / p).is_file() and checksum(DATA / p) == s for p, s in hashes.items())):
+            print("All committed imagery files match this acquisition and pipeline.")
+            return
+    with tempfile.TemporaryDirectory(dir=DATA.parent) as temp:
+        folder = Path(temp)
+        cache = folder / "windows"
+        cache.mkdir()
+        paths = acquire(cache)
+        out = folder / "out"
+        out.mkdir()
+        bake(paths, out)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

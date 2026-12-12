@@ -1,3 +1,5 @@
+import { photoURL, surveyLabel } from './imagery.js?v=20250607';
+
 // Shared north-up projection. Work in CSS pixels so pointer gestures and labels
 // stay consistent across display densities. The plan never depends on WebGL.
 export function viewport(w,h,{x=0,n=0,zoom=1}={}) {
@@ -228,9 +230,9 @@ export async function overview(){
   const image=new Image();
   image.onload=()=>{
     photo=image;
-    $('#plan-photo').textContent='USDA NAIP · Sep 2023 · ';
+    $('#plan-photo').textContent='USDA NAIP · '+surveyLabel+' · ';
     repaint();
   };
-  if(!new URLSearchParams(location.search).has('vector'))image.src='data/photo_airfield_4k.jpg';
+  if(!new URLSearchParams(location.search).has('vector'))image.src=photoURL('photo_airfield_4k.jpg');
   draw();
 }

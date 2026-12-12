@@ -1,193 +1,111 @@
 {
- "generated": "2026-11-11T18:38:39Z",
- "inputs_sha": "8b17b7c024f6555e",
- "sources": [
-  {
-   "name": "DOI GeoPlatform NAIP Plus",
-   "url": "https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP_plus/ImageServer",
-   "meta": {
-    "pixelSizeX": 0.3,
-    "pixelSizeY": 0.3,
-    "bandCount": 4,
-    "maxImageWidth": 100000,
-    "maxImageHeight": 100000,
-    "pixelType": "U8",
-    "capabilities": "Image,Metadata,Catalog,Mensuration",
-    "copyrightText": "These datasets were provided by the USDA's Farm Production and Conservation office (FPAC) and are served by the U.S. Forest Service Geospatial Technology & Applications Center (GTAC), in cooperation with the U.S. Department of the Interior's Geospatial Platform (GeoPlatform), as part of the Interdepartmental Imagery Publication Platform (IIPP).",
-    "name": "NAIP/NAIP_plus",
-    "spatialReference": {
-     "latestWkid": 3857,
-     "wkid": 102100
-    },
-    "timeInfo": null
-   },
-   "catalog": [
+  "chosen": "USDA NAIP via Microsoft Planetary Computer",
+  "flown": "2025-06-07",
+  "native_m_per_px": 0.6,
+  "inputs_sha": "f3561faad1e2bca1",
+  "sources": [
     {
-     "name": "NAIP2022_CONUS_forNaipPlus",
-     "category": 2,
-     "year": 2022,
-     "state": "US"
+      "tile": "3311240_SW",
+      "url": "https://naipeuwest.blob.core.windows.net/naip/v002/az/2025/az_060cm_2025/33112/m_3311240_SW_12_060_20250607.tif",
+      "stac_item": "az_m_3311240_SW_12_060_20250607"
     },
     {
-     "name": "CRF_NAIP2023_L_v11",
-     "category": 2,
-     "year": 2023,
-     "state": "US"
+      "tile": "3311240_SE",
+      "url": "https://naipeuwest.blob.core.windows.net/naip/v002/az/2025/az_060cm_2025/33112/m_3311240_SE_12_060_20250607.tif",
+      "stac_item": "az_m_3311240_SE_12_060_20250607"
     },
     {
-     "name": "m_3311240_se_12_030_20230917_20240228",
-     "category": 1,
-     "year": 2023,
-     "state": "AZ"
+      "tile": "3311240_NW",
+      "url": "https://naipeuwest.blob.core.windows.net/naip/v002/az/2025/az_060cm_2025/33112/m_3311240_NW_12_060_20250607.tif",
+      "stac_item": "az_m_3311240_NW_12_060_20250607"
     },
     {
-     "name": "CRF_AZ_2023",
-     "category": 2,
-     "year": 2023,
-     "state": "AZ"
+      "tile": "3311240_NE",
+      "url": "https://naipeuwest.blob.core.windows.net/naip/v002/az/2025/az_060cm_2025/33112/m_3311240_NE_12_060_20250607.tif",
+      "stac_item": "az_m_3311240_NE_12_060_20250607"
+    },
+    {
+      "tile": "3311133_SW",
+      "url": "https://naipeuwest.blob.core.windows.net/naip/v002/az/2025/az_060cm_2025/33111/m_3311133_SW_12_060_20250607.tif",
+      "stac_item": "az_m_3311133_SW_12_060_20250607"
+    },
+    {
+      "tile": "3311133_NW",
+      "url": "https://naipeuwest.blob.core.windows.net/naip/v002/az/2025/az_060cm_2025/33111/m_3311133_NW_12_060_20250607.tif",
+      "stac_item": "az_m_3311133_NW_12_060_20250607"
     }
-   ],
-   "sample": {
-    "sharpness": 419.4,
-    "mean": [
-     154.0,
-     156.0,
-     148.2
+  ],
+  "photo_gain": 1.01245,
+  "s2_match": {
+    "gain": [
+      0.7421,
+      0.6511,
+      0.5432
     ],
-    "empty": 0.0
-   }
+    "offset": [
+      -9.24,
+      18.25,
+      50.25
+    ]
   },
-  {
-   "name": "USGS NAIP Plus",
-   "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
-   "meta": {
-    "pixelSizeX": 0.299999999987858,
-    "pixelSizeY": 0.299999999987858,
-    "bandCount": 4,
-    "maxImageWidth": 4000,
-    "maxImageHeight": 4000,
-    "pixelType": "U8",
-    "capabilities": "Image,Metadata,Catalog,Mensuration",
-    "copyrightText": "USGS, USDA, The National Map: Orthoimagery. March 12, 2025.",
-    "name": "USGSNAIPPlus",
-    "spatialReference": {
-     "wkid": 102100,
-     "latestWkid": 3857
-    },
-    "timeInfo": null
-   },
-   "catalog": [
-    {
-     "Name": "Ov_i02_L01_R0000002B_C00000009",
-     "Category": 2
-    },
-    {
-     "Name": "Ov_i02_L02_R00000015_C00000004",
-     "Category": 2
-    },
-    {
-     "Name": "Ov_i02_L03_R0000000A_C00000002",
-     "Category": 2
-    },
-    {
-     "Name": "Ov_i02_L04_R00000005_C00000001",
-     "Category": 2
-    },
-    {
-     "Name": "Ov_i02_L05_R00000002_C00000000",
-     "Category": 2
-    },
-    {
-     "Name": "Ov_i02_L06_R00000001_C00000000",
-     "Category": 2
-    },
-    {
-     "Name": "Ov_i02_L07_R00000000_C00000000",
-     "Category": 2
-    },
-    {
-     "Name": "Ov_i02_L08_R00000000_C00000000",
-     "Category": 2
-    }
-   ],
-   "sample": {
-    "sharpness": 426.0,
-    "mean": [
-     154.5,
-     156.4,
-     148.7
+  "metro_clip_pct": 0.005,
+  "airfield_clip_pct": 0.006,
+  "airfield": {
+    "tiles": [
+      8,
+      5
     ],
-    "empty": 0.0
-   }
-  },
-  {
-   "name": "USGS NAIP Imagery",
-   "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer",
-   "meta": {
-    "pixelSizeX": 0.29999999999944177,
-    "pixelSizeY": 0.29999999999944177,
-    "bandCount": 4,
-    "maxImageWidth": 4000,
-    "maxImageHeight": 4000,
-    "pixelType": "U8",
-    "capabilities": "Image,Metadata,Catalog,Mensuration",
-    "copyrightText": "USGS, USDA, The National Map: Orthoimagery. January 09, 2025.",
-    "name": "USGSNAIPImagery",
-    "spatialReference": {
-     "wkid": 102100,
-     "latestWkid": 3857
-    },
-    "timeInfo": null
-   },
-   "catalog": [
-    {
-     "error": "RuntimeError(\"HTTP 504: '<html>\\\\r\\\\n<head><title>504 Gateway Time-out</title></head>\\\\r\\\\n<body>\\\\r\\\\n<center><h1>504 Gateway Time-out</h1></center>\\\\r\\\\n</body>\\\\r\\\\n</html>\\\\r\\\\n'\")"
-    }
-   ],
-   "sample": {
-    "sharpness": 425.9,
-    "mean": [
-     154.5,
-     156.4,
-     148.7
+    "tile_ground_m_per_px": 0.5751,
+    "base_size": [
+      6144,
+      3478
     ],
-    "empty": 0.0
-   }
+    "base_ground_m_per_px": 0.8626
   },
-  {
-   "name": "USDA NAIP CONUS Prime",
-   "url": "https://gis.apfo.usda.gov/arcgis/rest/services/NAIP/USDA_CONUS_PRIME/ImageServer",
-   "error": "RuntimeError(\"ConnectionError(ProtocolError('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer')))\")"
+  "sha256": {
+    "photo_airfield.jpg": "2ed511ff7ea8c5597ee109ed7045c5b3c59eafc9a8b82b43e41fff29c3a63f21",
+    "photo_airfield_4k.jpg": "648764133df90708eda0797c27bdefcff34dd418319d3bd4d5f9d711f1612769",
+    "photo_metro.jpg": "c6beb0f8fa2535dfb1c33b408e871849a16ca37f4ca2285a4dabdf3fbbaaf43a",
+    "photo_tiles/0_0.jpg": "40f807230dfb21f9ca08b2ec93d609104251157cedea1fb2b51735fde481f9a9",
+    "photo_tiles/0_1.jpg": "d195500b7a8a51ab501081890aa46bafc5ba47e39af25b0ae8eab15bdd8feb41",
+    "photo_tiles/0_2.jpg": "2a275421be649c89bb67fc8f77d59c696fc0ad1d0088105f009c5f13639e56bd",
+    "photo_tiles/0_3.jpg": "e9fbba3b565c89bd96c3c61c5aa6a7971c3eec7e91a93555a05b1af2bfbdfcc6",
+    "photo_tiles/0_4.jpg": "5ff23953062036e61dd91cf7e0377a4a74d7f3b6960de30ed2710723e7844c29",
+    "photo_tiles/0_5.jpg": "21619a8426a8f287bb876b8d55b800d772317cfcd8f60046cf4c3aaa4331109e",
+    "photo_tiles/0_6.jpg": "ffb283129623abe800e3e9d4e38d7c64aa97795dd34737621c2b35bc837b3fda",
+    "photo_tiles/0_7.jpg": "32d150a2c92402454ea72af47cab23a8e80a7714de55959139686de83466974f",
+    "photo_tiles/1_0.jpg": "08694016858712bae7b6d0cb1ca8a3c144b46b222dff8aaf318583f2951fbf40",
+    "photo_tiles/1_1.jpg": "87f31791fc2aa09c8c84d8b4be4ddf0ffd3169cf3ab412b1b8998f07a991f2aa",
+    "photo_tiles/1_2.jpg": "e279df1fe4f34d847e5860d23c548af4f2eb21a6c9bd410c2e29d8206821a023",
+    "photo_tiles/1_3.jpg": "256716bc24b851be0bc91c7c8961ce91a56435c15fe3d347d9ab79131bd682ae",
+    "photo_tiles/1_4.jpg": "f91fee6497cf98f1ce001d6f96c51acf2d9d6043e98e2c42db5dbacf0cde0122",
+    "photo_tiles/1_5.jpg": "daa2449069905b37743345ac25ce651c064694f5bcbbb97afafc7add55b10ab4",
+    "photo_tiles/1_6.jpg": "d307e50983656673b78a987500027181d2cb04720008561886d1c2e23b06b41e",
+    "photo_tiles/1_7.jpg": "0dde7b8ebc04b4def1d5e7625f47a82d90130455a82ee6de5c5417949a8a2436",
+    "photo_tiles/2_0.jpg": "789d24abf8b093804ee9f162c675068463f1e37a73239b35f6a51fe1acbd8aca",
+    "photo_tiles/2_1.jpg": "3a72aa619b9a1b528289e6f7a3f394723d1fe9eec2eece932a314fe21d9fac93",
+    "photo_tiles/2_2.jpg": "b8205dce4f58e62840703d77f7609d5101a3bcd29ddbb6da150f05a1708ac38a",
+    "photo_tiles/2_3.jpg": "70f119e18bf25a46cf3da7ea91cde4a7ba6d24b0ab6cf23a7cab12a87208ec13",
+    "photo_tiles/2_4.jpg": "1f3966f39d5dbcce811d74adaa298e4f11a1ecc7be556debc3ef198413e0e921",
+    "photo_tiles/2_5.jpg": "410b3c4f2236215c4f6fc2aa00ec75655a00a2c3057688c87d00830c3a8f6bad",
+    "photo_tiles/2_6.jpg": "959af749ea59f2b3062d26812a0b7f4860e165f7e3c110ea5eb78d593955dac4",
+    "photo_tiles/2_7.jpg": "45ba0512d8de911a13597fba725e589b68197d8f22f4f981c5f56a40c4f623b0",
+    "photo_tiles/3_0.jpg": "25a87b1ddfc7c9cdae1c232511c321cfe0a9665cea6b8785037fc2448511ea06",
+    "photo_tiles/3_1.jpg": "5801848f8d55db2d19c267711de38696408ac19a2a5c8ac701e73587f2193ff6",
+    "photo_tiles/3_2.jpg": "20659e7bd5a049173e267f25b2a463105a884b1b9f84099923625da3df5a0940",
+    "photo_tiles/3_3.jpg": "18300b83257e05406b441f6b4c95aeec633c08a73ff0f66f2f5393838aa6699e",
+    "photo_tiles/3_4.jpg": "f9564f7e6d6b0e1760bb47a0e486a547bd34309444f055f425c400f2df0d0c59",
+    "photo_tiles/3_5.jpg": "ff4e7e120904cf6674cf59d2a10d721ecfb53e40235158e37f6fee4357be77f0",
+    "photo_tiles/3_6.jpg": "e65171a862d498d239296a2aa57b4294852bb658e6d71cce21c85a8a13261c37",
+    "photo_tiles/3_7.jpg": "cb5ddc8d25b461f816b7a47dbdf5ee9f110fc9e2553fb7734f278884e588f600",
+    "photo_tiles/4_0.jpg": "c935b0fb6634cf2fffd447a34d54577fc7e2395efb8108540f2c4b04383079d5",
+    "photo_tiles/4_1.jpg": "720dbd97f62d3241d721c4b0f5cfea08b677041b8d0078d2d476bc4f501f610a",
+    "photo_tiles/4_2.jpg": "373b8d98d80b0664aa2b9064c827dd353461fe96092cdf6b7b5a55bd308005b0",
+    "photo_tiles/4_3.jpg": "f3c84a741045b168f23053387ab6a26f65af51681867bed2ab5016984b311669",
+    "photo_tiles/4_4.jpg": "a8d5580d22c82fd22cc56dc48e00444fed7bd82a0fb9e7a74508804ea2367a2e",
+    "photo_tiles/4_5.jpg": "15bdf290fc6fbdf9ec7339f7cfb83584d12ec635e9bdcedd3a9611877aaddad1",
+    "photo_tiles/4_6.jpg": "74dccdf88b87767090e5be4dfbf4c4c557ffe93977b1ae03bd4f8a7e877c0def",
+    "photo_tiles/4_7.jpg": "83f322e8032a29966134b8604eaeb6642fde3d80bbd30b23b3c280b04dbfa08b",
+    "photo_tiles/index.json": "edd195282997d4c2654bda8e1f331d10c2bb43384033c593aa24341091e082b1"
   }
- ],
- "flown": "2023-09-17",
- "photo_gain": 1.017,
- "s2_match": {
-  "gain": [
-   0.6695,
-   0.5854,
-   0.6693
-  ],
-  "offset": [
-   -0.82,
-   28.33,
-   8.11
-  ]
- },
- "metro_clip_pct": 0.0,
- "airfield_clip_pct": 0.05,
- "airfield": {
-  "tiles": [
-   8,
-   5
-  ],
-  "tile_ground_m_per_px": 0.323,
-  "tile_sharpness_median": 376.5,
-  "base_size": [
-   8192,
-   4637
-  ],
-  "base_ground_m_per_px": 0.647
- },
- "chosen": "DOI GeoPlatform NAIP Plus"
 }

@@ -1,4 +1,4 @@
-import { mapCanvas } from './overview.js?v=plan2';
+import { mapCanvas } from './overview.js?v=plan3';
 import { mst } from './clock.js';
 
 // A frozen review reads from the local buffer only. The active simulation and

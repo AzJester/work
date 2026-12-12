@@ -400,6 +400,8 @@ kbd{color:var(--accent)}
       <option value="airport">Whole airport</option>
       <option value="t3">Terminal 3</option>
       <option value="t4">Terminal 4</option>
+      <option value="southwest">Southwest concourse</option>
+      <option value="tower">Control tower</option>
       <option value="gates">Gate E9</option>
     </select>
     <div class="grp">
@@ -471,7 +473,7 @@ kbd{color:var(--accent)}
     </details>
     <details class="more"><summary>Data sources and limits</summary>
     <p id="surface-note">Reconstructed stands over historical imagery. Other photographed vehicles may remain.</p>
-    <p>Gate equipment, bridges, building details and airline paint are illustrative. Lighting presets are independent of flight time.</p>
+    <p>Terminal and tower details are modeled from footprints, imagery and published references. Gate equipment and airline paint are illustrative. Lighting presets are independent of flight time.</p>
     <p>33°26′03″N 112°00′42″W · Elev 1,135 ft · 3 runways · Terminals 3 &amp; 4</p>
     <p>Construction is not tracked live. Imagery and quality changes reload the session.</p>
     <div id="credits">Airfield: X-Plane Scenery Gateway via FlightGear · <span id="credit-imagery">Imagery: Copernicus Sentinel-2, Jun 2025</span> · Terrain: AWS Terrain Tiles · Buildings: Overture Maps (OSM, USGS lidar) · Unofficial visualization, not for navigation or operational use</div>
@@ -508,12 +510,12 @@ kbd{color:var(--accent)}
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
-import { overview } from './data/runtime/overview.js?v=plan2';
+import { overview } from './data/runtime/overview.js?v=plan3';
 const probe = document.createElement('canvas');
 if (new URLSearchParams(location.search).has('plan') || !(probe.getContext('webgl2') || probe.getContext('webgl'))) {
   overview();
 } else {
-  try { await import('./app.js?v=phx-clock-1'); }
+  try { await import('./app.js?v=phx-arch-1'); }
   catch (error) { console.error(error); overview(); }
 }
 </script>
