@@ -89,19 +89,22 @@ export function trafficBoard({fleet,selected,phaseOf,altitude,choose,refreshTags
       }
       const b=row.firstChild, [phase,cls]=phaseOf(a);
       // One Tab stop even for a full afternoon board. Arrow keys traverse flights.
-      b.tabIndex=(active?active===b:i===0)?0:-1;
+      const index=(active?active===b:i===0)?0:-1;
+      if(b.getAttribute('tabindex')!==String(index))b.tabIndex=index;
       const state=!a.live?'Simulated':!a.rep.hasAge?'Unknown':status(now-a.rep.t,a.rep.ground);
       const place=a.live?a.liveSpot:a.gate&&a.phase!=='taxiout'?'Gate '+(a.gate.displayName ?? a.gate.name):a.rwyEnd?'RWY '+a.rwyEnd.id.replace(/^0/,''):'';
       const position=a.grounded?(place||'On ground'):altitude(a);
       b.classList.toggle('sel',a===selected());
-      b.setAttribute('aria-pressed',String(a===selected()));
-      b.dataset.state=state;
-      b.title=[a.callsign,a.op.name,a.type,a.reg,state,position].filter(Boolean).join(' · ');
+      const pressed=String(a===selected());
+      if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);
+      if(b.dataset.state!==state)b.dataset.state=state;
+      const title=[a.callsign,a.op.name,a.type,a.reg,state,position].filter(Boolean).join(' · ');
+      if(b.title!==title)b.title=title;
       const [call,type,pill,operator,pos]=b.children;
       assign(call,a.callsign);
       assign(type,a.type);
       assign(pill,phase);
-      pill.className='pill '+cls;
+      if(pill.className!=='pill '+cls)pill.className='pill '+cls;
       assign(operator,(a.live?state+' · ':'')+(a.op.name||a.reg||'Unknown'));
       assign(pos,position);
       if(list.children[i]!==row){

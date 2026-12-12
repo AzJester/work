@@ -2,14 +2,15 @@
 // World frame: meters, origin at the KPHX datum (33.434278N, -112.011583W, 1,135 ft MSL).
 // x = east, n = north, y = up. In three.js space: (x, y, -n).
 import * as THREE from 'three';
-import { graphicsRecovery } from './data/runtime/graphics.js';
+import { installTerrain } from './data/runtime/terrain.js';
+import { graphicsRecovery, softwareGraphics, shadowSchedule, frameQueue } from './data/runtime/graphics.js';
 import { installReview } from './data/runtime/review.js';
 import { loadAirport, decodeImage, PhotoRequests, TileCache } from './data/runtime/assets.js';
 import { validSeed, scenarioRandom, simulationClock, tick } from './data/runtime/scenario.js';
 import { airfieldProfile, pavementGeometry, aircraftElevation, groundAttitude, runwaySurvey, approachStations } from './data/runtime/airfield.js';
 import { standCatalog, unmappedStands, appendUnavailable } from './data/runtime/stands.js';
 import { taxiRouter } from './data/runtime/taxi-routing.js';
-import { tourPath, shortestArc, response, startGlide, glide, stepTrain, resolutionBudget } from './data/runtime/motion.js';
+import { tourPath, shortestArc, response, orbitTurn, startGlide, glide, stepTrain, resolutionBudget } from './data/runtime/motion.js';
 import { guideways, railProfile, stationStops } from './data/runtime/skytrain.js';
 import { installLayers, sceneWeather } from './data/runtime/layers.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -50,7 +51,10 @@ function resetSimulationSeed(){
 }
 const pick = (a) => a[Math.floor(simulationRandom() * a.length)];
 const rint = (a, b) => a + Math.floor(simulationRandom() * (b - a + 1));
-const fmt = (v, d = 0) => Number(v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
+const formats=[];
+const fmt=(v,d=0)=>(formats[d]??=new Intl.NumberFormat('en-US',{
+  maximumFractionDigits:d,minimumFractionDigits:d
+})).format(Number(v));
 const isNarrow = () => innerWidth <= 830 || innerHeight < 520;
 
 // N-number -> ICAO 24-bit conversion lives in adsb.js. Verified against the reference video: N327QS -> A389C0.
@@ -155,8 +159,9 @@ const FEED_HOST = (() => { try { return new URL(FEED_URL).hostname; } catch { re
 const initialFeed = startSim ? null : fetchFeed().catch(()=>null);
 let D;
 const vectorOnly=params.has('vector');
+const software = softwareGraphics();
 const economy = !!window.__TWIN_LOWQ || params.has('eco') || navigator.deviceMemory <= 2;
-const compact = matchMedia('(pointer:coarse)').matches || innerWidth < 760 || economy;
+const compact = matchMedia('(pointer:coarse)').matches || innerWidth < 760 || economy || software;
 progress('Loading terrain and airfield geometry', .16);
 try { D = await loadAirport({vectorOnly, compact, economy}); } catch (e) { fail(`Could not load the airport data (${e.message}). Reload the page to try again.`); throw e; }
 const AP = D.airport;
@@ -178,28 +183,34 @@ progress('Setting up renderer', 0.45);
 
 const canvas = $('#gl');
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !economy && !software, powerPreference: 'high-performance' }); }
 catch (e) { fail('This browser could not start WebGL, which the 3D twin needs. Try a desktop browser with hardware acceleration on.'); throw e; }
+const gpu=frameQueue(renderer.getContext());
+canvas.addEventListener('webglcontextlost',gpu.lost);
 const replayDialog=$('#replay');
 const graphics=graphicsRecovery(canvas,()=>{
   if(!window.__twin)return;
   ENV.lastEnvAlt=99;
   uiT=skyT=lblT=1;
   DETAIL.bad.clear();
+  renderer.shadowMap.needsUpdate=true;
 });
 replayDialog.addEventListener('close',()=>{ uiT=skyT=lblT=1; });
 const MOBILE = matchMedia('(pointer:coarse)').matches || innerWidth < 760;
 const LOWQ = economy;
-const nativeRatio = Math.min(devicePixelRatio, LOWQ ? 1 : MOBILE ? 1.5 : 1.75);
+let constrained=LOWQ || software;
+const nativeRatio = Math.min(devicePixelRatio, constrained ? 1 : MOBILE ? 1.5 : 1.75);
 const frameBudget = resolutionBudget(nativeRatio);
 renderer.setPixelRatio(nativeRatio);
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.62;
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;
+const refreshShadows = shadowSchedule();
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const MAXTEX = renderer.capabilities.maxTextureSize;
-const ANISO = renderer.capabilities.getMaxAnisotropy();
+const ANISO = Math.min(constrained?2:8, renderer.capabilities.getMaxAnisotropy());
 
 const scene = new THREE.Scene();
 // Update once before projecting the lights and labels. Both renderers reuse it.
@@ -268,11 +279,11 @@ function regionalBase() {
 }
 const baseImg = regionalBase();
 const imgTex = baseImg === D.img ? new THREE.Texture(D.img) : new THREE.CanvasTexture(baseImg);
-imgTex.colorSpace = THREE.SRGBColorSpace; imgTex.anisotropy = ANISO; imgTex.needsUpdate = true;
+imgTex.colorSpace = THREE.SRGBColorSpace; imgTex.anisotropy = Math.min(4,ANISO); imgTex.needsUpdate = true;
 
 // city-lights emissive map derived from the imagery: low-saturation built-up pixels glow at night
 function cityLights(img) {
-  const S = MOBILE || LOWQ ? 1024 : 2048, c = document.createElement('canvas'); c.width = c.height = S;
+  const S = MOBILE || constrained ? 1024 : 2048, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d'); g.drawImage(img, 0, 0, S, S);
   const d = g.getImageData(0, 0, S, S), a = d.data;
   for (let i = 0; i < a.length; i += 4) {
@@ -290,7 +301,7 @@ const METRO_HALF = 6144;
 let midTex = null;
 function addMetroLayer() {
   midTex = new THREE.Texture(D.photoMetro);
-  midTex.colorSpace = THREE.SRGBColorSpace; midTex.anisotropy = ANISO; midTex.needsUpdate = true;
+  midTex.colorSpace = THREE.SRGBColorSpace; midTex.anisotropy = Math.min(4,ANISO); midTex.needsUpdate = true;
   // inside the metro square the 3 m aerial photo replaces the 10 m satellite base, feathered at the edge
   terrainMat.onBeforeCompile = (sh) => {
     sh.uniforms.uMid = { value: midTex }; sh.uniforms.uMidHalf = { value: METRO_HALF };
@@ -303,31 +314,8 @@ function addMetroLayer() {
   };
 }
 if (D.photoMetro) addMetroLayer();
-// Split only the index buffers. Shared positions, UVs and normals keep the
-// full survey resolution and continuous edges, with per-patch frustum culling.
-function addTerrain(grid, material, size, patch, y) {
-  const last = size-1, pt = new THREE.Vector3();
-  for (let r=0; r<last; r+=patch) for (let c=0; c<last; c+=patch) {
-    const rows = Math.min(last-r,patch), cols = Math.min(last-c,patch);
-    const indices = new grid.index.array.constructor(rows*cols*6);
-    const g = new THREE.BufferGeometry();
-    for (const [key,attr] of Object.entries(grid.attributes)) g.setAttribute(key,attr);
-    const bounds = new THREE.Box3();
-    for (let j=0; j<=rows; j++) {
-      const start = ((r+j)*last+c)*6;
-      if (j<rows) indices.set(grid.index.array.subarray(start,start+cols*6), j*cols*6);
-      for (let i=0; i<=cols; i++) bounds.expandByPoint(pt.fromBufferAttribute(g.attributes.position,(r+j)*size+c+i));
-    }
-    g.setIndex(new THREE.BufferAttribute(indices,1));
-    g.boundingBox = bounds;
-    g.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
-    const mesh = new THREE.Mesh(g,material);
-    mesh.position.y = y;
-    mesh.receiveShadow = y === 0;
-    scene.add(mesh);
-  }
-}
-addTerrain(gridGeo(tInner,TN,THALF), terrainMat, TN, 64, 0);
+const innerTerrain=installTerrain(scene,gridGeo(tInner,TN,THALF),terrainMat,TN,64,0,AP.meta.plane);
+let outerTerrain;
 {
   const g = gridGeo(tOuter, TM, THALF2);
   const p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
@@ -337,7 +325,7 @@ addTerrain(gridGeo(tInner,TN,THALF), terrainMat, TN, 64, 0);
     const k = 0.93 + Math.random() * 0.1; col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  addTerrain(g, new THREE.MeshLambertMaterial({vertexColors:true}), TM, 50, -.5);
+  outerTerrain=installTerrain(scene,g, new THREE.MeshLambertMaterial({vertexColors:true}), TM, 50, -.5);
 }
 
 // ---------------------------------------------------------------- runway model
@@ -728,7 +716,9 @@ const terminals=[], garages=[], concourseWalls=[];
 function buildBuildings(buf) {
   const dv = new DataView(buf), count = dv.getUint32(0, true);
   let off = 4;
-  const P = [], N = [], Cc = [], R = [], K = [], U = [];
+  // City-wide geometry in one draw prevented frustum culling in both the
+  // camera and shadow passes. Keep each building intact in a spatial batch.
+  const cells=new Map();
   const col = new THREE.Color();
   const PAL = {
     0: ['#cfc4b0', '#b9ad99', '#ddd6cb', '#a79d90', '#c9b79b'], 1: ['#b8b5ae', '#aaa69e'], 2: ['#cdd0d2', '#b9bdc1', '#d9dadb'],
@@ -743,6 +733,9 @@ function buildBuildings(buf) {
     for (let i = 0; i < nv; i++) { const [x0, n0] = pts[i], [x1, n1] = pts[(i + 1) % nv]; area += x0 * n1 - x1 * n0; cx += x0; cn += n0; }
     if (area < 0) pts.reverse();
     cx /= nv; cn /= nv;
+    const cell=Math.floor(cx/1200)+','+Math.floor(cn/1200);
+    if(!cells.has(cell))cells.set(cell,{P:[],N:[],Cc:[],R:[],K:[],U:[]});
+    const {P,N,Cc,R,K,U}=cells.get(cell);
     const base = terrainH(cx, cn) - 0.6, y0 = base + mh, y1 = base + Math.max(h, 2.5);
     col.set(pick(PAL[kind] || PAL[0]));
     if (D.photoMetro || D.photoAir) { // walls take most of their color from the roof in the photo, a little darker
@@ -774,10 +767,6 @@ function buildBuildings(buf) {
       for (const k of [a, c2, d]) { P.push(pts[k][0], y1, -pts[k][1]); N.push(0, 1, 0); Cc.push(col.r, col.g, col.b); R.push(1); K.push(garage?8:terminal?(h<21?7:6):kind); U.push(0); }
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3)); g.setAttribute('aRoof', new THREE.Float32BufferAttribute(R, 1));
-  g.setAttribute('aKind', new THREE.Float32BufferAttribute(K, 1)); g.setAttribute('aWU', new THREE.Float32BufferAttribute(U, 1));
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, envMapIntensity: 0.7 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uImg = { value: imgTex }; sh.uniforms.uNight = { value: 0 }; bldShader.ref = sh;
@@ -874,8 +863,18 @@ function buildBuildings(buf) {
       }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * winLit * uNight * 1.3;');
   };
-  const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; mesh.receiveShadow = true;
-  return mesh;
+  const city=new THREE.Group();
+  for(const {P,N,Cc,R,K,U} of cells.values()){
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3)); g.setAttribute('aRoof', new THREE.Float32BufferAttribute(R, 1));
+    g.setAttribute('aKind', new THREE.Float32BufferAttribute(K, 1)); g.setAttribute('aWU', new THREE.Float32BufferAttribute(U, 1));
+    const mesh = new THREE.Mesh(g,m);
+    mesh.castShadow=mesh.receiveShadow=true;
+    mesh.matrixAutoUpdate=false;
+    city.add(mesh);
+  }
+  return city;
 }
 progress('Extruding 3,900 buildings from lidar heights', 0.65);
 await new Promise((r) => setTimeout(r, 0));
@@ -953,9 +952,10 @@ const {envScene}=sky;
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envRT = null;
 const sun = new THREE.DirectionalLight(0xffffff, 3);
-sun.castShadow = true; { const sm = LOWQ ? 1024 : MOBILE ? 2048 : 4096; sun.shadow.mapSize.set(sm, sm); }
+sun.castShadow = true; { const sm = software ? 512 : LOWQ ? 1024 : 2048; sun.shadow.mapSize.set(sm, sm); }
 sun.shadow.bias = -0.000015; sun.shadow.normalBias = 0.048;
 scene.add(sun, sun.target);
+const shadowDirection=new THREE.Vector3();
 const hemi = new THREE.HemisphereLight(0xbdd3ef, 0x9a8466, 0.8); scene.add(hemi);
 scene.fog = new THREE.FogExp2(0xc8d2db, 0.000026);
 const stars = (() => {
@@ -1026,7 +1026,7 @@ function updateSky(ms) {
   for (const t of DETAIL.tiles.values()) if (t.mesh) t.mesh.material.emissiveIntensity = night * 0.7;
   if (bldShader.ref) bldShader.ref.uniforms.uNight.value = night;
   cabinGlass.emissiveIntensity=night*.67;
-  lightApron(night);
+
 
   TOWER.light(night); if (skyTrains.bandMat) skyTrains.bandMat.emissiveIntensity = night * 0.8;
   lightUniforms.uNight.value = night; lightUniforms.uDay.value = lerp(0.6, 0.3, day);
@@ -1058,8 +1058,8 @@ function surface(parts, rootLE, cr, tipLE, ct, tr, tt, thick, col) {
 }
 function paint(g, col) { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([col.r, col.g, col.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }
 function prep(g, col, m) { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); if (m) g.applyMatrix4(m); g.computeVertexNormals(); return paint(g, col); }
-function aircraftGeometry(T, liv) {
-  const key = `${T.t}|${liv.body}|${liv.tail}|${liv.belly}`;
+function aircraftGeometry(T, liv, distant=false) {
+  const key = `${T.t}|${liv.body}|${liv.tail}|${liv.belly}|${distant}`;
   if (geoCache.has(key)) return geoCache.get(key);
   const c = (h) => new THREE.Color(h);
   const operator = Object.keys(LIV).find(key=>LIV[key]===liv) || 'GA';
@@ -1067,9 +1067,9 @@ function aircraftGeometry(T, liv) {
   const { L, S, H, R } = T, yc = T.belly + R, parts = [];
   // fuselage tube
   {
-    const segs = 40, rings = [];
+    const segs = distant ? 10 : 40, rings = [];
     const nl = T.fam === 'bj' ? 0.16 : 0.1, tl = T.fam === 'bj' ? 0.66 : 0.74;
-    const us = [0, 0.004, 0.012, 0.025, 0.032, 0.040, 0.048, 0.058, 0.072, 0.082, nl, 0.2, 0.35, 0.5, 0.62, tl, 0.8, 0.86, 0.91, 0.95, 0.985, 1];
+    const us = distant ? [0,.025,.065,nl,tl,.86,.95,1] : [0, 0.004, 0.012, 0.025, 0.032, 0.040, 0.048, 0.058, 0.072, 0.082, nl, 0.2, 0.35, 0.5, 0.62, tl, 0.8, 0.86, 0.91, 0.95, 0.985, 1];
     for (const u of us) {
       let r = R, y = yc;
       if (u < nl) { const t = u / nl; r = R * Math.sqrt(1 - (1 - t) ** 2) * 0.98 + R * 0.02 * t; y = yc - R * 0.14 * (1 - t) ** 1.5; }
@@ -1105,7 +1105,8 @@ function aircraftGeometry(T, liv) {
   const sweep = Math.tan(T.sweep * DEG), dih = Math.tan(T.dih * DEG), tipC = rootC * (straight ? 0.62 : 0.24);
   const tipY = wy + semi * dih, tipZ = wz + semi * sweep;
   if (T.fam !== 'heli') for (const s of [-1, 1]) {
-    parts.push(panelSurface([s * R * 0.6, wy, wz], rootC, [s * semi, tipY, tipZ], tipC, 0.42 * tk, 0.1 * tk, [0, 1, 0], cWing));
+    if(distant)surface(parts,[s*R*.6,wy,wz],rootC,[s*semi,tipY,tipZ],tipC,.42*tk,.1*tk,[0,1,0],cWing);
+    else parts.push(panelSurface([s * R * 0.6, wy, wz], rootC, [s * semi, tipY, tipZ], tipC, 0.42 * tk, 0.1 * tk, [0, 1, 0], cWing));
     if (T.wl > 0) surface(parts, [s * semi * 0.995, tipY, tipZ], tipC, [s * semi * 1.01, tipY + S * T.wl, tipZ + tipC * 0.8], tipC * 0.4, 0.06, 0.04, [1, 0, 0], liv.tail2 ? cTail2 : cTail);
   }
   // tail surfaces
@@ -1117,15 +1118,15 @@ function aircraftGeometry(T, liv) {
   if (T.fam !== 'heli') for (const s of [-1, 1]) surface(parts, [0, stY, stZ], stC, [s * stS, stY + stS * 0.08, stZ + stS * Math.tan(32 * DEG)], stC * 0.4, 0.18 * tk, 0.06 * tk, [0, 1, 0], T.tT ? cTail : cBody);
   // engines
   const er = T.engR, el = er * 2.9;
-  const lathe = new THREE.LatheGeometry([[er * 0.5, 0], [er * 0.82, el * 0.12], [er * 0.97, el * 0.45], [er, el * 0.8], [er * 0.93, el], [er * 0.8, el * 0.985]].map(([a, b]) => new THREE.Vector2(a, b)), 16);
+  const lathe = new THREE.LatheGeometry([[er * 0.5, 0], [er * 0.82, el * 0.12], [er * 0.97, el * 0.45], [er, el * 0.8], [er * 0.93, el], [er * 0.8, el * 0.985]].map(([a, b]) => new THREE.Vector2(a, b)), distant?6:16);
   lathe.rotateX(-Math.PI / 2);
-  const disc = new THREE.CircleGeometry(er * 0.8, 16); disc.rotateY(Math.PI); disc.translate(0, 0, -el * 0.98);
+  const disc = new THREE.CircleGeometry(er * 0.8, distant?6:16); disc.rotateY(Math.PI); disc.translate(0, 0, -el * 0.98);
   const fans = [];
   const engAt = (x, y, z, pylon) => {
     if (T.engs !== 'prop2') fans.push([x,y,z-el*.992]);
     const m = new THREE.Matrix4().makeTranslation(x, y, z);
     parts.push(prep(lathe.clone(), cEng, m)); parts.push(prep(disc.clone(), cDark, m));
-    if (T.engs!=='prop2') {
+    if (!distant && T.engs!=='prop2') {
       const ring=new THREE.TorusGeometry(.866*er,.083*er,6,24);
       parts.push(prep(ring,c('#b1bbbf'),new THREE.Matrix4().makeTranslation(x,y,z-el*.991)));
       const pipe=new THREE.CylinderGeometry(.52*er,.61*er,er*.72,18).rotateX(Math.PI/2);
@@ -1148,6 +1149,11 @@ function aircraftGeometry(T, liv) {
     parts.push(prep(new THREE.BoxGeometry(0.08, 1.9, 0.3), cDark, new THREE.Matrix4().makeTranslation(R * 0.3, finTop - 0.6, finRootZ + finSweep + finC * 0.3)));
   }
   const body = mergeGeometries(parts);
+  if(distant){
+    const reduced={body};
+    geoCache.set(key,reduced);
+    return reduced;
+  }
   // landing gear
   const gp = [], wheel = new THREE.CylinderGeometry(T.belly * 0.36, T.belly * 0.36, T.belly * 0.28, 12); wheel.rotateZ(Math.PI / 2);
   const strut = new THREE.CylinderGeometry(0.09 * (R / 2), 0.09 * (R / 2), 1, 6);
@@ -1162,7 +1168,9 @@ function aircraftGeometry(T, liv) {
   for (const s of [-1, 1]) gearAt(s * Math.max(R * 0.85, semi * 0.14), wz + rootC * 0.62, mg);
   const gear = mergeGeometries(gp);
   const lights = { nav: [[-semi, tipY, tipZ + tipC * 0.3], [semi, tipY, tipZ + tipC * 0.3], [0, yc + R * 0.7, L / 2]], bcn: [[0, yc + R + 0.15, -L * 0.05], [0, T.belly - 0.05, L * 0.05]], land: [[-R * 1.4, wy, wz + 0.4], [R * 1.4, wy, wz + 0.4]], taxi: [0, T.belly + 0.3, -L * 0.37] };
-  const out = { body, gear, lights, fans, print:fuselagePrint(T,operator) };
+  const out = { body, gear, lights, fans, print:fuselagePrint(T,operator),
+    get distantBody(){return aircraftGeometry(T,liv,true).body;}
+  };
   geoCache.set(key, out); return out;
 }
 const acMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.25, envMapIntensity: 1.1, side: THREE.DoubleSide });
@@ -1328,6 +1336,8 @@ function cabin(T){
   geo.computeVertexNormals();cabinCache.set(T.t,geo);return geo;
 }
 function mountFans(ac,geo) {
+  ac.model=geo;
+  ac.distant=false;
   ac.print?.removeFromParent();ac.print=null;
   if(geo.print){
     ac.print=new THREE.Mesh(geo.print.geo,geo.print.mat);
@@ -1945,21 +1955,32 @@ acLightGeo.setAttribute('size', new THREE.BufferAttribute(alSize, 1)); acLightGe
 const acLights = new THREE.Points(acLightGeo, lightMat); acLights.frustumCulled = false; scene.add(acLights);
 function updateAcLights() {
   let k = 0;
-  const put = (v, c, s, f) => { if (k >= MAXL) return; alPos.set([v.x, v.y, v.z], k * 3); alCol.set(c, k * 3); alSize[k] = s; alFl.set(f || [0, 0, 1], k * 3); k++; };
+  const put = (v,c,s,phase=0,rate=0,width=1) => {
+    if(k>=MAXL)return;
+    const i=k*3;
+    alPos[i]=v.x;alPos[i+1]=v.y;alPos[i+2]=v.z;
+    alCol.set(c,i);alSize[k++]=s;
+    alFl[i]=phase;alFl[i+1]=rate;alFl[i+2]=width;
+  };
   for (const ac of SIM.ac) {
     if (!ac.obj.visible) continue;
     const L = ac.lightsLocal, m = ac.obj.matrixWorld, ph = (ac.id * 0.137) % 1;
     const w = (p) => tmpV.set(p[0], p[1], p[2]).applyMatrix4(m);
     const powered = ac.engines || ac.moving;
     if (powered) { put(w(L.nav[0]), C.R, 1.0); put(w(L.nav[1]), C.G, 1.0); put(w(L.nav[2]), [1, 1, 1], 0.9); }
-    if (ac.engines) { put(w(L.bcn[0]), C.R, 1.6, [ph, 1, 0.12]); put(w(L.bcn[1]), C.R, 1.6, [ph + 0.5, 1, 0.12]); }
+    if (ac.engines) { put(w(L.bcn[0]), C.R, 1.6, ph, 1, 0.12); put(w(L.bcn[1]), C.R, 1.6, ph + 0.5, 1, 0.12); }
     const onRw = !ac.grounded || ['tkof', 'roll'].includes(ac.phase);
-    if (onRw) { put(w(L.nav[0]), [1, 1, 1], 2.4, [ph, 1.2, 0.05]); put(w(L.nav[1]), [1, 1, 1], 2.4, [ph, 1.2, 0.05]); }
+    if (onRw) { put(w(L.nav[0]), [1, 1, 1], 2.4, ph, 1.2, 0.05); put(w(L.nav[1]), [1, 1, 1], 2.4, ph, 1.2, 0.05); }
     if (onRw && ac.alt < 3000) { put(w(L.land[0]), [1, 0.98, 0.9], 4.5); put(w(L.land[1]), [1, 0.98, 0.9], 4.5); }
     if (['taxi', 'taxiout'].includes(ac.phase)) put(w(L.taxi), [1, 0.96, 0.85], 2.2);
   }
   acLightGeo.setDrawRange(0, k);
-  for (const a of ['position', 'color', 'size', 'flash']) acLightGeo.attributes[a].needsUpdate = true;
+  if(k)for (const a of ['position', 'color', 'size', 'flash']) {
+    const attr=acLightGeo.attributes[a];
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0,k*attr.itemSize);
+    attr.needsUpdate=true;
+  }
 }
 
 // ---------------------------------------------------------------- visuals per frame
@@ -1984,9 +2005,17 @@ function updateAircraftVisual(ac, dtR, alpha=1) {
   const slope = onSurface ? groundAttitude(groundHeight,pose.x,pose.n,pose.hdg*DEG) : null;
   o.position.set(pose.x, y + lift, -pose.n);
   const dist = camera.position.distanceTo(o.position);
-  if(ac.print)ac.print.visible=dist<690;
-  if(ac.windows)ac.windows.visible=dist < 950;
-  ac.rotors.visible = dist < 260 && !LOWQ;
+  // Keep the same object for picks, labels and tracking at either scale.
+  // Hysteresis keeps distant aircraft from flickering as they cross the cutoff.
+  const pixels=Math.max(ac.T.L,ac.T.S)*innerHeight*camera.projectionMatrix.elements[5]/(2*Math.max(1,dist));
+  const distant=pixels<(ac.distant?40:30);
+  if(distant!==ac.distant){
+    ac.body.geometry=distant?ac.model.distantBody:ac.model.body;
+    ac.distant=distant;
+  }
+  if(ac.print)ac.print.visible=!distant && dist<690;
+  if(ac.windows)ac.windows.visible=!distant && dist < 950;
+  ac.rotors.visible = !distant && dist < 260 && !LOWQ;
   if (ac.rotors.visible && ac.engines) for(const r of ac.rotors.children) r.rotation.z += dtR*16;
   ac.contact.visible = onSurface > 0 && dist < 1800;
   if (ac.contact.visible) {
@@ -1997,7 +2026,7 @@ function updateAircraftVisual(ac, dtR, alpha=1) {
   }
   o.rotation.set(ac.pitch*DEG + (slope?.pitch ?? 0)*onSurface, -pose.hdg*DEG,
     -ac.bank*DEG + (slope?.roll ?? 0)*onSurface);
-  ac.gearMesh.visible = ac.grounded || (ac.phase === 'arr' && ac.alt < 650) || (ac.phase === 'climb' && ac.alt < 70);
+  ac.gearMesh.visible = !distant && (ac.grounded || (ac.phase === 'arr' && ac.alt < 650) || (ac.phase === 'climb' && ac.alt < 70));
 }
 
 // ---------------------------------------------------------------- selection, labels, UI
@@ -2179,7 +2208,8 @@ const goal = { eye: new THREE.Vector3(), aim: new THREE.Vector3(), fov: 48 };
 const offset = new THREE.Vector3(), trackOffset = new THREE.Vector3();
 let tourT = 0, zoomGoal = null, travel = null, acquiring = null;
 let subject = null, tracked = null, heading = 0, shot = 0, shotTime = 0;
-let tourPaused = false, noticeTimer, started = false, entering = false;
+const orbitAxis = new THREE.Vector3(0,1,0);
+let orbitSeconds = 0, cameraPaused = false, noticeTimer, started = false, entering = false;
 
 function lens(fov) {
   if (camera.fov === fov) return;
@@ -2213,16 +2243,17 @@ function notice(message){
   $('#notice').textContent=message;
   noticeTimer=setTimeout(()=>$('#notice').textContent='',2400);
 }
-function pauseTour(paused){
-  tourPaused=paused;
+function pauseCamera(paused){
+  cameraPaused=paused;
+  orbitSeconds=0;
   const btn=$('#pause-tour');
-  const cue=paused?'Resume flyover':'Pause flyover';
+  const cue=(paused?'Resume ':'Pause ')+(camMode==='orbit'?'orbit':'flyover');
   btn.title=cue;
   btn.setAttribute('aria-label',cue);
   btn.querySelector('path').setAttribute('d',paused?'M3 1L15 8L3 15Z':'M3 2h3.5v12H3zm6.5 0H13v12H9.5z');
 }
-$('#pause-tour').onclick=()=>pauseTour(!tourPaused);
-function setCam(mode) {
+$('#pause-tour').onclick=()=>pauseCamera(!cameraPaused);
+function setCam(mode, spin=false) {
   const previous = camMode;
   cancelTravel();
   zoomGoal = null;
@@ -2240,10 +2271,16 @@ function setCam(mode) {
   subject = mode === 'chase' ? selected : null;
   tracked = null;
   TOWER.exterior.visible = mode !== 'tower';
-  $('#pause-tour').hidden = mode !== 'tour';
-  if (mode === 'tour') pauseTour(false);
+  const play=$('#pause-tour');
+  play.hidden = mode !== 'tour' && mode !== 'orbit';
+  if (!play.hidden) {
+    const button=$('[data-cam="'+mode+'"]');
+    if (button.nextElementSibling!==play) button.after(play);
+    pauseCamera(mode==='orbit' && !spin);
+  }
   $$('[data-cam]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cam === mode || (mode === 'follow' && b.dataset.cam === 'orbit'))));
-  controls.enabled = !['tour','director','chase'].includes(mode);
+  // OrbitControls records the initial pointer position in every view.
+  // Only a deliberate drag hands it control of an automatic camera.
   const cab = mode === 'tower';
   controls.minDistance = cab ? .5 : 12;
   controls.maxDistance = cab ? 1.2 : 60000;
@@ -2264,7 +2301,7 @@ function setCam(mode) {
     camera.lookAt(controls.target);
   }
   // Dragging out of an automatic view keeps the existing lens and framing.
-  entering = started && !controls.enabled;
+  entering = started && ['tour','director','chase'].includes(mode);
   updateDetail();
 }
 function centerOn(ac) {
@@ -2279,17 +2316,53 @@ function centerOn(ac) {
   goal.fov = 48;
   transition();
 }
-function leaveTour(){
+function startOrbit() {
+  // Keep the destination when Orbit is selected before a Go to move ends.
+  if(camMode==='orbit' && travel){
+    travel.orbitEntry=true;
+    pauseCamera(false);
+    return;
+  }
+  const wide = camMode === 'tour' || camMode === 'director';
+  setCam('orbit',true);
+  // Keep a location the user chose. From the low opening flyover, climb
+  // above the concourses before circling the terminal complex.
+  if (wide) {
+    const scale=Math.max(1,.88/camera.aspect);
+    goal.aim.set(680,15,-90);
+    goal.eye.set(820*scale,780*scale,1680*scale).add(goal.aim);
+    goal.fov=45;
+    transition();
+    if (travel) travel.orbitEntry=true;
+  }
+}
+function leaveTour(keepSpin=false){
   if (['director','chase','tour'].includes(camMode)) setCam('orbit');
+  if (!keepSpin && camMode==='orbit' && !cameraPaused) pauseCamera(true);
   cancelTravel();
 }
-canvas.addEventListener('pointerdown', () => {
+let downXY=null;
+canvas.addEventListener('pointerdown',e=>{
+  if (downXY) { // Two-finger pan or pinch
+    downXY=null;
+    leaveTour();
+    zoomGoal=null;
+  } else downXY={x:e.clientX,y:e.clientY,id:e.pointerId};
+},{capture:true});
+canvas.addEventListener('pointermove',e=>{
+  if (!downXY || e.pointerId!==downXY.id) return;
+  if (Math.hypot(e.clientX-downXY.x,e.clientY-downXY.y)<=5) {
+    e.stopImmediatePropagation();
+    return;
+  }
+  downXY=null;
   leaveTour();
-  zoomGoal = null;
-}, {capture:true});
+  zoomGoal=null;
+},{capture:true});
+canvas.addEventListener('pointercancel',()=>{downXY=null;});
 
 function zoomBy(f) {
-  leaveTour();
+  leaveTour(true);
   const cab = camMode === 'tower';
   const cur = zoomGoal ?? (cab ? camera.fov : controls.getDistance());
   zoomGoal = cab ? clamp(cur*f, 5, 70) : clamp(cur*f, controls.minDistance, controls.maxDistance);
@@ -2415,10 +2488,11 @@ $('#north').onclick=()=>{
 };
 
 
-const ray = new THREE.Raycaster(); let downXY = null;
-canvas.addEventListener('pointerdown', (e) => { downXY = [e.clientX, e.clientY]; });
+const ray = new THREE.Raycaster();
 canvas.addEventListener('pointerup', (e) => {
-  if (!downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 5) return;
+  const down=downXY;
+  downXY=null;
+  if (!down || down.id!==e.pointerId || e.button!==0 || Math.hypot(e.clientX-down.x,e.clientY-down.y)>5) return;
   const m = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
   ray.setFromCamera(m, camera);
   const hits = ray.intersectObjects(SIM.ac.map((a) => a.body), false);
@@ -2492,7 +2566,11 @@ for (const flow of ['west','east']) {
   button.title = 'Changing flow restarts the simulation';
   button.onclick = () => setFlow(flow);
 }
-$$('[data-cam]').forEach((b) => (b.onclick = () => { if (b.dataset.cam === 'tour') { tourT = 0; } setCam(b.dataset.cam); }));
+$$('[data-cam]').forEach(b=>b.onclick=()=>{
+  if (b.dataset.cam==='orbit') return startOrbit();
+  if (b.dataset.cam==='tour') tourT=0;
+  setCam(b.dataset.cam);
+});
 function setSpeed(speed){
   simSpeed=speed;
   if(speed!==1)setLive(false);
@@ -2753,7 +2831,7 @@ $('#surface').textContent = archive ? 'Rebuild stands' : 'Original photo';
 for(const btn of $$('#studio [data-cam]')) btn.addEventListener('click',()=>{ $('#studio').open=false; });
 $('#vector-link').textContent = vectorOnly ? 'Photo hybrid' : 'Vector airfield';
 $('#quality').textContent = LOWQ ? 'Full detail' : 'Economy';
-function updateCamera(dt) {
+function updateCamera(dt,orbitDt=dt) {
   if (camMode === 'director' || camMode === 'chase') {
     const director = camMode === 'director';
     shotTime += dt;
@@ -2784,8 +2862,8 @@ function updateCamera(dt) {
     setCam('tour');
   }
   if (camMode === 'tour') {
-    if (tourPaused && !entering) return;
-    if (!tourPaused) tourT = (tourT + dt/186) % 1;
+    if (cameraPaused && !entering) return;
+    if (!cameraPaused) tourT = (tourT + dt/186) % 1;
     tour.eye.getPoint(tourT, goal.eye);
     tour.aim.getPoint(tourT, goal.aim);
     goal.fov = camera.aspect < 1 ? 48 : 31;
@@ -2793,6 +2871,7 @@ function updateCamera(dt) {
     showGoal(dt);
     return;
   }
+  if (camMode==='orbit' && cameraPaused && travel?.orbitEntry) return;
   if (travel) {
     if (acquiring && SIM.ac.includes(acquiring)) {
       goal.aim.copy(acquiring.obj.position);
@@ -2816,6 +2895,11 @@ function updateCamera(dt) {
     else camera.position.sub(controls.target).setLength(next).add(controls.target);
     if (done) zoomGoal = null;
   }
+  if (camMode==='orbit' && !cameraPaused) {
+    const angle=orbitTurn(orbitSeconds,orbitDt);
+    orbitSeconds+=orbitDt;
+    camera.position.sub(controls.target).applyAxisAngle(orbitAxis,-angle).add(controls.target);
+  }
   controls.dampingFactor = reducedMotion.matches ? 1 : response(Math.max(dt, .001), 8);
   controls.update();
 }
@@ -2823,6 +2907,10 @@ function updateCamera(dt) {
 
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 function frame(now) {
+  if (!graphics.suspended && !replayDialog.open && gpu.busy(now)) {
+    requestAnimationFrame(frame);
+    return;
+  }
   const elapsed = Math.max(0, (now-last)/1000);
   last = now;
   const dtR = Math.min(.1, elapsed);
@@ -2834,16 +2922,6 @@ function frame(now) {
   sampled+=elapsed;framesDrawn++;
   if(sampled>=1){fps=framesDrawn/sampled;framesDrawn=sampled=0;}
   clockMs = live ? Date.now() : clockMs + dt*1000;
-  const ratio = frameBudget(elapsed);
-  if (ratio !== null) {
-    renderer.setPixelRatio(ratio);
-    // On sustained load, cap the costly desktop shadow pass for this session.
-    if (ratio < nativeRatio && sun.shadow.mapSize.x > 2048) {
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
-      sun.shadow.mapSize.set(2048,2048);
-    }
-  }
   if (LIVE.on) liveStep(dtR);
   // Keep turns, nose rotation and braking stable even at accelerated time.
   const steps = timing ? timing.steps : Math.ceil(dt * 30);
@@ -2859,9 +2937,20 @@ function frame(now) {
   moveBridges(ENV.night,dt);
   // Keep time, traffic and replay capture running. Preserve the camera
   // pose and skip both renderers while the 3D view is covered.
-  if (graphics.suspended || replayDialog.open) {
+  if (graphics.suspended || replayDialog.open || renderer.getContext().isContextLost()) {
     requestAnimationFrame(frame);
     return;
+  }
+  const ratio = frameBudget(elapsed);
+  if (ratio !== null) {
+    renderer.setPixelRatio(ratio);
+    constrained = software || LOWQ || ratio < nativeRatio * .95;
+    if (constrained && sun.shadow.mapSize.x > 1024) {
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+      sun.shadow.mapSize.set(1024,1024);
+      renderer.shadowMap.needsUpdate=true;
+    }
   }
   for (const ac of SIM.ac) updateAircraftVisual(ac, !LIVE.on && physics.paused ? dt/simSpeed : dtR, timing?.alpha??1);
   for (const tr of skyTrains) {
@@ -2871,23 +2960,38 @@ function frame(now) {
       car.position.set(p.x, p.y + 1.9, p.z); car.rotation.set(-Math.asin(t.y), Math.atan2(t.x, t.z), 0, 'YXZ');
     });
   }
-  updateCamera(dtR);
+  updateCamera(Math.min(.25,elapsed),Math.min(.75,elapsed));
   const camAgl = camera.position.y - groundHeight(camera.position.x, -camera.position.z);
   const near = clamp(Math.min(camAgl * 0.1, camMode === 'tour' ? 1e9 : controls.getDistance() * 0.2), 0.3, 40);
   if (Math.abs(near - camera.near) / camera.near > 0.15) { camera.near = near; camera.updateProjectionMatrix(); }
   // shadows follow the view
   const focus = controls.target;
   const span = clamp(camera.position.distanceTo(focus)*.93, 100, 3000);
-  sun.shadow.normalBias=clamp(span / sun.shadow.mapSize.x*.62,.035,.7);
-  const sc = sun.shadow.camera; sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span; sc.near = 10; sc.far = 14000; sc.updateProjectionMatrix();
-  sun.target.position.copy(focus); sun.target.updateMatrixWorld(); sun.position.copy(ENV.dir).multiplyScalar(6000).add(focus);
   skyT += elapsed; if (skyT > 0.5) { skyT = 0; updateSky(clockMs); }
+  const sc=sun.shadow.camera;
+  const moved=sun.target.position.distanceToSquared(focus)>span*span*.01 ||
+    Math.abs(sc.right-span)>span*.12 || shadowDirection.dot(ENV.dir)<.99999;
+  if(refreshShadows(now,constrained,software,renderer.shadowMap.needsUpdate||moved)){
+    renderer.shadowMap.needsUpdate=true;
+    sun.shadow.normalBias=clamp(span / sun.shadow.mapSize.x*.62,.035,.7);
+    sc.left=-span;sc.right=span;sc.top=span;sc.bottom=-span;sc.near=10;sc.far=14000;
+    sc.updateProjectionMatrix();
+    shadowDirection.copy(ENV.dir);
+    sun.target.position.copy(focus);
+    sun.target.updateMatrixWorld();
+    sun.position.copy(focus).addScaledVector(ENV.dir,6000);
+  }
   // PAPI colors from the camera's angle above each light
   const pc = STATIC_PTS.geometry.attributes.color;
   // Opposing red end lamps and green threshold lamps should not combine
   // into one white row. Show each bank only from its intended side.
-  for (const {e,first,thresholdEnd,end} of approachArrays) {
+  let lampChanged=false;
+  for (const bank of approachArrays) {
+    const {e,first,thresholdEnd,end}=bank;
     const approach = (camera.position.x-e.thr[0])*e.ux + (-camera.position.z-e.thr[1])*e.un < 0;
+    if(bank.approach===approach)continue;
+    bank.approach=approach;
+    lampChanged=true;
     for (let i=first;i<end;i++) {
       const facesRunway = i<thresholdEnd && (i-first)%2===1;
       if (facesRunway === approach) pc.array.fill(0,i*3,i*3+3);
@@ -2897,16 +3001,23 @@ function frame(now) {
   for (const P of papi) {
     const dx = camera.position.x - P.x, dz = -camera.position.z - P.n, along = dx * -P.e.ux + dz * -P.e.un;
     const ang = Math.atan2(camera.position.y-staticLights[P.i][2], Math.max(1, Math.hypot(dx, dz))) / DEG;
-    const c = along > 0 && ang > P.ang ? [1, 1, 1] : along > 0 ? C.R : [0, 0, 0];
+    const state=along<=0 ? 0 : ang>P.ang ? 2 : 1;
+    if(P.colorState===state)continue;
+    P.colorState=state;
+    lampChanged=true;
+    const c = state===2 ? [1,1,1] : state===1 ? C.R : [0,0,0];
     pc.array.set(c, P.i * 3);
   }
-  pc.needsUpdate = true;
+  if(lampChanged)pc.needsUpdate = true;
   lightUniforms.uTime.value = now / 1000;
   lightUniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * DEG / 2));
+  camera.updateMatrixWorld();
+  innerTerrain(camera,constrained);
+  outerTerrain(camera,constrained);
+  lightApron(ENV.night,camera);
   updateTerminals(camera, ENV.night);
   updateGarages(camera, ENV.night);
   scene.updateMatrixWorld();
-  camera.updateMatrixWorld();
   updateAcLights();
   lblT += elapsed; if (lblT > 0.2) { lblT = 0; updateLabels(); updatePhotoTiles(focus); }
   uiT+=elapsed;
@@ -2921,7 +3032,16 @@ function frame(now) {
     uiT = 0; if (LIVE.on) refreshRunways(performance.now()/1000); board.update(); updateDetail(); updateModeChip();
     drawClock();refreshReview();
   }
-  renderer.render(scene, camera);
+  try {
+    renderer.render(scene, camera);
+  } catch (error) {
+    // A lost context can invalidate a shader before the browser delivers
+    // webglcontextlost. Keep the existing loop alive for the restore event.
+    if(!renderer.getContext().isContextLost())throw error;
+    requestAnimationFrame(frame);
+    return;
+  }
+  if(software || renderer.getPixelRatio() < nativeRatio*.8)gpu.submitted(performance.now());
   graphics.presented();
   if (labelsOn.mode !== 'off' && !$('#app').classList.contains('film')) labelRenderer.render(scene, camera);
   requestAnimationFrame(frame);
@@ -3001,7 +3121,8 @@ function jump(key){
 places.onchange=()=>jump(places.value);
 $('#stand-view').onclick=()=>jump('gates');
 if(params.has('view'))jump(params.get('view'));
-else if(matchMedia('(prefers-reduced-motion: reduce)').matches)pauseTour(true);
+if(params.get('camera')==='orbit')startOrbit();
+if(reducedMotion.matches && ['tour','orbit'].includes(camMode))pauseCamera(true);
 started = true;
 if(vectorOnly) $('#surface-note').textContent='Vector pavement on regional imagery. Buildings, bridges and movements are modeled.';
 else if (archive) $('#surface-note').textContent='Original aerial imagery includes historical aircraft at gates.';

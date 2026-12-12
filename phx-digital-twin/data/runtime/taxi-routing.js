@@ -57,7 +57,20 @@ export function taxiRouter(ap) {
     if (link.reverse) adjacent[b].push([a,cost]);
     return link;
   });
-  return { links, astar: (start, end, excluded = null) => solve(vertices, adjacent, start, end, excluded) };
+  // The source graph is immutable for this session. Temporary work zones
+  // must always compute their own routes, even at familiar endpoints.
+  const cache=new Map();
+  function astar(start,end,excluded=null){
+    if (excluded) return solve(vertices,adjacent,start,end,excluded);
+    if (!Number.isInteger(start) || !Number.isInteger(end) || !vertices[start] || !vertices[end]) return null;
+    const key=start*vertices.length+end;
+    if(!cache.has(key)){
+      if(cache.size>=512)cache.delete(cache.keys().next().value);
+      cache.set(key,solve(vertices,adjacent,start,end,null));
+    }
+    return cache.get(key)?.slice() ?? null;
+  }
+  return {links,astar};
 }
 
 function solve(GV, ADJ, s, t, excluded) {

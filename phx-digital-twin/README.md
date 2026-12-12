@@ -10,7 +10,7 @@ Unofficial visualization. Not for navigation or operational use.
 
 ## Start here
 
-The flyover opens south of Terminal 4. Pause it to inspect the scene or drag to orbit. **Go to** moves the camera to the whole airport, a terminal, a mapped passenger gate or a runway threshold. Inspect the [Southwest concourse](https://azjester.github.io/work/phx-digital-twin/?view=southwest) or the [control tower exterior](https://azjester.github.io/work/phx-digital-twin/?view=tower). The Tower camera looks out from the cab. The **Scene** drawer contains weather, tag density, replay, the 2D plan, simulation controls, rendering options and source credits.
+The flyover opens south of Terminal 4. A click or tap keeps the camera moving. Drag to take manual control. **Go to** moves the camera to the whole airport, a terminal, a mapped passenger gate or a runway threshold. Inspect the [Southwest concourse](https://azjester.github.io/work/phx-digital-twin/?view=southwest) or the [control tower exterior](https://azjester.github.io/work/phx-digital-twin/?view=tower). The Tower camera looks out from the cab. The **Scene** drawer contains weather, tag density, replay, the 2D plan, simulation controls, rendering options and source credits.
 
 **Match Clock** is the default. The sun follows the displayed Phoenix date and time, including darkness overnight. Midday, Afternoon, Twilight and Night affect lighting only. Explicit links can use `?light=noon`, `?light=gold`, `?light=dusk` or `?light=night`. Omit the parameter or use `?light=local` for Match Clock. Moving the simulation time slider restores Match Clock. **Now** resets to Phoenix time and 1× speed. Switching back to 1× alone retains the selected time.
 
@@ -24,11 +24,13 @@ The page tries live ADS-B first. Use [Gate E9 in simulation](https://azjester.gi
 
 ## Camera and aircraft motion
 
-Drag or scroll to take over during a move. Direct links open at the requested view. With reduced motion enabled in your system settings, the flyover starts paused and navigation moves directly to its destination. The tower cab opens immediately to avoid passing through the building.
+Choose [Orbit](https://azjester.github.io/work/phx-digital-twin/?camera=orbit) for a continuous 360° view, about two minutes per turn at normal speed. From Flyover, the camera rises to circle the terminals. Choose a place in **Go to** first to circle that location. Scroll or use + and − to zoom during rotation. Drag to take over. The pause and play button beside the active camera controls just the camera, independently of aircraft motion.
+
+Direct links can combine a location and Orbit, for example [Terminal 4](https://azjester.github.io/work/phx-digital-twin/?view=t4&camera=orbit). With reduced motion enabled in your system settings, automatic cameras start paused and navigation moves directly to its destination. The tower cab opens immediately to avoid passing through the building.
 
 The flyover balances distance traveled with the amount the camera turns. Chase eases around heading changes, including turns through north. Simulated aircraft ease into taxi turns, flare on final approach and settle onto the nose gear. Live corrections blend the displayed position and velocity without changing the source report. Large position jumps, lost tracks and surface contacts can still produce abrupt changes.
 
-The viewer limits terrain drawing to visible sections. When sustained rendering load slows the browser, it can lower the 3D drawing resolution and cap desktop shadows at 2048 pixels. Text and controls stay at screen resolution. The 3D resolution recovers gradually when performance improves. Frame rate depends on the device.
+The viewer skips unseen building groups, uses fewer triangles on distant terrain and reuses shadow maps between updates. Sustained rendering load can lower the 3D resolution and reduce shadow detail. Economy and software rendering skip multisample anti-aliasing. Text and controls stay at screen resolution. The 3D resolution recovers gradually when performance improves. Frame rate depends on the device.
 
 ## June 2025 photography and architecture
 
