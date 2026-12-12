@@ -1,1 +1,23 @@
-{"x0": -2650.0, "n1": 1450.0, "tile_m": 662.5, "cols": 8, "rows": 5, "px": 2048, "source": "DOI GeoPlatform NAIP Plus", "flown": "2023-09-17", "s2_match": {"gain": [0.6695, 0.5854, 0.6693], "offset": [-0.82, 28.33, 8.11]}}
+{
+  "x0": -2650,
+  "n1": 1450,
+  "tile_m": 662.5,
+  "cols": 8,
+  "rows": 5,
+  "px": 1152,
+  "source": "USDA NAIP via Microsoft Planetary Computer",
+  "flown": "2025-06-07",
+  "native_m_per_px": 0.6,
+  "s2_match": {
+    "gain": [
+      0.7421,
+      0.6511,
+      0.5432
+    ],
+    "offset": [
+      -9.24,
+      18.25,
+      50.25
+    ]
+  }
+}
