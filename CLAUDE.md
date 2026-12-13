@@ -23,6 +23,7 @@ Interpretation, not stated by the owner:
 - A title made of two sentences is rewritten as one phrase or set as two lines, so no period is left in the middle.
 - Body copy, such as an item description of one or more sentences, keeps its periods.
 - On `mission-intelligence/` the rule is enforced by the "titles and subtitles carry no closing period" test in `tests/mission-intelligence.test.mjs`.
+- On `astrion-film/` it is held by the test "the film's headlines carry no closing period, and its sentences keep theirs" in `tests/astrion-film.test.mjs`. The film's five headlines that ended with a period were changed on 2026-12-13 by a session, not at the owner's request.
 
 ## The Astrion slogan
 
