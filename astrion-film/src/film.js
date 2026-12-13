@@ -285,6 +285,8 @@ const AstrionFilm = (() => {
     return { draw, layout, boxes, setScale: v => { scale = v; }, getScale: () => scale, hasGL: () => !!gl };
   }
 
-  const fonts = () => document.fonts && document.fonts.load ? Promise.all(['800 78% 40px Archivo', '400 40px Archivo', '500 40px Archivo', '500 40px "JetBrains Mono"'].map(f => document.fonts.load(f, 'ASTRION 105').catch(() => null))) : Promise.resolve();
+  // Every face the page declares, each asked for by its own record. The headline face is set at 78% width, and a
+  // width given as a percentage is not valid in the `font` shorthand that document.fonts.load takes.
+  const fonts = () => document.fonts && document.fonts.forEach ? Promise.all([...document.fonts].map(f => f.load().catch(() => null))) : Promise.resolve();
   return { BPM, BEAT, BEATS, DUR, MASTER, SCENES, SHOTS, CUES, B, create, fonts };
 })();

@@ -1,6 +1,6 @@
 {
  "file": "file:///home/user/work/astrion-film/astrion-capabilities-film.html",
- "generated": "2026-11-10T21:05:00.896Z",
+ "generated": "2026-12-13T14:58:57.580Z",
  "viewports": {
   "1920x1080": {
    "shots": [
@@ -27,7 +27,7 @@
         95.2
        ],
        "opacity": 1,
-       "contrast": 19.18
+       "contrast": 19.31
       },
       {
        "id": "watermark",
@@ -59,7 +59,7 @@
       {
        "id": "hero",
        "kind": "headline",
-       "text": "Missions are wonat the seams.",
+       "text": "Missions are wonat the seams",
        "fontPx": 116,
        "box": [
         480.1,
@@ -109,7 +109,7 @@
         95.7
        ],
        "opacity": 1,
-       "contrast": 15.3
+       "contrast": 15.16
       },
       {
        "id": "watermark",
@@ -123,7 +123,7 @@
         19.2
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -150,7 +150,7 @@
         95.7
        ],
        "opacity": 1,
-       "contrast": 16.09
+       "contrast": 16.1
       },
       {
        "id": "watermark",
@@ -205,7 +205,7 @@
         19.2
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -246,7 +246,7 @@
         19.2
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -287,7 +287,7 @@
         19.2
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -314,7 +314,7 @@
         95.7
        ],
        "opacity": 1,
-       "contrast": 16.52
+       "contrast": 16.54
       },
       {
        "id": "watermark",
@@ -328,7 +328,7 @@
         19.2
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -383,7 +383,7 @@
         19.2
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -465,7 +465,7 @@
         136.2
        ],
        "opacity": 1,
-       "contrast": 15.75
+       "contrast": 15.72
       },
       {
        "id": "m3s",
@@ -479,7 +479,7 @@
         81.6
        ],
        "opacity": 1,
-       "contrast": 16.69
+       "contrast": 16.71
       },
       {
        "id": "watermark",
@@ -493,7 +493,7 @@
         19.2
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -548,7 +548,7 @@
         19.2
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -575,7 +575,7 @@
         68.1
        ],
        "opacity": 1,
-       "contrast": 15.42
+       "contrast": 15.3
       },
       {
        "id": "m5s",
@@ -589,7 +589,7 @@
         81.6
        ],
        "opacity": 1,
-       "contrast": 15.16
+       "contrast": 15.13
       },
       {
        "id": "watermark",
@@ -603,7 +603,7 @@
         19.2
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -685,21 +685,21 @@
         33.6
        ],
        "opacity": 1,
-       "contrast": 17.08
+       "contrast": 17.09
       },
       {
        "id": "techh",
        "kind": "headline",
-       "text": "From digital modelsto working systems.",
+       "text": "From digital modelsto working systems",
        "fontPx": 74,
        "box": [
         120,
         464.7,
-        727.4,
+        717.1,
         136.2
        ],
        "opacity": 1,
-       "contrast": 16.81
+       "contrast": 16.82
       },
       {
        "id": "watermark",
@@ -713,7 +713,7 @@
         19.2
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -740,21 +740,21 @@
         33.6
        ],
        "opacity": 1,
-       "contrast": 17.08
+       "contrast": 17.09
       },
       {
        "id": "orchh",
        "kind": "headline",
-       "text": "Change the technology.Preserve the mission.",
+       "text": "Change the technologyPreserve the mission",
        "fontPx": 74,
        "box": [
         120,
         464.7,
-        855.5,
+        848,
         136.2
        ],
        "opacity": 1,
-       "contrast": 16.36
+       "contrast": 16.38
       },
       {
        "id": "watermark",
@@ -768,7 +768,7 @@
         19.2
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -869,7 +869,7 @@
       {
        "id": "edgeh",
        "kind": "headline",
-       "text": "Trust your informationat point of use.",
+       "text": "Trust your informationat point of use",
        "fontPx": 74,
        "box": [
         120,
@@ -892,7 +892,7 @@
         19.2
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -1035,12 +1035,12 @@
       {
        "id": "tag",
        "kind": "headline",
-       "text": "Defend this world.Build the next.™",
+       "text": "Defend this worldBuild the next™",
        "fontPx": 84,
        "box": [
-        582.6,
+        592,
         540.4,
-        754.8,
+        736.1,
         154.5
        ],
        "opacity": 1,
@@ -1089,7 +1089,12 @@
    },
    "console": {
     "errors": [],
-    "warnings": [],
+    "warnings": [
+     "[.WebGL-0x208c003b4200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+     "[.WebGL-0x208c003b4200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+     "[.WebGL-0x208c003b4200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+     "[.WebGL-0x208c003b4200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+    ],
     "external": []
    }
   },
@@ -1118,7 +1123,7 @@
         67.7
        ],
        "opacity": 1,
-       "contrast": 19.18
+       "contrast": 19.32
       },
       {
        "id": "watermark",
@@ -1132,7 +1137,7 @@
         16.8
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -1150,7 +1155,7 @@
       {
        "id": "hero",
        "kind": "headline",
-       "text": "Missions are wonat the seams.",
+       "text": "Missions are wonat the seams",
        "fontPx": 82.49,
        "box": [
         341.5,
@@ -1173,7 +1178,7 @@
         16.8
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -1200,7 +1205,7 @@
         68
        ],
        "opacity": 1,
-       "contrast": 15.45
+       "contrast": 15.16
       },
       {
        "id": "watermark",
@@ -1241,7 +1246,7 @@
         68
        ],
        "opacity": 1,
-       "contrast": 16.09
+       "contrast": 16.1
       },
       {
        "id": "watermark",
@@ -1323,7 +1328,7 @@
         68
        ],
        "opacity": 1,
-       "contrast": 16.09
+       "contrast": 16.1
       },
       {
        "id": "watermark",
@@ -1364,7 +1369,7 @@
         68
        ],
        "opacity": 1,
-       "contrast": 16.21
+       "contrast": 16.22
       },
       {
        "id": "watermark",
@@ -1378,7 +1383,7 @@
         16.8
        ],
        "opacity": 0.65,
-       "contrast": 7.36
+       "contrast": 7.37
       }
      ]
     },
@@ -1405,7 +1410,7 @@
         68
        ],
        "opacity": 1,
-       "contrast": 16.62
+       "contrast": 16.63
       },
       {
        "id": "watermark",
@@ -1556,7 +1561,7 @@
         96.8
        ],
        "opacity": 1,
-       "contrast": 15.99
+       "contrast": 15.98
       },
       {
        "id": "m3s",
@@ -1570,7 +1575,7 @@
         58
        ],
        "opacity": 1,
-       "contrast": 16.69
+       "contrast": 16.71
       },
       {
        "id": "watermark",
@@ -1680,7 +1685,7 @@
         58
        ],
        "opacity": 1,
-       "contrast": 15.3
+       "contrast": 15.29
       },
       {
        "id": "watermark",
@@ -1776,21 +1781,21 @@
         23.9
        ],
        "opacity": 1,
-       "contrast": 17.08
+       "contrast": 17.09
       },
       {
        "id": "techh",
        "kind": "headline",
-       "text": "From digital modelsto working systems.",
+       "text": "From digital modelsto working systems",
        "fontPx": 52.62,
        "box": [
         85.3,
         330.4,
-        517.1,
+        509.8,
         96.8
        ],
        "opacity": 1,
-       "contrast": 16.81
+       "contrast": 16.82
       },
       {
        "id": "watermark",
@@ -1831,17 +1836,17 @@
         23.9
        ],
        "opacity": 1,
-       "contrast": 17.08
+       "contrast": 17.09
       },
       {
        "id": "orchh",
        "kind": "headline",
-       "text": "Change the technology.Preserve the mission.",
+       "text": "Change the technologyPreserve the mission",
        "fontPx": 52.62,
        "box": [
         85.3,
         330.4,
-        608.2,
+        602.9,
         96.8
        ],
        "opacity": 1,
@@ -1960,7 +1965,7 @@
       {
        "id": "edgeh",
        "kind": "headline",
-       "text": "Trust your informationat point of use.",
+       "text": "Trust your informationat point of use",
        "fontPx": 52.62,
        "box": [
         85.3,
@@ -1983,7 +1988,7 @@
         16.8
        ],
        "opacity": 0.65,
-       "contrast": 7.36
+       "contrast": 7.37
       }
      ]
     },
@@ -2094,7 +2099,7 @@
         16.8
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     },
@@ -2126,12 +2131,12 @@
       {
        "id": "tag",
        "kind": "headline",
-       "text": "Defend this world.Build the next.™",
+       "text": "Defend this worldBuild the next™",
        "fontPx": 59.73,
        "box": [
-        414.4,
+        421,
         384.3,
-        536.6,
+        523.3,
         109.9
        ],
        "opacity": 1,
@@ -2149,7 +2154,7 @@
         16.8
        ],
        "opacity": 0.65,
-       "contrast": 7.37
+       "contrast": 7.38
       }
      ]
     }
@@ -2241,7 +2246,7 @@
       {
        "id": "hero",
        "kind": "headline",
-       "text": "Missions are wonat the seams.",
+       "text": "Missions are wonat the seams",
        "fontPx": 23.56,
        "box": [
         97.6,
@@ -2872,12 +2877,12 @@
       {
        "id": "techh",
        "kind": "headline",
-       "text": "From digital modelsto working systems.",
+       "text": "From digital modelsto working systems",
        "fontPx": 18,
        "box": [
         24.4,
         96.7,
-        176.9,
+        174.4,
         33.1
        ],
        "opacity": 1,
@@ -2927,12 +2932,12 @@
       {
        "id": "orchh",
        "kind": "headline",
-       "text": "Change the technology.Preserve the mission.",
+       "text": "Change the technologyPreserve the mission",
        "fontPx": 18,
        "box": [
         24.4,
         96.7,
-        208.1,
+        206.3,
         33.1
        ],
        "opacity": 1,
@@ -3051,7 +3056,7 @@
       {
        "id": "edgeh",
        "kind": "headline",
-       "text": "Trust your informationat point of use.",
+       "text": "Trust your informationat point of use",
        "fontPx": 18,
        "box": [
         24.4,
@@ -3217,12 +3222,12 @@
       {
        "id": "tag",
        "kind": "headline",
-       "text": "Defend this world.Build the next.™",
+       "text": "Defend this worldBuild the next™",
        "fontPx": 18,
        "box": [
+        116.1,
         114.1,
-        114.1,
-        161.7,
+        157.7,
         33.1
        ],
        "opacity": 1,
@@ -3724,21 +3729,21 @@
   "pauseHolds": true,
   "resumes": true,
   "mute": {
-   "levelBefore": 0.073,
+   "levelBefore": 0.0691,
    "levelMuted": 0,
    "pressed": "true"
   },
   "smoothness": {
-   "frames": 354,
+   "frames": 366,
    "frameIntervalMs": {
     "median": 16.7,
-    "p95": 17.6,
-    "max": 56.4
+    "p95": 16.9,
+    "max": 18.3
    },
    "clockVersusWallPerFrameMs": {
-    "median": 0.09,
-    "p95": 0.29,
-    "max": 3.31
+    "median": 0.06,
+    "p95": 0.24,
+    "max": 0.62
    },
    "framesWhereTimeStoodStill": 0,
    "framesWhereTimeWentBack": 0,
@@ -3748,18 +3753,18 @@
     "framesMovingBackwards": 0
    }
   },
-  "samples": 347,
+  "samples": 329,
   "audioClockDriftSeconds": {
    "min": -0.001,
-   "max": 0.024
+   "max": 0.016
   },
   "pictureBehindAudioSeconds": {
-   "median": 0.022,
-   "max": 1.352,
+   "median": 0.017,
+   "max": 0.384,
    "note": "picture time is read from the audio clock on every frame; the offset seen here is the age of the last painted frame in a software renderer"
   },
   "fractionOfSamplesWithSound": 1,
-  "lastAudioTime": 93.59,
+  "lastAudioTime": 93.58,
   "filmSeconds": 93.714,
   "ended": true,
   "pictureTimeAtEnd": 93.714,

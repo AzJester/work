@@ -114,6 +114,8 @@
   document.addEventListener('fullscreenchange', relayout);
   document.addEventListener('webkitfullscreenchange', relayout);
   if (window.ResizeObserver) new ResizeObserver(relayout).observe(stage);
+  // The layout is measured from real text. A face that arrives after the first layout changes those measurements.
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', relayout);
 
   (async () => {
     try { await Promise.race([AstrionFilm.fonts(), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* fall back to system faces */ }
