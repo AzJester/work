@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { operatorOf } from '../phx-digital-twin/adsb.js';
-import { harborRole, harborGroup, landing, landsIn, runwayEnds } from '../phx-digital-twin/data/runtime/skyharbor.js';
+import { harborRole, harborGroup, landing, landsIn, runwayEnds, worthWatching } from '../phx-digital-twin/data/runtime/skyharbor.js';
 
 const FT=.3048, KT=.514444;
 const ends=runwayEnds(JSON.parse(readFileSync(new URL('../phx-digital-twin/data/airport.json',import.meta.url))));
@@ -89,4 +89,17 @@ test('the time to landing is worded as an estimate',()=>{
   assert.equal(landsIn(70),'Lands in about 1 min');
   assert.equal(landsIn(250),'Lands in about 4 min');
   assert.equal(landsIn(null),'');
+});
+
+test('an unattended camera looks at what moves near the field, then at the closest Sky Harbor flight',()=>{
+  const plane=(name,x,more)=>({name,x,n:0,alt:300,live:true,moving:true,role:'arr',phase:'arr',...more});
+  const parked=plane('parked',900,{moving:false,role:'ground',phase:'stop',liveSpot:'Near C11 (inferred)'});
+  const cruise=plane('cruise',4000,{alt:10000,role:null}),far=plane('far',40000,{alt:3000}),closer=plane('closer',21000,{alt:1500});
+  const near=plane('near',5000),taxi=plane('taxi',700,{role:'ground',alt:0});
+  const names=(fleet,current)=>worthWatching(fleet,current).map(a=>a.name);
+  assert.deepEqual(names([parked,cruise,far,near,taxi]),['near','taxi']);
+  assert.deepEqual(names([parked,cruise,far,closer]),['closer']);
+  // The next shot is another aircraft.
+  assert.deepEqual(names([parked,cruise,far,closer],closer),['far']);
+  assert.deepEqual(names([parked,cruise]),[]);
 });

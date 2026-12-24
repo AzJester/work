@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { launchTwin, liveFeed, useTwinGraphics, pauseGpuAfterFirstFrame } from './phx-support.mjs';
+import { launchTwin, liveFeed, useTwinGraphics, pauseGpuAfterFirstFrame, twinURL } from './phx-support.mjs';
 
 useTwinGraphics();
 test.use({hasTouch:true,viewport:{width:390,height:650}});
@@ -439,6 +439,33 @@ test.describe('on a desktop',()=>{
     await expect(page.locator('#bar')).toBeHidden();
     await page.getByRole('button',{name:'Show panels'}).click();
     await expect(page.locator('#bar')).toBeVisible();
+  });
+
+  test('the 2D plan draws live aircraft, names them and says when positions are missing',async({page,baseURL})=>{
+    const feed=await liveFeed(page,baseURL,[
+      {flight:'SWA490',type:'B738',x:841,n:-3,track:90,gs:0,ground:true},
+      {flight:'SWA1180',type:'B38M',x:1900,n:726,msl:1290,track:270,gs:140,rate:-740},
+      {flight:'AAL2053',type:'A321',x:31000,n:4000,msl:7600,track:262,gs:240,rate:-900},
+    ]);
+    const words=page.locator('#plan-traffic'),canvas=page.locator('#plan canvas');
+    // White pixels where SWA490 stands.
+    const drawn=()=>canvas.evaluate(c=>{
+      const scale=Math.min(c.clientWidth/5600,c.clientHeight/3200),dpr=c.width/c.clientWidth;
+      const at=[c.clientWidth/2+841*scale-6,c.clientHeight/2+3*scale-6].map(v=>v*dpr);
+      const {data}=c.getContext('2d').getImageData(...at,12*dpr,12*dpr);
+      return data.reduce((sum,_,i)=>sum+(i%4===0&&Math.min(data[i],data[i+1],data[i+2])>235),0);
+    });
+    feed.lost=true;
+    await page.goto(twinURL(baseURL,feed.query+'&plan=1'));
+    await expect(words).toHaveText('No live aircraft right now. Trying again');
+    expect(await drawn()).toBe(0);
+    feed.lost=false;
+    await expect(words).toHaveText('Live, 2 aircraft here sending a position',{timeout:15000});
+    await expect(canvas).toHaveAttribute('aria-label','North-up airport plan. SWA490 on the ground, SWA1180 in the air');
+    await expect.poll(drawn).toBeGreaterThan(25);
+    await expect(page.locator('#plan-credit a')).toHaveAttribute('href','https://adsb.fi');
+    await page.goto(twinURL(baseURL,'traffic=sim&vector=1&plan=1'));
+    await expect(words).toHaveText('Simulated aircraft are in the 3D view');
   });
 
   test('a flight shows its usual route, and none when the aircraft disagrees with the list',async({page,baseURL})=>{

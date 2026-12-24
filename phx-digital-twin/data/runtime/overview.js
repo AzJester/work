@@ -1,5 +1,6 @@
 import { standCatalog, everyGate } from './stands.js';
 import { coreURL, photoURL, surveyLabel } from './imagery.js';
+import { feedCredit } from './feed.js';
 
 // Shared north-up projection. Work in CSS pixels so pointer gestures and labels
 // stay consistent across display densities. The plan never depends on WebGL.
@@ -127,6 +128,30 @@ export function mapCanvas(canvas,ap,view={},photo=null) {
   return {ctx,w,h,scale,screen,label,resetLabels(){boxes.length=baseLabelCount;}};
 }
 
+// Paint the ground once for each view. Later frames of the same view copy it
+// back, so moving aircraft cost little on a machine without a graphics card.
+export function mapPainter(canvas,ap) {
+  const ground=document.createElement('canvas');
+  let held=null,last='';
+  return (view={},photo=null)=>{
+    const key=[view.x,view.n,view.zoom,canvas.clientWidth,canvas.clientHeight,Math.min(devicePixelRatio,2),!!photo].join();
+    if(held?.key===key){
+      const {ctx}=held;
+      ctx.save();ctx.resetTransform();ctx.drawImage(ground,0,0);ctx.restore();
+      held.resetLabels();
+      return held;
+    }
+    const map={...mapCanvas(canvas,ap,view,photo),key};
+    if(last===key){
+      ground.width=canvas.width;ground.height=canvas.height;
+      ground.getContext('2d').drawImage(canvas,0,0);
+      held=map;
+    }
+    last=key;
+    return map;
+  };
+}
+
 export async function overview(reason=''){
   const root=document.getElementById('app');
   root.innerHTML=`
@@ -144,6 +169,8 @@ export async function overview(reason=''){
         #plan #map-3d{color:#131719;background:var(--accent)}
         #plan footer{font-size:13px;color:#ccd8df}
         #plan output{font-family:var(--f-mono);font-size:12px}
+        #plan #plan-traffic{font-size:13px;color:#ccd8df;margin-top:3px;min-height:17px}
+        #plan footer a{color:inherit}
         #plan .map-tools{gap:5px}
         #plan select{width:min(175px,42vw)}
         #plan button:disabled{opacity:.52}
@@ -155,7 +182,7 @@ export async function overview(reason=''){
           #plan select{flex:1;min-width:0}
         }
       </style>
-      <header><div><strong>KPHX</strong> · Sky Harbor · 2D plan</div>
+      <header><div><div id="plan-title"><strong>KPHX</strong> · Sky Harbor · 2D plan</div><div id="plan-traffic"></div></div>
         <div class="map-tools">
           <select aria-label="Focus on terminal, runway or gate" disabled></select>
           <button id="map-out" aria-label="Zoom out">−</button><button id="map-in" aria-label="Zoom in">+</button>
@@ -166,12 +193,12 @@ export async function overview(reason=''){
       <canvas tabindex="0" aria-label="North-up airport plan" aria-describedby="plan-hint"></canvas>
       <footer>
         <output>Loading airport geometry…</output>
-        <span id="plan-hint">Drag or use arrow keys · Pinch or use + / − · Home resets</span>
-        <span><span id="plan-photo"></span>Traffic off · Not for navigation</span>
+        <span id="plan-hint">Drag or use arrow keys · Scroll, pinch or use + / − · Home resets</span>
+        <span><span id="plan-credit"></span><span id="plan-photo"></span>Not for navigation</span>
       </footer>
     </main>`;
   const $=s=>root.querySelector(s),canvas=$('canvas'),select=$('select');
-  if(reason) $('#plan header div').append(' · '+reason);
+  if(reason) $('#plan-title').append(' · '+reason);
   $('#map-3d').onclick=()=>{
     const url=new URL(location.href);url.searchParams.delete('plan');location.assign(url);
   };
@@ -194,7 +221,8 @@ export async function overview(reason=''){
   const free=new Option('Free view','free');free.disabled=true;select.add(free);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const terminals=places.filter(p=>p.name.startsWith('Terminal'));
-  let view=places[0],photo=null,queued=false,motion=null;
+  const paint=mapPainter(canvas,ap);
+  let view=places[0],photo=null,queued=false,motion=null,flights=null;
   function draw(now){
     queued=false;
     if(!canvas.clientWidth || !canvas.clientHeight)return;
@@ -204,7 +232,8 @@ export async function overview(reason=''){
       if(view===to)motion=null;
       else {motion.last=now;repaint();}
     }
-    const {ctx,w,h,scale,screen,label}=mapCanvas(canvas,ap,view,photo);
+    const map=paint(view,photo),{ctx,w,h,scale,screen,label}=map;
+    const writeTags=flights?.(map);
     if(view.zoom<3){
       ctx.globalAlpha=Math.min(1,(3-view.zoom)*2);
       for(const p of terminals){
@@ -218,6 +247,7 @@ export async function overview(reason=''){
       ctx.lineWidth=2;ctx.strokeStyle='#ffcb6d';ctx.beginPath();ctx.arc(u,v,10,0,2*Math.PI);ctx.stroke();
       label(view.name,u,v-22,'#ffcb6d',14,true);
     }
+    writeTags?.();
     if(view.zoom>1.4){
       ctx.globalAlpha=Math.min(1,(view.zoom-1.4)*4);
       for(const p of places){
@@ -297,6 +327,15 @@ export async function overview(reason=''){
     $('#plan-photo').textContent='USDA NAIP · '+surveyLabel+' · ';
     repaint();
   };
-  if(!new URLSearchParams(location.search).has('vector'))image.src=photoURL('photo_airfield_4k.webp');
+  const params=new URLSearchParams(location.search);
+  if(!params.has('vector'))image.src=photoURL('photo_airfield_4k.webp');
   draw();
+  // The plan is of use without its aircraft, so they load after it.
+  const say=text=>{const line=$('#plan-traffic');if(line.textContent!==text)line.textContent=text;};
+  if(params.get('traffic')==='sim')say('Simulated aircraft are in the 3D view');
+  else import('./plan-traffic.js').then(({installPlanTraffic})=>{
+    flights=installPlanTraffic({say,repaint,still:()=>reduced.matches,
+      describe:list=>canvas.setAttribute('aria-label','North-up airport plan. '+(list||'No aircraft')),
+      credit:source=>$('#plan-credit').replaceChildren(feedCredit(source),' · ')});
+  }).catch(()=>say('Live aircraft could not load'));
 }

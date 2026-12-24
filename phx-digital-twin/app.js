@@ -15,7 +15,8 @@ import { guideways, railProfile, stationStops } from './data/runtime/skytrain.js
 import { installLayers, sceneWeather, stationLine } from './data/runtime/layers.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { trafficBoard, feedHealth, feedOutage, emergency } from './data/runtime/traffic.js';
-import { harborRole, harborGroup, landing, landsIn } from './data/runtime/skyharbor.js';
+import { feedAddress, hostOf, fetchFeed, newestReports, feedCredit } from './data/runtime/feed.js';
+import { harborRole, harborGroup, landing, landsIn, worthWatching } from './data/runtime/skyharbor.js';
 import { routeBook, routeNow } from './data/runtime/routes.js';
 import { gateMemory } from './data/runtime/gate-memory.js';
 import { placeNames } from './data/runtime/places.js';
@@ -35,8 +36,8 @@ import { baseTone, coreURL, photoURL, surveyLabel } from './data/runtime/imagery
 import { installGarages } from './data/runtime/garage.js';
 import { installTower } from './data/runtime/tower.js';
 import { installTerminalArchitecture, installBridges, parkingPoint, standAvailable } from './data/runtime/terminal.js';
-import { confirmedRunway, stampFix, turnRate, reportAge, inferStand, status as trackStatus, oldPosition, positionAge, weather, agl } from './data/runtime/fidelity.js';
-import { FIELD, localToLL, nToIcao, hex6, normalize, altitudeBias, setBaroEstimate, predict, modelKey, operatorOf, flowVote } from './adsb.js';
+import { confirmedRunway, turnRate, reportAge, inferStand, status as trackStatus, oldPosition, positionAge, weather, agl } from './data/runtime/fidelity.js';
+import { FIELD, localToLL, nToIcao, hex6, altitudeBias, setBaroEstimate, predict, modelKey, operatorOf, flowVote } from './adsb.js';
 import { livePosition, reconcile, steerLive, fixDecision } from './data/runtime/live-motion.js';
 
 const $ = (s) => document.querySelector(s);
@@ -159,13 +160,8 @@ function typeSpec(t) { const [fam, L, S, H, o] = TYPES[t]; return { t, fam, L, S
 // block the airport or override an explicit choice to stay in simulation.
 const params=new URLSearchParams(location.search);
 const startSim=params.get('traffic')==='sim';
-const DEFAULT_FEED = 'https://hqqwlkmggwgaoiyzgrhy.supabase.co/functions/v1/adsb-relay';
-const FEED_URL = (() => {
-  try { const u = new URLSearchParams(location.search).get('feed'); if (u && /^https?:\/\//.test(u)) return u; } catch { /* no query string here */ }
-  return window.PHX_TWIN_FEED || DEFAULT_FEED;
-})();
-const FEED_HOST = (() => { try { return new URL(FEED_URL).hostname; } catch { return 'feed'; } })();
-const initialFeed = startSim ? null : fetchFeed().catch(()=>null);
+const FEED_URL = feedAddress(location.search,window.PHX_TWIN_FEED), FEED_HOST = hostOf(FEED_URL);
+const initialFeed = startSim ? null : fetchFeed(FEED_URL).catch(()=>null);
 let D;
 const vectorOnly=params.has('vector');
 const software = softwareGraphics();
@@ -1842,17 +1838,6 @@ function populate() {
 // ---------------------------------------------------------------- live ADS-B feed
 // Keep reported fixes separate from the predicted and smoothed scene.
 const LIVE = { on: false, map: new Map(), timer: 0, fails: 0, lastOk: 0, src: '', bias: null, flowSeen: false, err: '', inUse: [], inUseAt: 0 };
-async function fetchFeed(timeoutMs = 12000) {
-  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), timeoutMs);
-  try {
-    const r = await fetch(FEED_URL, { cache: 'no-store', signal: ctl.signal });
-    if (!r.ok) throw new Error(`the feed answered ${r.status}`);
-    const j = await r.json();
-    j.relayStale=r.headers.get("X-Relay-Stale")==="1";
-    if (!Array.isArray(j.ac) && !Array.isArray(j.aircraft)) throw new Error('the feed returned no aircraft list');
-    return j;
-  } finally { clearTimeout(to); }
-}
 const nearestGate = (x,n,h) => inferStand(GATES,x,n,h);
 // The flight numbers and their usual cities. Without the list the card says nothing.
 let usualRoutes = null, routesAsked = false;
@@ -1934,22 +1919,14 @@ function updateLandings() {
   }
 }
 function liveIngest(j) {
-  const tNow = performance.now() / 1000, receivedMs = Date.now(), list = j.ac || j.aircraft || [];
+  const tNow = performance.now() / 1000, receivedMs = Date.now();
   const provider = j.src || FEED_HOST, age = reportAge(j,0,receivedMs);
   LIVE.snapshot=age == null ? null : tNow-age;
   LIVE.cached=!!j.relayStale;
   if (LIVE.provider !== provider) evidence.clear();
   LIVE.provider=provider;
-  const candidates=new Map(), accepted=[];
-  for (const raw of list) {
-    const r = normalize(raw);
-    if (!r) continue;
-    stampFix(r,j,provider,receivedMs,tNow);
-    if (r.seenPos > 45 || Math.hypot(r.x, r.n) > 62000) continue;
-    const other=candidates.get(r.hex);
-    if (!other || (r.fixMs ?? 0) > (other.fixMs ?? 0)) candidates.set(r.hex,r);
-  }
-  for (const r of candidates.values()) {
+  const accepted=[];
+  for (const r of newestReports(j,provider,receivedMs,tNow)) {
     const existing = LIVE.map.get(r.hex);
     const decision=fixDecision(existing?.rep,existing?.suspect,r);
     if (decision==='ignore') continue;
@@ -2023,7 +2000,7 @@ async function pollLive() {
   loadRoutes();
   const generation=++pollVersion;
   try {
-    const j = await fetchFeed();
+    const j = await fetchFeed(FEED_URL);
     if (!LIVE.on || generation!==pollVersion) return;
     liveIngest(j); LIVE.fails = 0; LIVE.lastOk = performance.now();
     if ((j.src || FEED_HOST) !== LIVE.src) { LIVE.src = j.src || FEED_HOST; syncModeUi(); }
@@ -2824,12 +2801,7 @@ function syncModeUi() {
   tod.disabled = on; $('#live').disabled = on;
   $('#flow-arr-l').textContent = on ? 'Inferred arrivals · 3 min' : 'Arrivals'; $('#flow-dep-l').textContent = on ? 'Inferred departures · 3 min' : 'Departures';
   const ct = $('#credit-traffic'); ct.textContent = on ? ' · ' : '';
-  if (on) { // the feeds ask for a credit with a link
-    const home = { 'adsb.fi': 'https://adsb.fi', 'adsb.lol': 'https://adsb.lol', 'airplanes.live': 'https://airplanes.live' }[LIVE.src];
-    const el = document.createElement(home ? 'a' : 'span'); el.textContent = LIVE.src || FEED_HOST;
-    if (home) { el.href = home; el.target = '_blank'; el.rel = 'noopener'; }
-    ct.append(el);
-  }
+  if (on) ct.append(feedCredit(LIVE.src || FEED_HOST));
   if (on) {
     setSpeed(1);setLive(true);
     if(!LIVE.flowSeen)for(const b of [$('#flow-west'),$('#flow-east')])b.setAttribute('aria-pressed','false');
@@ -2894,7 +2866,7 @@ async function setDataMode(mode) {
   if (mode==='live' && !LIVE.on) {
     feedNote('Connecting to ADS-B…',true);
     let j;
-    try { j=await fetchFeed(); }
+    try { j=await fetchFeed(FEED_URL); }
     catch {
       if(version===modeVersion)feedNote('Live ADS-B unavailable. Showing simulated traffic. Select Live ADS-B to retry.');
       return;
@@ -3089,8 +3061,8 @@ function updateCamera(dt,orbitDt=dt) {
     const director = camMode === 'director';
     shotTime += dt;
     if (!SIM.ac.includes(subject) || (director && shotTime >= 14)) {
-      const options = SIM.ac.filter(a => a.moving && a !== subject && a.alt < 1100 && Math.hypot(a.x, a.n) < 8000);
-      subject = (!director && selected) || (options.length && options[shot++ % options.length]) || SIM.ac[0];
+      const options = worthWatching(SIM.ac,subject);
+      subject = (!director && selected) || (options.length && options[shot++ % options.length]) || (SIM.ac.includes(subject) ? subject : SIM.ac[0]);
       shotTime = 0;
     }
     if (subject) {

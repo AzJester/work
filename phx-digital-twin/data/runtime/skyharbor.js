@@ -1,9 +1,10 @@
 // Which aircraft in the feed belong to Sky Harbor, and when arrivals land.
 // The feed carries neither. Both are worked out from position, height and
 // direction, so the page words them as estimates. The limits and the approach
-// path were fitted to live traffic recorded on 24 December 2026: every aircraft
-// seen to land or take off was placed correctly, and half of the landing times
-// were within 15 seconds, 95% within about a minute.
+// path were fitted to 45 minutes of live traffic on 24 December 2026. No
+// arrival was listed as a departure or the reverse. Half of the landing times
+// were within 17 seconds and 95% within 75. Aircraft landed to the east
+// throughout, so west flow uses the same limits without that check.
 import { scheduled } from './airlines.js';
 
 const DEG = Math.PI/180;
@@ -44,6 +45,14 @@ export function harborGroup(a) {
     ['taxi','taxiout','push','start','roll'].includes(a.phase) ? 'taxi' : 'gate';
   if (a.role !== 'ground') return a.role ?? null;
   return a.phase === 'stop' && /^Near /.test(a.liveSpot || '') ? 'gate' : 'taxi';
+}
+
+// What a camera without orders should show: anything that moves near the field,
+// else the closest flight that uses Sky Harbor. `current` was the last subject.
+export function worthWatching(fleet, current) {
+  const away = a => Math.hypot(a.x,a.n), others = fleet.filter(a => a !== current && a.moving);
+  const near = others.filter(a => a.alt < 1100 && away(a) < 8000);
+  return near.length ? near : others.filter(harborGroup).sort((a,b) => away(a)-away(b)).slice(0,1);
 }
 
 // Distance and time left to fly to the nearest runway end in use. An aircraft

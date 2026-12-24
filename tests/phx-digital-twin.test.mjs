@@ -158,7 +158,8 @@ test("the hosted page is generated from the artifact page and deployed with its 
   assert.equal(Number(/<meta name="phx-first-bytes" content="(\d+)">/.exec(read("phx-digital-twin/index.html"))[1]), first);
   assert.match(workflow, /cp -R[^\n]*phx-digital-twin\/index\.html[^\n]*phx-digital-twin\/adsb\.js[^\n]*phx-digital-twin\/data[^\n]*_site\/phx-digital-twin\//);
   assert.match(workflow, /supabase functions deploy adsb-relay [^\n]*--no-verify-jwt/);
-  assert.match(app, /functions\/v1\/adsb-relay/);
+  assert.match(read("phx-digital-twin/data/runtime/feed.js"), /functions\/v1\/adsb-relay/);
+  assert.match(app, /from '\.\/data\/runtime\/feed\.js'/);
 });
 
 // Reads the width and height from the frame header of a JPEG.
