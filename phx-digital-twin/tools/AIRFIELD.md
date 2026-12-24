@@ -29,7 +29,7 @@ No runway centerline lamp installation is confirmed. The scene suppresses those 
 
 The undirected geometric bake retains the original edge and node records. Before routing, the browser reattaches the nearest collinear source records to split links. Each match retains source endpoint IDs, direction, taxiway category and zone tags. The four one-way S/T source segments use a 29 m lateral match to cover adjacent painted lines on the same corridor. This is specific to the shipped geometry. Retest at every data refresh. Zone metadata supports tracing and does not constitute a clearance or a real-time availability check. The solver returns null if no directed path exists.
 
-Stable site IDs distinguish B14 east and west pending airport confirmation. The [airport lists D11 through D18](https://www.skyharbor.com/daysofgratitude/). Their model coordinates are unavailable. Neither map offers an invented location. The eight illustrative bridges remain outside the stand catalog.
+Stable site IDs distinguish B14 east and west pending airport confirmation. The [airport lists D11 through D18](https://www.skyharbor.com/daysofgratitude/), which the source airport file predates. Their stand centers, headings and bridges were read from the June 2025 photograph. Each number is that of the OpenStreetMap gate door where the bridge starts, within 5 m for all eight (Overture Maps release 2026-12-16.0). They have no pushback links, so the simulator does not park there. No aircraft had reported a position at them when they were added on December 24, 2026.
 
 Run the full data and geometry checks from the repository root.
 
