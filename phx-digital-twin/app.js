@@ -16,9 +16,11 @@ import { installLayers, sceneWeather, stationLine } from './data/runtime/layers.
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { trafficBoard, feedHealth, feedOutage, emergency } from './data/runtime/traffic.js';
 import { harborRole, harborGroup, landing, landsIn } from './data/runtime/skyharbor.js';
+import { routeBook, routeNow } from './data/runtime/routes.js';
 import { gateMemory } from './data/runtime/gate-memory.js';
 import { placeNames } from './data/runtime/places.js';
 import { deviceSettings, usesUSUnits, distance, clockText } from './data/runtime/settings.js';
+import { viewLink, readView } from './data/runtime/share.js';
 import { mst, sliderHour, atPhoenixHour, sunPosition, solarTime } from './data/runtime/clock.js';
 import { panelSurface, fuselagePrint, markings } from './data/runtime/airframe.js';
 import { typeName } from './data/runtime/aircraft-types.js';
@@ -29,7 +31,7 @@ import { cleanApron, installRamp } from './data/runtime/apron.js';
 import { desertSky } from './data/runtime/atmosphere.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { photoURL, surveyLabel } from './data/runtime/imagery.js';
+import { coreURL, photoURL, surveyLabel } from './data/runtime/imagery.js';
 import { installGarages } from './data/runtime/garage.js';
 import { installTower } from './data/runtime/tower.js';
 import { installTerminalArchitecture, installBridges, parkingPoint, standAvailable } from './data/runtime/terminal.js';
@@ -41,6 +43,7 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const store = deviceSettings(() => localStorage);
 const usUnits = () => store.get('fahrenheit',usesUSUnits(navigator.language));
+const hours12 = () => store.get('hour12',usesUSUnits(navigator.language));
 const DEG = Math.PI / 180, FT = 0.3048, KT = 0.514444;
 const LAT0 = 33.434277778, LON0 = -112.011583333, ELEV_FT = Math.round(FIELD.elevM / FT);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -166,7 +169,7 @@ const initialFeed = startSim ? null : fetchFeed().catch(()=>null);
 let D;
 const vectorOnly=params.has('vector');
 const software = softwareGraphics();
-const economy = !!window.__TWIN_LOWQ || params.has('eco') || navigator.deviceMemory <= 2;
+const economy = !!window.__TWIN_LOWQ || params.has('eco') || (store.get('economy') ?? navigator.deviceMemory <= 2);
 const compact = matchMedia('(pointer:coarse)').matches || innerWidth < 760 || economy || software;
 progress('Loading terrain and airfield geometry', .16);
 try { D = await loadAirport({vectorOnly, compact, economy}); } catch (e) { fail(`Could not load the airport data (${e.message}). Reload the page to try again.`); throw e; }
@@ -1285,6 +1288,9 @@ let simulatedFlow = params.get('flow') === 'east' ? 'east' : 'west';
 const SIM = { t: 0, flow: simulatedFlow, ac: [], nextId: 1, arrTimer: {}, rw: RWY.map(runwayState) };
 const acGroup = new THREE.Group(); scene.add(acGroup);
 let selected = null, camMode = 'tour';
+// What a shared address asks for. `wanted` is empty once it has been dealt with.
+const shared = readView(location.search);
+let wanted = shared.flight;
 const labelsOn = {
   mode: ['full','compact','off'].includes(store.get('tags')) ? store.get('tags') : 'compact',
   places: store.get('places') !== false
@@ -1391,7 +1397,7 @@ function rememberAtGate(ac) {
   el.innerHTML = '<div class="in"><span class="cs"><span></span><small></small></span></div>';
   const label = new CSS2DObject(el); label.position.set(0,ac.T.H+5,0); label.visible = false; obj.add(label);
   const heard = Date.now()-(performance.now()/1000-ac.rep.t)*1000;
-  const words = 'last heard '+clockText(mst(heard),usUnits(),false);
+  const words = 'last heard '+clockText(mst(heard),hours12(),false);
   el.querySelector('.cs>span').textContent = ac.callsign; el.querySelector('small').textContent = words;
   const record = {hex:ac.hex, stand:ac.stand.standId, x:ac.x, n:ac.n, radius:aircraftRadius(ac.T), heard:heard/1000,
     obj, contact, label, words:ac.callsign+', '+ac.op.name+', '+words};
@@ -1843,6 +1849,25 @@ async function fetchFeed(timeoutMs = 12000) {
   } finally { clearTimeout(to); }
 }
 const nearestGate = (x,n,h) => inferStand(GATES,x,n,h);
+// The flight numbers and their usual cities. Without the list the card says nothing.
+let usualRoutes = null, routesAsked = false;
+function setRoute(ac) {
+  if (!usualRoutes) return;
+  ac.leg = routeNow(usualRoutes,ac.leg,{flight:ac.rep.flight,role:ac.role,x:ac.rep.x,n:ac.rep.n});
+  ac.route = ac.leg.shown;
+}
+async function loadRoutes() {
+  if (routesAsked) return;
+  routesAsked = true;
+  try {
+    const answer = await fetch(coreURL('data/routes.json'));
+    if (!answer.ok) return;
+    const list = await answer.json();
+    usualRoutes = routeBook(list);
+    writeLabel($('#credit-routes'),'Virtual Radar Server standing data, '+list.built);
+    for (const ac of LIVE.map.values()) setRoute(ac);
+  } catch { /* the next visit tries again */ }
+}
 function liveIdentity(ac, r) {
   const o = operatorOf(r.flight, r.reg, r.mil), key = modelKey(r.type, r.category, KNOWN_MODELS);
   if (ac.modelKey !== key || ac.livKey !== o.liv || ac.op.code !== o.code) {
@@ -1962,6 +1987,7 @@ function liveIngest(j) {
     }
     ac.rep = r;
     ac.role = harborRole(r,ac.op,ac.role);
+    setRoute(ac);
     ac.stand = r.ground && r.hasSpeed && r.gs < 1.2 ? nearestGate(r.x, r.n, r.hdg) : null;
     const rw = r.ground ? rwyAt(r.x, r.n, 4) : -1;
     ac.liveSpot = ac.stand ? `Near ${ac.stand.displayName} (inferred)` : rw >= 0 ? `Runway ${RWY[rw].name.replace(/\b0/g, '')}` : '';
@@ -1989,6 +2015,7 @@ function schedulePoll(ms = 2000) { clearTimeout(LIVE.timer); LIVE.timer = setTim
 let modeVersion=0, pollVersion=0;
 async function pollLive() {
   if (!LIVE.on) return;
+  loadRoutes();
   const generation=++pollVersion;
   try {
     const j = await fetchFeed();
@@ -2147,7 +2174,7 @@ function releaseFlight() {
 // Picking a flight means "show me this one". A moving aircraft leaves the frame
 // within seconds, so follow it. A parked one only needs to be centered.
 function pickFlight(ac) {
-  cardClosed=false;
+  cardClosed=false; wanted='';
   if(camMode==='chase') return select(ac);
   if(ac.moving && camMode!=='follow') setCam('follow');
   select(ac);
@@ -2173,9 +2200,12 @@ function updateDetail() {
   writeLabel($('#d-lead'),lead); writeLabel($('#d-far'),far);
   $('#d-alert').hidden=!alarm;
   if(alarm) writeLabel($('#d-alert'),alarm+' · transponder code '+ac.sq);
-  $('#d-route').hidden = ac.live || !ac.dir || ac.static; // ADS-B carries no origin or destination
-  $('#d-from').textContent = ac.dir === 'out' ? 'PHX' : ac.phase === 'gate' && !ac.dir ? '—' : ac.other;
-  $('#d-to').textContent = ac.dir === 'out' ? ac.other : 'PHX';
+  const city=end=>end ? end.city+' ('+end.code+')' : 'PHX';
+  $('#d-route').hidden = ac.live ? !ac.route : !ac.dir || ac.static;
+  $('#d-from').textContent = ac.live ? city(ac.route?.from) : ac.dir === 'out' ? 'PHX' : ac.other;
+  $('#d-to').textContent = ac.live ? city(ac.route?.to) : ac.dir === 'out' ? ac.other : 'PHX';
+  $('#d-usual').hidden = !ac.live || !ac.route;
+  if(ac.route) writeLabel($('#d-usual'),'Usual route for this flight number'+(ac.route.from && ac.route.to ? ', by way of Phoenix' : ''));
   $('#d-ph').textContent = ph; $('#d-ty').textContent = typeWords(ac.type);
   $('#d-reg').textContent = ac.reg; $('#d-hex').textContent = ac.hex; $('#d-sq').textContent = ac.live ? (ac.sq || '—') : ac.engines ? ac.sq : '—';
   $('#d-gate').textContent=ac.live ? ac.liveSpot||'—' :
@@ -2402,10 +2432,10 @@ function showGoal(dt) {
   camera.lookAt(controls.target);
   if (!travel) acquiring = null;
 }
-function notice(message){
+function notice(message,ms=2400){
   clearTimeout(noticeTimer);
   $('#notice').textContent=message;
-  noticeTimer=setTimeout(()=>$('#notice').textContent='',2400);
+  noticeTimer=setTimeout(()=>$('#notice').textContent='',ms);
 }
 function pauseCamera(paused){
   cameraPaused=paused;
@@ -2750,8 +2780,7 @@ $('#light').onchange=()=>{ENV.lastEnvAlt=99;updateSky(clockMs);drawClock();};
 const dateLabel=new Intl.DateTimeFormat('en-US',{timeZone:'America/Phoenix',month:'short',day:'numeric',weekday:'short'});
 function drawClock(){
   const t=mst(clockMs),z=new Date(clockMs);
-  const hhmm=p2(t.getUTCHours())+':'+p2(t.getUTCMinutes());
-  $('#clk').textContent=hhmm+':'+p2(t.getUTCSeconds());
+  $('#clk').textContent=clockText(t,hours12());
   $('#clkz').textContent='MST · '+p2(z.getUTCHours())+':'+p2(z.getUTCMinutes())+'Z';
   $('#local-date').textContent=dateLabel.format(z);
   const timeLabel=!LIVE.on && physics.paused?'Paused':
@@ -2760,10 +2789,18 @@ function drawClock(){
   $('#time-state').textContent=timeLabel;
   $('#time-state').classList.toggle('shifted',!live);
   if(document.activeElement!==tod || live)tod.value=sliderHour(clockMs);
-  $('#todv').textContent=hhmm;
-  const quarter=+tod.value*60;
-  tod.setAttribute('aria-valuetext',p2(Math.floor(quarter/60))+':'+p2(quarter%60)+' MST');
+  $('#todv').textContent=clockText(t,hours12(),false);
+  tod.setAttribute('aria-valuetext',clockText(new Date(+tod.value*3600000),hours12(),false)+' MST');
 }
+function showUnits() {
+  for(const b of $$('[data-hours]'))b.setAttribute('aria-pressed',String((b.dataset.hours==='12')===hours12()));
+  for(const b of $$('[data-units]'))b.setAttribute('aria-pressed',String((b.dataset.units==='us')===usUnits()));
+  drawClock();updateWind();updateDetail();
+}
+for(const b of $$('[data-hours]'))b.onclick=()=>{store.set('hour12',b.dataset.hours==='12');showUnits();};
+for(const b of $$('[data-units]'))b.onclick=()=>{store.set('fahrenheit',b.dataset.units==='us');showUnits();};
+$('#keyboard-shortcuts').checked=store.get('shortcuts')!==false;
+$('#keyboard-shortcuts').onchange=e=>store.set('shortcuts',e.target.checked);
 function setLive(on) { live = on; $('#live').setAttribute('aria-pressed', String(on)); if (on) clockMs = Date.now(); }
 let connecting=firstPayload===pendingFeed;
 function feedNote(msg,pending=false) {
@@ -2822,7 +2859,7 @@ function updateOutage() {
   }
   if (!outageAt) {
     outageAt=now;
-    lastHeard=clockText(mst(Date.now()-outage.seconds*1000),usUnits(),false);
+    lastHeard=clockText(mst(Date.now()-outage.seconds*1000),hours12(),false);
   }
   writeLabel($('#outage-text'),'They last arrived at '+lastHeard+'. '+
     (outage.cleared ? 'Aircraft leave the map after a minute without a report. ' : '')+'This page keeps trying.');
@@ -2986,6 +3023,7 @@ $('#hint-ok').onclick=()=>{
   canvas.focus({preventScroll:true});
 };
 $('#hint').hidden=store.get('hint')==='seen';
+showUnits();
 
 // ---------------------------------------------------------------- main loop
 updateSky(clockMs);
@@ -3019,18 +3057,22 @@ function exitFilm(){
 }
 $('#film').onclick=exitFilm;
 for(const [key,id] of [['archive','surface'],['vector','vector-link'],['eco','quality'],['plan','map-link']]){
-  const url=new URL(location.href);
-  if (key==='archive') url.searchParams.delete('vector');
-  if (key==='vector') url.searchParams.delete('archive');
-  if(url.searchParams.has(key)) url.searchParams.delete(key); else url.searchParams.set(key,'1');
   const anchor=$('#'+id);
-  anchor.href=url;
-  anchor.addEventListener('click',()=>{
-    if($('#light').value==='local')url.searchParams.delete('light');
-    else url.searchParams.set('light',$('#light').value);
-    if(LIVE.on)url.searchParams.delete('traffic');
-    else if(modeVersion>0||startSim)url.searchParams.set('traffic','sim');
+  const reload=()=>{
+    const url=new URL(location.href), p=url.searchParams, on=key==='eco' ? LOWQ : p.has(key);
+    if (key==='archive') p.delete('vector');
+    if (key==='vector') p.delete('archive');
+    if (on) p.delete(key); else p.set(key,'1');
+    if($('#light').value==='local')p.delete('light');
+    else p.set('light',$('#light').value);
+    if(LIVE.on)p.delete('traffic');
+    else if(modeVersion>0||startSim)p.set('traffic','sim');
     anchor.href=url;
+  };
+  reload();
+  anchor.addEventListener('click',()=>{
+    if(key==='eco')store.set('economy',!LOWQ);
+    reload();
   });
 }
 $('#surface').textContent = archive ? 'Rebuild stands' : 'Original photo';
@@ -3239,6 +3281,7 @@ function frame(now) {
   if (uiT > 0.5) {
     uiT = 0; if (LIVE.on) refreshRunways(performance.now()/1000); updateLandings(); board.update(); updateDetail(); updateModeChip();
     drawClock();refreshReview();
+    openSharedFlight();syncAddress();
   }
   try {
     renderer.render(scene, camera);
@@ -3327,6 +3370,14 @@ places.onchange=()=>jump(places.value);
 $('#stand-view').onclick=()=>jump('gates');
 if(params.has('view'))jump(params.get('view'));
 if(params.get('camera')==='orbit')startOrbit();
+if(shared.eye){
+  setCam('orbit');
+  const at=([x,n,height],to)=>to.set(x,height,-n);
+  at(shared.eye,camera.position);at(shared.aim,controls.target);
+  lens(48);
+  controls.update();
+}else if(shared.mode==='orbit')startOrbit();
+else if(shared.mode && shared.mode!=='follow')setCam(shared.mode);
 if(reducedMotion.matches && ['tour','orbit'].includes(camMode))pauseCamera(true);
 started = true;
 if(vectorOnly) $('#surface-note').textContent='Vector pavement on regional imagery. Buildings, bridges and movements are modeled.';
@@ -3397,6 +3448,47 @@ function retryImagery() {
 retryPhotos.onclick=retryImagery;
 window.addEventListener('online', retryImagery);
 imageryStatus();
+// Keep the address on the current view, so that a bookmark or a reload comes
+// back to it. Everything else in the address stays as this visitor has it.
+const viewState=()=>{
+  const flight=LIVE.on && selected ? selected.callsign : '', p=camera.position, t=controls.target;
+  return {flight, mode:camMode==='follow' && !flight ? 'orbit' : camMode, light:$('#light').value,
+    eye:[p.x,-p.z,p.y], aim:[t.x,-t.z,t.y], simulated:!LIVE.on && (modeVersion>0||startSim)};
+};
+let addressNext='', addressAt=0;
+function syncAddress() {
+  if(wanted || connecting || travel)return;
+  const url=new URL(location.href), view=new URL(viewLink(location.href,viewState())).searchParams;
+  for(const key of ['flight','cam','at','light'])
+    if(view.has(key))url.searchParams.set(key,view.get(key)); else url.searchParams.delete(key);
+  // Wait for the camera to stand still. A view that keeps turning is noted
+  // every five seconds.
+  const still=url.href===addressNext;
+  addressNext=url.href;
+  if(url.href===location.href || !still && performance.now()-addressAt<5000)return;
+  addressAt=performance.now();
+  try{history.replaceState(history.state,'',url);}catch{/* a sandboxed frame has no history */}
+}
+$('#copy-link').onclick=async()=>{
+  const link=viewLink(location.href,viewState());
+  try{await navigator.clipboard.writeText(link);notice('Link copied. It opens this view.',4000);}
+  catch{prompt('Copy this link to share the view:',link);}
+};
+// A shared flight is looked for in the first answers from the feed.
+let sought=0;
+function openSharedFlight() {
+  if(!wanted || connecting)return;
+  const flight=wanted, ac=LIVE.on && SIM.ac.find(a=>a.callsign===flight);
+  sought||=performance.now();
+  if(ac){
+    if(shared.eye || shared.mode==='chase'){wanted='';select(ac);if(shared.mode==='chase')setCam('chase');}
+    else pickFlight(ac);
+  }else if(!LIVE.on || performance.now()-sought>6000){
+    wanted='';
+    notice(LIVE.on ? flight+' is not in the live feed now. It may have landed or be out of range.' :
+      flight+' cannot be shown without live positions.',9000);
+  }
+}
 function sessionSnapshot(){
   return {
     time:clockMs, capturedMs:Date.now(), source: LIVE.on ? LIVE.src : 'Simulation',

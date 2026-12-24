@@ -75,6 +75,7 @@ test('Scene leaves controls visible, camera keys respect focus and dialogs, and 
   await page.keyboard.press('Escape');
   await expect(canvas).toBeFocused();
   await scene.press('Enter');
+  await page.locator('#advanced>summary').press('Enter');
   await page.locator('#move-camera').press('Enter');
   await expect(page.locator('#camera-pad')).toBeVisible();
   await page.keyboard.press('/');
@@ -350,5 +351,124 @@ test.describe('on a desktop',()=>{
     feed.flights.push({hex:'a1b213',flight:'AFR68',type:'B772',x:1571,n:19,track:90,gs:0,ground:true});
     await expect(page.locator('#chip-count')).toHaveText('7 aircraft');
     await expect(tag).toHaveCount(0);
+  });
+
+  const reopen=async(page,url)=>{
+    await (url ? page.goto(url,{waitUntil:'domcontentloaded'}) : page.reload({waitUntil:'domcontentloaded'}));
+    await expect(page.locator('#gl')).toHaveAttribute('data-rendered','true',{timeout:60_000});
+    await expect(page.locator('#loading')).toBeHidden({timeout:60_000});
+  };
+
+  test('the address holds the view and the flight, and Copy link leaves this visitor’s settings out',async({page,baseURL,context})=>{
+    await context.grantPermissions(['clipboard-read','clipboard-write']);
+    const feed=await liveFeed(page,baseURL,FLIGHTS);
+    const address=()=>new URL(page.url()).searchParams;
+    const copied=async()=>{
+      await page.locator('#copy-link').click();
+      await expect(page.locator('#notice')).toContainText('Link copied');
+      return new URL(await page.evaluate(()=>navigator.clipboard.readText())).searchParams;
+    };
+    const aim=()=>page.evaluate(()=>window.__twin.controls.target.toArray());
+    await launchTwin(page,baseURL,feed.query);
+    await page.locator('#places').selectOption('t4');
+    await expect.poll(()=>address().get('at'),{timeout:15_000}).toMatch(/^(-?\d+_){5}-?\d+$/);
+    const before=await aim(), link=await copied();
+    expect(link.get('at')).toBe(address().get('at'));
+    for(const key of ['feed','eco'])expect(link.has(key)).toBe(false);
+    await reopen(page);
+    const after=await aim();
+    for(let i=0;i<3;i++)expect(Math.abs(after[i]-before[i])).toBeLessThan(2);
+
+    await page.locator('#tbtn').click();
+    await page.locator('#aircraft-search').fill('aa2053');
+    await page.locator('#aircraft-search').press('Enter');
+    await expect.poll(()=>address().get('flight')).toBe('AAL2053');
+    expect((await copied()).get('cam')).toBe('follow');
+    await reopen(page);
+    await expect(page.locator('#d-cs')).toHaveText('AAL2053');
+    await expect(page.locator('#d-follow')).toHaveAttribute('aria-pressed','true');
+
+    // A flight that has gone gets a sentence, not a silent airport view.
+    const old=new URL(page.url());
+    old.searchParams.set('flight','SWA9999');
+    await reopen(page,old.href);
+    await expect(page.locator('#notice')).toContainText('SWA9999 is not in the live feed',{timeout:20_000});
+    await expect(page.locator('#detail')).toBeHidden();
+  });
+
+  test('time, units and economy rendering are remembered on this device',async({page,baseURL})=>{
+    const feed=await liveFeed(page,baseURL,FLIGHTS), clock=page.locator('#clk'), far=page.locator('#d-far');
+    await launchTwin(page,baseURL,feed.query.replace('eco=1&','')+'&flight=AAL2053');
+    // The browser is set to English (United States).
+    await expect(clock).toHaveText(/^\d{1,2}:\d\d:\d\d [AP]M$/);
+    await expect(far).toHaveText(/ mi to go$/);
+    await page.locator('#studio>summary').click();
+    await page.locator('[data-hours="24"]').click();
+    await page.locator('[data-units=metric]').click();
+    await expect(clock).toHaveText(/^\d\d:\d\d:\d\d$/);
+    await expect(far).toHaveText(/ km to go$/);
+    await reopen(page);
+    await expect(clock).toHaveText(/^\d\d:\d\d:\d\d$/);
+    await expect(far).toHaveText(/ km to go$/);
+
+    const reloaded=page.waitForEvent('load');
+    await page.locator('#studio>summary').click();
+    await page.locator('#advanced>summary').click();
+    await page.locator('#quality').click();
+    await reloaded;
+    await expect(page.locator('#gl')).toHaveAttribute('data-rendered','true',{timeout:60_000});
+    await expect(page.locator('#quality')).toHaveText('Full detail');
+    await page.goto(new URL('/phx-digital-twin/?vector=1&traffic=sim',baseURL).href,{waitUntil:'domcontentloaded'});
+    await expect(page.locator('#gl')).toHaveAttribute('data-rendered','true',{timeout:60_000});
+    await expect(page.locator('#quality')).toHaveText('Full detail');
+  });
+
+  test('Scene keeps the everyday controls in view and the rest under Advanced',async({page,baseURL})=>{
+    await launchTwin(page,baseURL,'traffic=sim&eco=1&vector=1');
+    await page.locator('#studio>summary').click();
+    const scene=page.locator('#studio'), main=scene.locator('button:visible,select:visible,a:visible,input:visible');
+    await expect(scene.getByRole('button',{name:'Auto camera'})).toBeVisible();
+    for(const id of ['review','map-link','layers-open','atmosphere'])await expect(page.locator('#'+id)).toBeVisible();
+    for(const id of ['tod','flow-west','sim-pause','run-open','move-camera','quality','vector-link'])await expect(page.locator('#'+id)).toBeHidden();
+    // It was 28 controls. Four of these switches are one choice each.
+    expect(await main.count()).toBeLessThanOrEqual(16);
+    await page.locator('#advanced>summary').click();
+    for(const id of ['tod','flow-west','sim-pause','run-open','move-camera','quality','vector-link'])await expect(page.locator('#'+id)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button',{name:'Hide panels'}).click();
+    await expect(page.locator('#bar')).toBeHidden();
+    await page.getByRole('button',{name:'Show panels'}).click();
+    await expect(page.locator('#bar')).toBeVisible();
+  });
+
+  test('a flight shows its usual route, and none when the aircraft disagrees with the list',async({page,baseURL})=>{
+    const feed=await liveFeed(page,baseURL,[
+      {flight:'SWA1180',type:'B38M',x:9000,n:726,msl:2600,track:270,gs:140,rate:-740},
+      {flight:'DAL88',type:'B739',x:-9000,n:2500,msl:5200,track:285,gs:250,rate:2100},
+      // Listed from Boise, which is north. This one comes in from the east.
+      {flight:'AAL2053',type:'A321',x:45000,n:4000,msl:9800,track:264,gs:240,rate:-900},
+    ]);
+    await page.route(/\/data\/routes\.json/,route=>route.fulfill({json:{built:'2026-12-01',
+      airports:[['LAS','Las Vegas',36.08,-115.15],['BNA','Nashville',36.12,-86.68],['BOI','Boise',43.56,-116.22]],
+      routes:{SWA1180:[1,-1],DAL88:[-1,0],AAL2053:[2,-1]}}}));
+    await launchTwin(page,baseURL,feed.query);
+    await page.locator('#tbtn').click();
+    const search=page.locator('#aircraft-search'), names=page.locator('#tlist .cs'), route=page.locator('#d-route');
+    await expect(names).toHaveText(['SWA1180','AAL2053','DAL88']);
+    await expect(page.locator('#tlist button').first()).toContainText('from Nashville');
+    await expect(page.locator('#tlist')).not.toContainText('Boise');
+    await search.fill('nashville');
+    await expect(names).toHaveText(['SWA1180']);
+    await search.press('Enter');
+    await expect(route).toHaveText(/Nashville \(BNA\)\s*PHX/);
+    await expect(page.locator('#d-usual')).toHaveText('Usual route for this flight number');
+    await search.fill('dal88');
+    await search.press('Enter');
+    await expect(route).toHaveText(/PHX\s*Las Vegas \(LAS\)/);
+    await search.fill('aa2053');
+    await search.press('Enter');
+    await expect(page.locator('#d-cs')).toHaveText('AAL2053');
+    await expect(route).toBeHidden();
+    await expect(page.locator('#d-usual')).toBeHidden();
   });
 });

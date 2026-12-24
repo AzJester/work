@@ -3,6 +3,7 @@ import { oldPosition } from './fidelity.js';
 import { harborGroup, landsIn } from './skyharbor.js';
 import { soldAs, terminalOf, ticketCodes } from './airlines.js';
 import { typeName } from './aircraft-types.js';
+import { routeWords } from './routes.js';
 
 // Age refers to the source snapshot. Individual fixes can be older.
 // Keep the spoken status separate so a ticking clock does not interrupt users.
@@ -64,7 +65,8 @@ export function matchesText(a, query) {
   }
   const terminal = /^T(?:ERM(?:INAL)?)?\s*([34])$/.exec(query);
   if (terminal) return terminalFor(a) === Number(terminal[1]);
-  const fields = [a.type, typeName(a.type), a.callsign, a.reg, a.op.name, a.op.code, place, place && 'Gate '+place]
+  const ends = [a.route?.from, a.route?.to].filter(Boolean).flatMap(end => [end.city, end.code]);
+  const fields = [a.type, typeName(a.type), a.callsign, a.reg, a.op.name, a.op.code, place, place && 'Gate '+place, a.other, ...ends]
     .filter(Boolean).map(value => String(value).toUpperCase());
   const known = word => fields.some(value => value.includes(word)) || (word.length >= 3 && String(a.hex || '').startsWith(word));
   return known(query) || query.split(/\s+/).every(known);
@@ -167,14 +169,15 @@ export function trafficBoard({fleet,isLive,scope,saveScope,selected,phaseOf,alti
       const pressed=String(a===selected());
       if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);
       if(b.classList.contains('old')!==!!age)b.classList.toggle('old',!!age);
-      const title=[a.callsign,a.op.name,typeName(a.type)||a.type,a.reg,age,position].filter(Boolean).join(' · ');
+      const route=routeWords(a.route);
+      const title=[a.callsign,route,a.op.name,typeName(a.type)||a.type,a.reg,age,position].filter(Boolean).join(' · ');
       if(b.title!==title)b.title=title;
       const [call,type,pill,operator,pos]=b.children;
       assign(call,a.callsign);
       assign(type,a.type);
       assign(pill,phase);
       if(pill.className!=='pill '+cls)pill.className='pill '+cls;
-      assign(operator,(age ? age+' · ' : '')+(a.op.name||a.reg||'Unknown'));
+      assign(operator,[age,route,a.op.name||a.reg||'Unknown'].filter(Boolean).join(' · '));
       assign(pos,position);
       if(list.children[i]!==row){
         const focused=b===document.activeElement;

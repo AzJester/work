@@ -38,3 +38,10 @@ test('a damaged link opens the normal page',()=>{
     assert.equal(view.mode,'',text);
   }
 });
+
+test('a link carries the lighting that was chosen, and drops one that was put back',()=>{
+  const light=link=>new URL(link).searchParams.get('light');
+  assert.equal(light(viewLink(page,{light:'night'})),'night');
+  assert.equal(light(viewLink(page+'?light=dusk',{light:'local'})),null);
+  assert.equal(light(viewLink(page+'?light=dusk',{light:'gold'})),'gold');
+});

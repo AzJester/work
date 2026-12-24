@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="3D digital twin of Phoenix Sky Harbor International Airport (KPHX) with live ADS-B traffic. Unofficial visualization, not for navigation or operational use.">
-<meta name="phx-build" content="49d9f9c551156517">
+<meta name="phx-build" content="c9c0ddb0f6354f8e">
 <meta name="theme-color" content="#081014">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font-size:14px}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>PHX Sky Harbor Twin</title>
@@ -121,6 +121,7 @@ a{color:inherit}
 #d-next{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px}
 #d-lead{font-size:17px;font-weight:600;line-height:1.25}
 #d-far{color:var(--dim);font-size:13px}
+#d-usual{color:var(--dim);font-size:12px;margin-top:-6px}
 .route{display:flex;align-items:center;gap:6px;font:13px var(--f-mono)}
 .route i{height:1px;flex:1;background:var(--line)}
 .metrics{display:grid;grid-template-columns:1.3fr 1fr .8fr;gap:5px}
@@ -158,6 +159,7 @@ a{color:inherit}
 .tools{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 12px}
 .tools a{text-decoration:none;text-align:center;display:grid;place-items:center}
 #studio .grp,.flowrow,#atmosphere,#station,#live-explain{margin-top:8px}
+#studio .grp .seg{flex:0 1 190px}
 #studio .seg button{min-height:34px;padding:6px 12px}
 #atmosphere{width:100%}
 #station,#studio p{line-height:1.45;color:var(--dim)}
@@ -243,7 +245,7 @@ kbd{color:var(--accent)}
   :root{--pad:10px;--bottom:calc(25px + env(safe-area-inset-bottom));--dock:calc(var(--bottom) + 105px)}
   #ident{padding:10px;gap:6px}
   #ident h1{font-size:16px}
-  #facts,#hint{display:none}
+  #facts,#hint,#copy-link{display:none}
   #outage{top:calc(var(--top) + 114px);left:var(--left);right:var(--right)}
   #rightcol{display:contents}
   #ops{position:absolute;top:var(--top);right:var(--right);min-width:0;gap:5px;padding:8px;max-width:44vw}
@@ -433,6 +435,7 @@ kbd{color:var(--accent)}
       <p id="d-next"><b id="d-lead"></b><span id="d-far"></span></p>
       <p id="d-summary"></p>
       <div class="route" id="d-route"><span id="d-from">—</span><i></i><span id="d-to">—</span></div>
+      <p id="d-usual" title="ADS-B does not report origin or destination. This comes from a public list, which can be out of date." hidden></p>
       <div class="metrics">
         <div><span id="d-alt-label">Altitude MSL</span><b id="d-alt">—</b></div>
         <div><span>Speed</span><b id="d-gs">—</b></div>
@@ -481,7 +484,7 @@ kbd{color:var(--accent)}
   <section id="traffic" class="panel closed" aria-label="Traffic">
     <header>
       <div class="hd"><h2>Traffic</h2><button id="close-traffic" class="x" aria-label="Close traffic">×</button></div>
-      <input type="search" id="aircraft-search" aria-label="Search by flight number, airline, terminal, gate, aircraft, registration or ICAO address" aria-describedby="traffic-help" placeholder="AA 2053, Delta, gate B12, Boeing" autocomplete="off">
+      <input type="search" id="aircraft-search" aria-label="Search by flight number, city, airline, terminal, gate, aircraft, registration or ICAO address" aria-describedby="traffic-help" placeholder="AA 2053, Denver, gate B12, Boeing" autocomplete="off">
       <div class="seg" id="scope" role="group" aria-label="Which traffic to list">
         <button data-scope="phx" aria-pressed="true">Sky Harbor</button>
         <button data-scope="all" aria-pressed="false">All traffic</button>
@@ -538,94 +541,110 @@ kbd{color:var(--accent)}
       </select>
     </div>
     <button class="btn" id="tbtn" aria-controls="traffic" aria-expanded="false" title="Find an aircraft (/)">Traffic</button>
-    <button class="btn" id="cinema" title="Hide panels (C)">Cinema</button>
+    <button class="btn" id="copy-link" title="Copy a link to this view">Copy link</button>
+    <button class="btn" id="cinema" title="Hide the panels (C)">Hide panels</button>
   </nav>
 
   <details class="panel" id="studio">
     <summary><svg aria-hidden="true" width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 5h16M1 13h16"/><circle cx="6" cy="5" r="2" fill="#15212c"/><circle cx="12" cy="13" r="2" fill="#15212c"/></svg>Scene</summary>
     <div class="tools">
-      <button data-cam="director" aria-pressed="false">Director</button><button id="review">Replay</button>
-      <a id="map-link" href="?plan=1">2D plan</a><button id="stand-view">Gate E9</button>
-      <button id="run-open" aria-haspopup="dialog">Review tools</button>
-      <button id="layers-open" aria-haspopup="dialog">Layers &amp; routes</button>
-      <button id="move-camera" aria-haspopup="dialog" aria-controls="camera-pad">Move camera</button>
+      <button data-cam="director" aria-pressed="false">Auto camera</button><button id="review">Replay</button>
+      <a id="map-link" href="?plan=1">2D plan</a><button id="layers-open" aria-haspopup="dialog">Layers &amp; routes</button>
     </div>
-    <div class="prefs">
-      <div class="grp"><span class="eyebrow">Tags</span>
-        <div class="seg" role="group" aria-label="Aircraft tags">
-          <button data-lbl="full" aria-pressed="false">Full</button>
-          <button data-lbl="compact" aria-pressed="false">Callsign</button>
-          <button data-lbl="off" aria-pressed="true">Off</button>
-        </div>
+    <div class="grp"><span class="eyebrow">Aircraft tags</span>
+      <div class="seg" role="group" aria-label="Aircraft tags">
+        <button data-lbl="full" aria-pressed="false">Full</button>
+        <button data-lbl="compact" aria-pressed="true">Callsign</button>
+        <button data-lbl="off" aria-pressed="false">Off</button>
       </div>
-      <div class="grp"><span class="eyebrow">Place names</span>
-        <div class="seg" role="group" aria-label="Place names">
-          <button data-places="on" aria-pressed="true">On</button>
-          <button data-places="off" aria-pressed="false">Off</button>
-        </div>
+    </div>
+    <div class="grp"><span class="eyebrow">Place names</span>
+      <div class="seg" role="group" aria-label="Place names">
+        <button data-places="on" aria-pressed="true">On</button>
+        <button data-places="off" aria-pressed="false">Off</button>
       </div>
-      <h3>Airport weather</h3>
-      <div id="station">Checking KPHX weather</div>
-      <div id="scene-weather" role="status"></div>
-      <select id="atmosphere" aria-label="Atmosphere">
-        <option value="auto">Use station weather</option>
-        <option value="clear">Clear desert · preset</option>
-        <option value="dust">Dust haze · preset</option>
-        <option value="rain">Wet pavement · preset</option>
-      </select>
-      <div class="weather-actions">
-        <button id="match-weather">Match sky &amp; wind to KPHX</button>
-        <button id="sim-wind" hidden>Use sim wind</button>
+    </div>
+    <div class="grp"><span class="eyebrow">Clock</span>
+      <div class="seg" role="group" aria-label="Clock">
+        <button data-hours="12" aria-pressed="true">12-hour</button>
+        <button data-hours="24" aria-pressed="false">24-hour</button>
+      </div>
+    </div>
+    <div class="grp"><span class="eyebrow">Units</span>
+      <div class="seg" role="group" aria-label="Units">
+        <button data-units="us" aria-pressed="true">°F, miles</button>
+        <button data-units="metric" aria-pressed="false">°C, km</button>
+      </div>
+    </div>
+    <h3>Airport weather</h3>
+    <div id="station">Checking KPHX weather</div>
+    <div id="scene-weather" role="status"></div>
+    <select id="atmosphere" aria-label="Atmosphere">
+      <option value="auto">Use station weather</option>
+      <option value="clear">Clear desert · preset</option>
+      <option value="dust">Dust haze · preset</option>
+      <option value="rain">Wet pavement · preset</option>
+    </select>
+    <div class="weather-actions">
+      <button id="match-weather">Match sky &amp; wind to KPHX</button>
+      <button id="sim-wind" hidden>Use sim wind</button>
+    </div>
+    <details class="more" id="advanced"><summary>Advanced</summary>
+      <div class="tools">
+        <button id="move-camera" aria-haspopup="dialog" aria-controls="camera-pad">Move camera</button><button id="stand-view">Gate E9</button>
+        <button id="run-open" aria-haspopup="dialog">Review tools</button>
+        <a href="https://www.skyharbor.com/taxiwayu/" target="_blank" rel="noopener">Taxiway U ↗</a>
       </div>
       <h3>Runway activity</h3>
       <div class="row flowrow"><span id="flow-arr-l">Arrivals</span><b id="flow-arr">—</b></div>
       <div class="row flowrow"><span id="flow-dep-l">Departures</span><b id="flow-dep">—</b></div>
       <p id="live-explain" hidden>Runway use is inferred from recent reports. Switch to Simulated to change time, speed or flow.</p>
       <div id="sim-controls">
-      <div class="seg" role="group" aria-label="Runway flow">
-        <button id="flow-west" aria-pressed="true">West flow</button>
-        <button id="flow-east" aria-pressed="false">East flow</button>
+        <div class="seg" role="group" aria-label="Runway flow">
+          <button id="flow-west" aria-pressed="true">West flow</button>
+          <button id="flow-east" aria-pressed="false">East flow</button>
+        </div>
+        <h3>Simulation clock</h3>
+        <div class="grp"><span class="eyebrow">Time</span>
+          <button class="btn" id="live" aria-pressed="true">Now</button>
+          <input type="range" id="tod" min="0" max="23.75" step="0.25" value="12" aria-label="Time of day, Phoenix local">
+          <span id="todv">12:00</span>
+        </div>
+        <div class="grp"><span class="eyebrow">Speed</span>
+          <div class="seg" role="group" aria-label="Simulation speed">
+            <button data-spd="1" aria-pressed="true">1×</button>
+            <button data-spd="4" aria-pressed="false">4×</button>
+            <button data-spd="12" aria-pressed="false">12×</button>
+          </div>
+        </div>
+        <div class="tools"><button id="sim-pause">Pause traffic</button><button id="sim-step" disabled>Step 1/30 s</button></div>
+        <p>Pause traffic to step through a scenario. Review tools lets you restart or copy a scenario link.</p>
       </div>
-      <h3>Simulation clock</h3>
-      <div class="grp"><span class="eyebrow">Time</span>
-      <button class="btn" id="live" aria-pressed="true">Now</button>
-      <input type="range" id="tod" min="0" max="23.75" step="0.25" value="12" aria-label="Time of day, Phoenix local">
-      <span id="todv">12:00</span>
-    </div>
-    <div class="grp"><span class="eyebrow">Speed</span>
-      <div class="seg" role="group" aria-label="Simulation speed">
-        <button data-spd="1" aria-pressed="true">1×</button>
-        <button data-spd="4" aria-pressed="false">4×</button>
-        <button data-spd="12" aria-pressed="false">12×</button>
+      <h3>Rendering</h3>
+      <div class="tools">
+        <a id="surface">Original photo</a><a id="quality">Economy</a>
+        <a id="vector-link">Vector airfield</a>
       </div>
-    </div>
-      <div class="tools"><button id="sim-pause">Pause traffic</button><button id="sim-step" disabled>Step 1/30 s</button></div>
-      <p>Pause traffic to step through a scenario. Review tools lets you restart or copy a scenario link.</p>
-      </div>
-    </div>
-    <h3>Rendering</h3>
-    <div class="tools">
-      <a id="surface">Original photo</a><a id="quality">Economy</a>
-      <a id="vector-link">Vector airfield</a><a href="https://www.skyharbor.com/taxiwayu/" target="_blank" rel="noopener">Taxiway U ↗</a>
-    </div>
+    </details>
     <details class="more"><summary>Controls and shortcuts</summary>
       <label id="shortcut-option"><input type="checkbox" id="keyboard-shortcuts" checked>Enable single-key shortcuts</label>
-      <p>Focus the 3D view to use H, C or arrow keys. Arrows orbit and Shift with arrows pans. Use Move camera for touch controls.</p>
+      <p>Focus the 3D view to use H, C or arrow keys. Arrows orbit and Shift with arrows pans. Move camera, under Advanced, does the same with buttons.</p>
       <p>Orbit circles the airport automatically. Choose a location in Go to, then Orbit to circle that spot. Drag to take over, right-drag to pan and scroll or pinch to zoom. Use the play button to resume.</p>
-      <p><kbd>/</kbd> Find a flight · <kbd>Enter</kbd> Open first match<br><kbd>+</kbd> <kbd>−</kbd> Zoom · <kbd>H</kbd> Whole airport<br><kbd>C</kbd> Cinema · <kbd>Esc</kbd> Close</p>
-      <p>Green marks recent positions, amber predicted, red stale and violet simulated. An empty stand may mean a parked aircraft has stopped reporting.</p>
+      <p><kbd>/</kbd> Find a flight · <kbd>Enter</kbd> Open first match<br><kbd>+</kbd> <kbd>−</kbd> Zoom · <kbd>H</kbd> Whole airport<br><kbd>C</kbd> Hide panels · <kbd>Esc</kbd> Close</p>
+      <p>A red dot marks a position that is more than 30 seconds old. A faded aircraft is the last one heard at its gate. Crews often switch the transponder off there.</p>
     </details>
     <details class="more"><summary>Data sources and limits</summary>
     <p id="surface-note">Reconstructed stands over historical imagery. Other photographed vehicles may remain.</p>
     <p>Terminal and tower details are modeled from footprints, imagery and published references. Gate equipment and airline paint are illustrative. Lighting presets are independent of flight time.</p>
     <p>33°26′03″N 112°00′42″W · Elev 1,135 ft · 3 runways · Terminals 3 &amp; 4</p>
+    <p>ADS-B does not report where a flight comes from or goes to. The page shows the usual route of the flight number from a public list, and leaves it out when the aircraft flies in from or out to another direction. Source: <span id="credit-routes">Virtual Radar Server standing data</span>.</p>
     <p>Construction is not tracked live. Imagery and quality changes reload the session.</p>
     <div id="credits">Airfield: X-Plane Scenery Gateway via FlightGear · <span id="credit-imagery">Imagery: Copernicus Sentinel-2, Jun 2025</span> · Terrain: AWS Terrain Tiles · Buildings: Overture Maps (OSM, USGS lidar) · Unofficial visualization, not for navigation or operational use</div>
     </details>
   </details>
   <div id="source"><span id="source-state">Simulated ADS-B</span><span id="credit-traffic"></span><span id="preset-credit"></span> · Train simulated · Visual model only</div>
   <span id="feed-status" class="sr-only" role="status" aria-atomic="true"></span>
-  <button id="film" aria-label="Exit cinema">Exit cinema · <span id="film-light"></span><span id="film-health" aria-hidden="true"></span></button>
+  <button id="film" aria-label="Show panels">Show panels · <span id="film-light"></span><span id="film-health" aria-hidden="true"></span></button>
   <div id="notice" role="status"></div>
   <dialog class="panel" id="camera-pad" aria-label="Move camera">
     <div class="hd"><h2>Camera</h2><button class="x" id="close-camera" aria-label="Close camera controls">×</button></div>
@@ -729,7 +748,7 @@ kbd{color:var(--accent)}
   </div>
 </div>
 
-<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/build/three.module.min.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/","./app.js":"./app.js?build=49d9f9c551156517","./adsb.js":"./adsb.js?build=49d9f9c551156517","./data/runtime/aircraft-motion.js":"./data/runtime/aircraft-motion.js?build=49d9f9c551156517","./data/runtime/aircraft-types.js":"./data/runtime/aircraft-types.js?build=49d9f9c551156517","./data/runtime/airfield.js":"./data/runtime/airfield.js?build=49d9f9c551156517","./data/runtime/airframe.js":"./data/runtime/airframe.js?build=49d9f9c551156517","./data/runtime/airlines.js":"./data/runtime/airlines.js?build=49d9f9c551156517","./data/runtime/apron.js":"./data/runtime/apron.js?build=49d9f9c551156517","./data/runtime/assets.js":"./data/runtime/assets.js?build=49d9f9c551156517","./data/runtime/atmosphere.js":"./data/runtime/atmosphere.js?build=49d9f9c551156517","./data/runtime/clock.js":"./data/runtime/clock.js?build=49d9f9c551156517","./data/runtime/fidelity.js":"./data/runtime/fidelity.js?build=49d9f9c551156517","./data/runtime/garage.js":"./data/runtime/garage.js?build=49d9f9c551156517","./data/runtime/gate-memory.js":"./data/runtime/gate-memory.js?build=49d9f9c551156517","./data/runtime/graphics.js":"./data/runtime/graphics.js?build=49d9f9c551156517","./data/runtime/imagery.js":"./data/runtime/imagery.js?build=49d9f9c551156517","./data/runtime/layers.js":"./data/runtime/layers.js?build=49d9f9c551156517","./data/runtime/live-motion.js":"./data/runtime/live-motion.js?build=49d9f9c551156517","./data/runtime/motion.js":"./data/runtime/motion.js?build=49d9f9c551156517","./data/runtime/overview.js":"./data/runtime/overview.js?build=49d9f9c551156517","./data/runtime/places.js":"./data/runtime/places.js?build=49d9f9c551156517","./data/runtime/record.js":"./data/runtime/record.js?build=49d9f9c551156517","./data/runtime/replay.js":"./data/runtime/replay.js?build=49d9f9c551156517","./data/runtime/review.js":"./data/runtime/review.js?build=49d9f9c551156517","./data/runtime/runway-survey.js":"./data/runtime/runway-survey.js?build=49d9f9c551156517","./data/runtime/scenario.js":"./data/runtime/scenario.js?build=49d9f9c551156517","./data/runtime/settings.js":"./data/runtime/settings.js?build=49d9f9c551156517","./data/runtime/share.js":"./data/runtime/share.js?build=49d9f9c551156517","./data/runtime/simulation.js":"./data/runtime/simulation.js?build=49d9f9c551156517","./data/runtime/skyharbor.js":"./data/runtime/skyharbor.js?build=49d9f9c551156517","./data/runtime/skytrain.js":"./data/runtime/skytrain.js?build=49d9f9c551156517","./data/runtime/stands.js":"./data/runtime/stands.js?build=49d9f9c551156517","./data/runtime/taxi-routing.js":"./data/runtime/taxi-routing.js?build=49d9f9c551156517","./data/runtime/terminal.js":"./data/runtime/terminal.js?build=49d9f9c551156517","./data/runtime/terrain.js":"./data/runtime/terrain.js?build=49d9f9c551156517","./data/runtime/tower.js":"./data/runtime/tower.js?build=49d9f9c551156517","./data/runtime/traffic.js":"./data/runtime/traffic.js?build=49d9f9c551156517"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/build/three.module.min.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/","./app.js":"./app.js?build=c9c0ddb0f6354f8e","./adsb.js":"./adsb.js?build=c9c0ddb0f6354f8e","./data/runtime/aircraft-motion.js":"./data/runtime/aircraft-motion.js?build=c9c0ddb0f6354f8e","./data/runtime/aircraft-types.js":"./data/runtime/aircraft-types.js?build=c9c0ddb0f6354f8e","./data/runtime/airfield.js":"./data/runtime/airfield.js?build=c9c0ddb0f6354f8e","./data/runtime/airframe.js":"./data/runtime/airframe.js?build=c9c0ddb0f6354f8e","./data/runtime/airlines.js":"./data/runtime/airlines.js?build=c9c0ddb0f6354f8e","./data/runtime/apron.js":"./data/runtime/apron.js?build=c9c0ddb0f6354f8e","./data/runtime/assets.js":"./data/runtime/assets.js?build=c9c0ddb0f6354f8e","./data/runtime/atmosphere.js":"./data/runtime/atmosphere.js?build=c9c0ddb0f6354f8e","./data/runtime/clock.js":"./data/runtime/clock.js?build=c9c0ddb0f6354f8e","./data/runtime/fidelity.js":"./data/runtime/fidelity.js?build=c9c0ddb0f6354f8e","./data/runtime/garage.js":"./data/runtime/garage.js?build=c9c0ddb0f6354f8e","./data/runtime/gate-memory.js":"./data/runtime/gate-memory.js?build=c9c0ddb0f6354f8e","./data/runtime/graphics.js":"./data/runtime/graphics.js?build=c9c0ddb0f6354f8e","./data/runtime/imagery.js":"./data/runtime/imagery.js?build=c9c0ddb0f6354f8e","./data/runtime/layers.js":"./data/runtime/layers.js?build=c9c0ddb0f6354f8e","./data/runtime/live-motion.js":"./data/runtime/live-motion.js?build=c9c0ddb0f6354f8e","./data/runtime/motion.js":"./data/runtime/motion.js?build=c9c0ddb0f6354f8e","./data/runtime/overview.js":"./data/runtime/overview.js?build=c9c0ddb0f6354f8e","./data/runtime/places.js":"./data/runtime/places.js?build=c9c0ddb0f6354f8e","./data/runtime/record.js":"./data/runtime/record.js?build=c9c0ddb0f6354f8e","./data/runtime/replay.js":"./data/runtime/replay.js?build=c9c0ddb0f6354f8e","./data/runtime/review.js":"./data/runtime/review.js?build=c9c0ddb0f6354f8e","./data/runtime/routes.js":"./data/runtime/routes.js?build=c9c0ddb0f6354f8e","./data/runtime/runway-survey.js":"./data/runtime/runway-survey.js?build=c9c0ddb0f6354f8e","./data/runtime/scenario.js":"./data/runtime/scenario.js?build=c9c0ddb0f6354f8e","./data/runtime/settings.js":"./data/runtime/settings.js?build=c9c0ddb0f6354f8e","./data/runtime/share.js":"./data/runtime/share.js?build=c9c0ddb0f6354f8e","./data/runtime/simulation.js":"./data/runtime/simulation.js?build=c9c0ddb0f6354f8e","./data/runtime/skyharbor.js":"./data/runtime/skyharbor.js?build=c9c0ddb0f6354f8e","./data/runtime/skytrain.js":"./data/runtime/skytrain.js?build=c9c0ddb0f6354f8e","./data/runtime/stands.js":"./data/runtime/stands.js?build=c9c0ddb0f6354f8e","./data/runtime/taxi-routing.js":"./data/runtime/taxi-routing.js?build=c9c0ddb0f6354f8e","./data/runtime/terminal.js":"./data/runtime/terminal.js?build=c9c0ddb0f6354f8e","./data/runtime/terrain.js":"./data/runtime/terrain.js?build=c9c0ddb0f6354f8e","./data/runtime/tower.js":"./data/runtime/tower.js?build=c9c0ddb0f6354f8e","./data/runtime/traffic.js":"./data/runtime/traffic.js?build=c9c0ddb0f6354f8e"}}</script>
 <script type="module">
 // The recovery controls must work even when neither external module loads.
 const loader=document.querySelector('#loading'), message=document.querySelector('#load-msg');

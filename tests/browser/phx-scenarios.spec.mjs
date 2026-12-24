@@ -16,6 +16,7 @@ test('PHX steps, restarts a seeded scenario and exports a private review',async(
   const elapsed=()=>page.evaluate(()=>__twin.reviewState().elapsed);
   expect(await elapsed()).toBe(0);
   await page.locator('#studio > summary').click();
+  await page.locator('#advanced > summary').click();
   await page.locator('#sim-step').click();
   await expect.poll(elapsed).toBeCloseTo(1/30,6);
   expect(await sample()).not.toEqual(first);

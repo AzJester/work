@@ -63,3 +63,13 @@ test('several words all have to match',()=>{
   assert.deepEqual(found('AMERICAN AIRBUS',...fleet),['AAL2053']);
   assert.equal(trafficView(fleet,'SOUTHWEST 737','','activity').items.length,1);
 });
+
+test('a city finds the flights that usually come from it or go to it',()=>{
+  const place=(city,code)=>({city,code});
+  const fleet=[flight('SWA1180',{route:{from:place('Nashville','BNA'),to:null}}),flight('DAL88',{route:{from:null,to:place('Las Vegas','LAS')}}),
+    flight('AAL2053',{route:null}),flight('UAL9',{live:false,other:'BNA'})];
+  assert.deepEqual(found('NASHVILLE',...fleet),['SWA1180']);
+  assert.deepEqual(found('BNA',...fleet),['SWA1180','UAL9']);
+  assert.deepEqual(found('LAS VEG',...fleet),['DAL88']);
+  assert.deepEqual(found('BOISE',...fleet),[]);
+});

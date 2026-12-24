@@ -2,14 +2,16 @@
 // from an allow list: a private receiver URL, a debug option or a setting of
 // this device never travels with it.
 const MODES = ['orbit','follow','chase','director','tower','tour'];
-const KEEP = ['vector','archive','light'];
+const KEEP = ['vector','archive'];
 const rounded = point => point.map(v => Math.round(v));
 
-export function viewLink(href, {mode = 'tour', flight = '', eye = null, aim = null, simulated = false} = {}) {
+export function viewLink(href, {mode = 'tour', flight = '', eye = null, aim = null, light = '', simulated = false} = {}) {
   const from = new URL(href), url = new URL(href);
   url.search = url.hash = '';
   for (const key of KEEP) if (from.searchParams.has(key)) url.searchParams.set(key,from.searchParams.get(key));
   if (simulated) url.searchParams.set('traffic','sim');
+  light ||= from.searchParams.get('light');
+  if (light && light !== 'local') url.searchParams.set('light',light);
   if (flight) url.searchParams.set('flight',flight);
   if (mode !== 'tour') url.searchParams.set('cam',mode);
   // The other cameras place themselves.
