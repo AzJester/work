@@ -242,10 +242,10 @@ test.describe('on a desktop',()=>{
   });
 
   test('the last seconds of a landing read as normal, and a height under the ground is named',async({page,baseURL})=>{
-    // The west runway ends lie 24 ft under the official elevation of the airport.
+    // On final first. Heard only on the runway, it could just as well take off.
     const feed=await liveFeed(page,baseURL,[
       FLIGHTS[0],
-      {flight:'DAL791',type:'A21N',x:930,n:-603,msl:1131,track:270,gs:125,rate:-60},
+      {flight:'DAL791',type:'A21N',x:6000,n:-603,msl:1874,track:270,gs:125,rate:-700},
       {flight:'N172SP',type:'C172',category:'A1',x:2500,n:-1500,msl:800,track:200,gs:95,rate:0},
     ]);
     await launchTwin(page,baseURL,feed.query);
@@ -253,12 +253,29 @@ test.describe('on a desktop',()=>{
     const search=page.locator('#aircraft-search'), age=page.locator('#d-age');
     await search.fill('dl 791');
     await search.press('Enter');
-    await expect(page.locator('#d-lead')).toHaveText('Landing now');
+    await expect(page.locator('#d-far')).toHaveText(/ mi to go$/);
+    // The west runway ends lie 24 ft under the official elevation of the airport.
+    Object.assign(feed.flights[1],{x:930,msl:1131,rate:-60,since:Date.now()});
     await expect(page.locator('#d-far')).toHaveText('');
+    await expect(page.locator('#d-lead')).toHaveText('Landing now');
     await expect(age).toHaveText(/^\d+\.\d s$/);
     await search.fill('n172');
     await search.press('Enter');
     await expect(age).toHaveText(/^\d+\.\d s · Reported below ground level$/);
+  });
+
+  test('a flight that takes off as the page opens is a departure, never an arrival',async({page,baseURL})=>{
+    // In its takeoff run the feed calls it airborne, and it does not climb yet.
+    const feed=await liveFeed(page,baseURL,[FLIGHTS[0],{flight:'AAL610',type:'A321',x:900,n:-603,msl:1135,track:270,gs:140,rate:0}]);
+    await launchTwin(page,baseURL,feed.query);
+    await page.locator('#tbtn').click();
+    const row=page.locator('#tlist button').filter({hasText:'AAL610'}), arriving=page.locator('#n-arr');
+    await expect(page.locator('#chip-count')).toHaveText('2 aircraft');
+    await expect(arriving).toHaveText('1');
+    await expect(row).toHaveCount(0);
+    Object.assign(feed.flights[1],{x:200,msl:1300,rate:1900,since:Date.now()});
+    await expect(row).toContainText('Departing');
+    await expect(arriving).toHaveText('1');
   });
 
   // As if this many more seconds had passed since the last report.
