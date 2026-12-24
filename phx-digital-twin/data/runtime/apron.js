@@ -2,16 +2,10 @@
 // Vehicles, lead-ins, lighting fixtures and service stains are illustrative.
 import * as THREE from 'three';
 import { sectorVisibility, wallDistance } from './terminal.js';
+import { southwestGates } from './stands.js';
 
 const terminal = g => /^[A-F]\d+$/.test(g.name);
 const radians = Math.PI/180;
-
-// S1 lead-in directions and approximate apron positions from the orthophoto.
-// These affect only pavement, wear and light pools, never stand assignments.
-export const southwestApron = [
-  [841,-3,90], [840,-46,90], [839,-82,64], [866,-100,13],
-  [908,-100,342], [947,-93,312], [945,-51,280], [947,-11,270]
-].map(([x,n,h])=>({p:[x,n],h,visualOnly:true}));
 
 // Feather from opaque, aircraft-free concrete to the original photography.
 // Use the same world coordinates for the base map and every streaming tile.
@@ -61,7 +55,7 @@ export function cleanApron(photo,left,north,width,height,gates,overview,plane) {
     f.addColorStop(1,'rgba(182,180,170,0)');
     g.fillStyle=f;g.fillRect(x-r,-n-r,2*r,2*r);
   }
-  for(const {p:[x,n],h} of [...gates,...southwestApron].filter(g=>(g.visualOnly||terminal(g))&&nearby([...g.p,80]))){
+  for(const {p:[x,n],h} of [...gates,...southwestGates].filter(g=>terminal(g)&&nearby([...g.p,80]))){
     g.save();g.translate(x,-n);g.rotate(h*radians);
     for(const [side,z,w,l,a] of [[0,-11,5,9,.44],[0,3,11,16,.26],[-7,-13,6,7,.22],[9,-8,4,8,.29],[-4,3,3,18,.25],[4,3,3,18,.25]]){
       g.save();g.translate(side,z);g.scale(w,l);
@@ -83,7 +77,7 @@ export function cleanApron(photo,left,north,width,height,gates,overview,plane) {
 
 // Preserve the mapped line widths at close range, independent of photo resolution.
 export function installRamp(scene,airport,walls,styles,low) {
-  const gates=[...airport.gates.filter(terminal),...southwestApron];
+  const gates=[...airport.gates.filter(terminal),...southwestGates];
   const paint=[], enamel=[], wheels=[], cones=[], contacts=[], lamps=[];
   const up=new THREE.Vector3(0,1,0);
   const color=new THREE.Color();
@@ -153,8 +147,14 @@ export function installRamp(scene,airport,walls,styles,low) {
       const z=-dist+k*1.6;
       line(-1.65,z,1.65,z,.38,black,.069);line(-1.54,z,1.54,z,.18,yellow,.079);
     }
+    const col=i%8,row=Math.floor(i/8);
+    ctx.fillStyle='#171a1c';ctx.fillRect(col*256,row*64,256,64);
+    ctx.fillStyle='#ffcc36';ctx.save();ctx.translate(col*256+128,row*64+35);ctx.scale(1,.72);
+    ctx.fillText(name,0,0);ctx.restore();
+    const uv=[col/8,1-(row+1)/16];
+    part(labels,0,.09,23,5.5,1,2.4);labelUV.push(...uv);
     if(g.visualOnly){
-      // Short apron safety lines, with no guessed gate numbers.
+      // Short apron safety lines. The bridge is part of the terminal model.
       for(const s of [-1,1]){
         line(s*9,-8,s*16,3,.17,0xba513b,.074);
         line(s*16,3,s*16,17,.17,0xba513b,.074);
@@ -166,12 +166,6 @@ export function installRamp(scene,airport,walls,styles,low) {
       }
       continue;
     }
-    const col=i%8,row=Math.floor(i/8);
-    ctx.fillStyle='#171a1c';ctx.fillRect(col*256,row*64,256,64);
-    ctx.fillStyle='#ffcc36';ctx.save();ctx.translate(col*256+128,row*64+35);ctx.scale(1,.72);
-    ctx.fillText(name,0,0);ctx.restore();
-    const uv=[col/8,1-(row+1)/16];
-    part(labels,0,.09,23,5.5,1,2.4);labelUV.push(...uv);
     if(d<9||d>68)continue;
     // Unit is aligned with the stand heading. Keep service traffic along the wall.
     const side=d>20 ? 11.8 : 10.6,edge=6-d;

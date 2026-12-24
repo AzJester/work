@@ -32,11 +32,20 @@ export function stampFix(r, payload, provider, receivedMs, tNow) {
   r.vn = Math.cos(angle) * speed;
   return r;
 }
+// Track states for Replay, which records and names each of them.
 export function status(age, ground) {
   if (!Number.isFinite(age)) return 'Unknown';
   if (age >= 60) return 'Expired';
   if (age > (ground ? 6 : 15)) return 'Stale';
   return age > 2 ? 'Predicted' : 'Recent';
+}
+// Words for a visitor. Reports arrive every few seconds and the page coasts
+// between them, so a position is only worth a warning after half a minute.
+export function oldPosition(age) {
+  return !Number.isFinite(age) ? 'Position age unknown' : age >= 30 ? 'Old position' : '';
+}
+export function positionAge(age) {
+  return !Number.isFinite(age) ? 'Not reported' : age >= 30 ? Math.round(age)+' s, may have moved' : age.toFixed(1)+' s';
 }
 export function inferStand(gates, x, n, heading) {
   let first = null, min = Infinity, second = Infinity;

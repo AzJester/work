@@ -1,6 +1,7 @@
 // Conceptual passenger boarding bridges. Match each stand to an existing
 // concourse wall. Skip stands with no compatible wall instead of guessing.
 import * as THREE from 'three';
+import { southwestGates } from './stands.js';
 
 // One draw per material even when a batch spans both terminals. Partition
 // stationary, world-space instances once. Only upload a new visible prefix
@@ -108,7 +109,8 @@ export function standAvailable(g,T,gates,walls) {
 }
 
 export function installBridges(scene,gates,walls) {
-  const gates3d=gates.filter(g=>/^[A-F][0-9]+$/.test(g.name))
+  // The southwest gates have fixed bridges, traced from the photograph below.
+  const gates3d=gates.filter(g=>/^[A-F][0-9]+$/.test(g.name) && !g.visualOnly)
     .map(g=>({g,d:wallDistance(g,walls)})).filter(o=>o.d>8 && o.d<68);
   const box=new THREE.BoxGeometry(), batches=[];
   const rail=new THREE.MeshStandardMaterial({color:0x264454,metalness:.32,roughness:.28,emissive:0xffca83});
@@ -298,16 +300,11 @@ export function installTerminalArchitecture(scene,terminals,gates,low=false){
     put(lit,null,anchor(0,7.36,2.58),q,2,.064,.1);
   }
 
-  // Fixed S1 boarding bridges traced from the June 2025 photograph. These are
-  // visual models only. The routing graph does not contain the new stands.
+  // Fixed boarding bridges of gates D11 to D18, traced from the June 2025
+  // photograph. The routing graph does not contain these stands.
   const southwest=terminals.find(t=>inside(t.pts,894,0));
   if(southwest){
-    const fixed=[
-      [874,15.5,855.8,6.2], [874,-18,856,-37.5], [874,-51,852,-70.5],
-      [875,-61,868,-83], [887,-61,897,-86], [908,-61,932,-84],
-      [913.6,-58,932,-50], [913.8,-27,930,-17]
-    ];
-    for(const [x,n,ex,en] of fixed){
+    for(const {bridge:[x,n,ex,en]} of southwestGates){
       if(entries.some(([ax,an])=>Math.hypot(x-ax,n-an)<4))continue;
       const dx=ex-x,dz=n-en, len=Math.hypot(dx,dz);
       const heading=Math.atan2(dx,dz);

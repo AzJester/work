@@ -39,3 +39,24 @@ export async function pauseGpuAfterFirstFrame({page}) {
     rendered.observe(document,{subtree:true,attributes:true,attributeFilter:['data-rendered']});
   });
 }
+
+// A live feed for the tests. Each flight is {flight, type, x, n, msl, track, gs, rate}:
+// metres east and north of the field, feet above sea level, knots and ft/min.
+// Positions advance with the clock, as they do in the real feed.
+const GEOID_FT = 98.4;
+// Metres per degree at the field. Good to a metre at the gates and about 50 m at 30 km.
+const latLon = (x, n) => [33.434277778+n/110912.3, -112.011583333+x/92992.7];
+function feedReport(f, seconds) {
+  const v = f.ground && !f.gs ? 0 : (f.gs ?? 140)*.514444, a = f.track*Math.PI/180;
+  const [lat, lon] = latLon(f.x+Math.sin(a)*v*seconds, f.n+Math.cos(a)*v*seconds);
+  return { hex:f.hex, flight:f.flight, r:f.reg ?? '', t:f.type, category:f.category ?? 'A3', type:'adsb_icao', squawk:f.squawk ?? '2231',
+    lat, lon, gs:f.gs ?? 140, track:f.track, seen_pos:f.seen ?? .3, seen:f.seen ?? .3,
+    ...(f.ground ? {alt_baro:'ground',true_heading:f.track} : {alt_baro:f.msl, alt_geom:f.msl-GEOID_FT+(f.rate ?? 0)*seconds/60, geom_rate:f.rate ?? 0}) };
+}
+export async function liveFeed(page, baseURL, flights) {
+  const url = new URL('/phx-live-fixture',baseURL).href, started = Date.now();
+  const feed = { flights:flights.map((f,i) => ({hex:'a1b2'+String(10+i),...f})), lost:false, query:'eco=1&vector=1&feed='+encodeURIComponent(url) };
+  await page.route(url, route => feed.lost ? route.fulfill({status:503}) :
+    route.fulfill({json:{src:'adsb.fi',now:Date.now(),ac:feed.flights.map(f => feedReport(f,(Date.now()-started)/1000))}}));
+  return feed;
+}

@@ -1,5 +1,6 @@
 // ADS-B helpers shared by the twin (browser) and the node tests. Pure functions: no DOM, no three.js.
 // Input format is the readsb / tar1090 aircraft JSON used by adsb.lol, airplanes.live, adsb.fi and local receivers.
+import { AIRLINES } from './data/runtime/airlines.js';
 
 export const FT = 0.3048, KT = 0.514444, DEG = Math.PI / 180;
 
@@ -189,19 +190,10 @@ export function modelKey(type, category, known) {
 }
 
 // ---------------------------------------------------------------- callsign -> operator and paint scheme
-const AIRLINES = {
-  AAL: ['American Airlines', 'AAL'], ENY: ['Envoy Air (American Eagle)', 'AAL'], SKW: ['SkyWest Airlines', 'AAL'], JIA: ['PSA Airlines (American Eagle)', 'AAL'], PDT: ['Piedmont Airlines (American Eagle)', 'AAL'], RPA: ['Republic Airways', 'AAL'],
-  SWA: ['Southwest Airlines', 'SWA'], DAL: ['Delta Air Lines', 'DAL'], EDV: ['Endeavor Air (Delta Connection)', 'DAL'], UAL: ['United Airlines', 'UAL'], ASH: ['Mesa Airlines (United Express)', 'UAL'], GJS: ['GoJet Airlines (United Express)', 'UAL'],
-  ASA: ['Alaska Airlines', 'ASA'], QXE: ['Horizon Air', 'ASA'], FFT: ['Frontier Airlines', 'FFT'], JBU: ['JetBlue', 'JBU'], SCX: ['Sun Country Airlines', 'SCX'], NKS: ['Spirit Airlines', 'NKS'], AAY: ['Allegiant Air', 'JBU'], HAL: ['Hawaiian Airlines', 'VOI'],
-  ACA: ['Air Canada', 'ACA'], ROU: ['Air Canada Rouge', 'ACA'], WJA: ['WestJet', 'WJA'], AMX: ['Aeroméxico', 'AMX'], VOI: ['Volaris', 'VOI'], BAW: ['British Airways', 'BAW'], CFG: ['Condor', 'SCX'], AFR: ['Air France', 'UAL'],
-  FDX: ['FedEx', 'FDX'], UPS: ['UPS Airlines', 'UPS'], GTI: ['Atlas Air', 'UAL'], ABX: ['ABX Air', 'GEN'], ATN: ['Air Transport International', 'GEN'], PAC: ['Polar Air Cargo', 'GEN'], AJT: ['Amerijet', 'GEN'], SOO: ['Southern Air', 'GEN'],
-  EJA: ['NetJets', 'EJA'], LXJ: ['Flexjet', 'EJA'], EJM: ['Executive Jet Management', 'EJA'], VJA: ['Vista America', 'EJA'], JTL: ['Jet Linx', 'EJA'], WUP: ['Wheels Up', 'EJA'], TWY: ['Sun Air Jets', 'EJA'], KOW: ['Baker Aviation', 'EJA'],
-  RCH: ['US Air Force (Air Mobility Command)', 'MIL'], CNV: ['US Navy', 'MIL'], PAT: ['US Army', 'MIL'], LIFE: ['Air ambulance', 'GA'], N: ['General aviation', 'GA'],
-};
 export function operatorOf(flight, reg, mil) {
   const cs = (flight || '').toUpperCase();
   const m = cs.match(/^([A-Z]{3})\d/);
-  if (m && AIRLINES[m[1]]) return { code: m[1], name: AIRLINES[m[1]][0], liv: mil ? 'MIL' : AIRLINES[m[1]][1] };
+  if (m && Object.hasOwn(AIRLINES,m[1])) return { code: m[1], name: AIRLINES[m[1]][0], liv: mil ? 'MIL' : AIRLINES[m[1]][1] };
   if (mil) return { code: 'MIL', name: 'Military', liv: 'MIL' };
   if (m) return { code: m[1], name: `Operator ${m[1]}`, liv: 'GEN' };
   if (/^N\d/.test(cs) || /^N\d/.test(reg || '')) return { code: 'GA', name: 'General aviation', liv: 'GA' };

@@ -8,19 +8,24 @@ import { installReview } from './data/runtime/review.js';
 import { loadAirport, decodeImage, PhotoRequests, TileCache } from './data/runtime/assets.js';
 import { validSeed, scenarioRandom, simulationClock, tick } from './data/runtime/scenario.js';
 import { airfieldProfile, pavementGeometry, aircraftElevation, groundAttitude, runwaySurvey, approachStations } from './data/runtime/airfield.js';
-import { standCatalog, unmappedStands, appendUnavailable } from './data/runtime/stands.js';
+import { standCatalog, everyGate } from './data/runtime/stands.js';
 import { taxiRouter } from './data/runtime/taxi-routing.js';
 import { tourPath, shortestArc, response, orbitTurn, startGlide, glide, stepTrain, resolutionBudget } from './data/runtime/motion.js';
 import { guideways, railProfile, stationStops } from './data/runtime/skytrain.js';
-import { installLayers, sceneWeather } from './data/runtime/layers.js';
+import { installLayers, sceneWeather, stationLine } from './data/runtime/layers.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { trafficBoard, feedHealth } from './data/runtime/traffic.js';
+import { trafficBoard, feedHealth, feedOutage, emergency } from './data/runtime/traffic.js';
+import { harborRole, harborGroup, landing, landsIn } from './data/runtime/skyharbor.js';
+import { gateMemory } from './data/runtime/gate-memory.js';
+import { placeNames } from './data/runtime/places.js';
+import { deviceSettings, usesUSUnits, distance, clockText } from './data/runtime/settings.js';
 import { mst, sliderHour, atPhoenixHour, sunPosition, solarTime } from './data/runtime/clock.js';
-import { panelSurface, fuselagePrint } from './data/runtime/airframe.js';
+import { panelSurface, fuselagePrint, markings } from './data/runtime/airframe.js';
+import { typeName } from './data/runtime/aircraft-types.js';
 import { runwayState, connectedZones, scheduleArrival, timeToThreshold, runwayAvailable, takeRunway,
   aircraftRadius, groundPlan, passesStand, yieldTo, stopAt, closePlan } from './data/runtime/simulation.js';
 import { flareHeight, steer, updateAttitude } from './data/runtime/aircraft-motion.js';
-import { cleanApron, installRamp, southwestApron } from './data/runtime/apron.js';
+import { cleanApron, installRamp } from './data/runtime/apron.js';
 import { desertSky } from './data/runtime/atmosphere.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -28,12 +33,14 @@ import { photoURL, surveyLabel } from './data/runtime/imagery.js';
 import { installGarages } from './data/runtime/garage.js';
 import { installTower } from './data/runtime/tower.js';
 import { installTerminalArchitecture, installBridges, parkingPoint, standAvailable } from './data/runtime/terminal.js';
-import { confirmedRunway, stampFix, turnRate, reportAge, inferStand, status as trackStatus, weather, agl } from './data/runtime/fidelity.js';
+import { confirmedRunway, stampFix, turnRate, reportAge, inferStand, status as trackStatus, oldPosition, positionAge, weather, agl } from './data/runtime/fidelity.js';
 import { FIELD, localToLL, nToIcao, hex6, normalize, altitudeBias, setBaroEstimate, predict, modelKey, operatorOf, flowVote } from './adsb.js';
 import { livePosition, reconcile, steerLive, fixDecision } from './data/runtime/live-motion.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
+const store = deviceSettings(() => localStorage);
+const usUnits = () => store.get('fahrenheit',usesUSUnits(navigator.language));
 const DEG = Math.PI / 180, FT = 0.3048, KT = 0.514444;
 const LAT0 = 33.434277778, LON0 = -112.011583333, ELEV_FT = Math.round(FIELD.elevM / FT);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -103,9 +110,9 @@ const OPS = {
   JBU: { name: 'JetBlue', w: 1, area: 'F', fleet: [['A320', 1]], reg: () => `N${rint(500, 999)}JB`, fn: [100, 2999], dest: ['BOS', 'JFK'] },
   SCX: { name: 'Sun Country Airlines', w: 1, area: 'F', fleet: [['B738', 1]], reg: () => `N${rint(800, 849)}SY`, fn: [100, 699], dest: ['MSP'] },
   ACA: { name: 'Air Canada', w: 1, area: 'F', fleet: [['BCS3', 1], ['A320', 1]], reg: () => `C-F${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}`, hex: () => hex6(rint(0xC00001, 0xC3FFFF)), fn: [1000, 1999], dest: ['YYZ', 'YVR', 'YYC'] },
-  WJA: { name: 'WestJet', w: 1, area: 'F', fleet: [['B38M', 1], ['B737', 1]], reg: () => `C-G${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}`, hex: () => hex6(rint(0xC00001, 0xC3FFFF)), fn: [1000, 1999], dest: ['YYC', 'YVR', 'YEG'] },
-  AMX: { name: 'Aeroméxico', w: 1, area: 'F', fleet: [['B38M', 1]], reg: () => `XA-${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}`, hex: () => hex6(rint(0x0D0000, 0x0D7FFF)), fn: [600, 699], dest: ['MEX'] },
-  VOI: { name: 'Volaris', w: 1, area: 'F', fleet: [['A20N', 1]], reg: () => `XA-V${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}`, hex: () => hex6(rint(0x0D0000, 0x0D7FFF)), fn: [800, 899], dest: ['GDL', 'MEX'] },
+  WJA: { name: 'WestJet', w: 1, area: 'AB', fleet: [['B38M', 1], ['B737', 1]], reg: () => `C-G${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}`, hex: () => hex6(rint(0xC00001, 0xC3FFFF)), fn: [1000, 1999], dest: ['YYC', 'YVR', 'YEG'] },
+  AMX: { name: 'Aeroméxico', w: 1, area: 'AB', fleet: [['B38M', 1]], reg: () => `XA-${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}`, hex: () => hex6(rint(0x0D0000, 0x0D7FFF)), fn: [600, 699], dest: ['MEX'] },
+  VOI: { name: 'Volaris', w: 1, area: 'AB', fleet: [['A20N', 1]], reg: () => `XA-V${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}${'ABCDEFGHJKLMNPRSTUVWXYZ'[rint(0, 22)]}`, hex: () => hex6(rint(0x0D0000, 0x0D7FFF)), fn: [800, 899], dest: ['GDL', 'MEX'] },
   BAW: { name: 'British Airways', w: 0.4, area: 'AB', size: 'DEF', fleet: [['B772', 1]], reg: () => `G-${['VIIA', 'VIIB', 'VIIE', 'YMMA', 'YMMD'][rint(0, 4)]}`, hex: () => hex6(rint(0x400000, 0x43FFFF)), fn: [289, 289], dest: ['LHR'] },
   FDX: { name: 'FedEx', w: 2, area: 'CARGO', fleet: [['B763', 2], ['A306', 1], ['MD11', 1]], reg: () => `N${rint(100, 199)}FE`, fn: [1200, 1999], dest: ['MEM', 'IND', 'OAK'] },
   UPS: { name: 'UPS Airlines', w: 1.5, area: 'CARGO', fleet: [['B763', 1], ['B752', 1]], reg: () => `N${rint(300, 350)}UP`, fn: [2000, 2999], dest: ['SDF', 'ONT', 'DFW'] },
@@ -113,7 +120,6 @@ const OPS = {
   GA: { name: 'General aviation', w: 1, area: 'GA', fleet: [['C68A', 1], ['GLF6', 1], ['CL35', 1]], reg: () => `N${rint(1, 9)}${rint(10, 999)}${pick(['', 'A', 'G', 'X', 'TM'])}`, fn: null, dest: ['VNY', 'ASE', 'TEB', 'SJD', 'LAS', 'SNA', 'DAL'] },
 };
 const OP_LIST = Object.entries(OPS).map(([k, v]) => ({ code: k, ...v }));
-const TYPE_NAMES = { A319: 'Airbus A319', A320: 'Airbus A320', A20N: 'Airbus A320neo', A321: 'Airbus A321', A21N: 'Airbus A321neo', B737: 'Boeing 737-700', B738: 'Boeing 737-800', B38M: 'Boeing 737 MAX 8', B739: 'Boeing 737-900', B752: 'Boeing 757-200', BCS3: 'Airbus A220-300', E175: 'Embraer 175', B763: 'Boeing 767-300F', B772: 'Boeing 777-200ER', A306: 'Airbus A300-600F', MD11: 'Boeing MD-11F', E55P: 'Embraer Phenom 300', C68A: 'Cessna Citation Latitude', GLF6: 'Gulfstream G650', CL35: 'Challenger 350', K35R: 'Boeing KC-135R', CRJ7: 'Bombardier CRJ700', CRJ9: 'Bombardier CRJ900', B789: 'Boeing 787-9', B77W: 'Boeing 777-300ER', A333: 'Airbus A330-300', A359: 'Airbus A350-900', B744: 'Boeing 747-400', C172: 'Cessna 172', SR22: 'Cirrus SR22', PC12: 'Pilatus PC-12', C208: 'Cessna Caravan', BE20: 'Beechcraft King Air', DH8D: 'De Havilland Dash 8-400', AT72: 'ATR 72', H60: 'Sikorsky H-60', EC35: 'Airbus EC135' };
 
 // family specs: R radius, belly height, engine radius, layout
 const FAM = {
@@ -504,7 +510,7 @@ function bakeAirfield() {
   const ng = nc.getContext('2d'); const ns = nc.width / Wm;
   ng.fillStyle = '#000'; ng.fillRect(0, 0, nc.width, nc.height);
   ng.setTransform(ns, 0, 0, -ns, -PX0 * ns, PN1 * ns); ng.globalCompositeOperation = 'lighter';
-  for (const gt of [...AP.gates, ...southwestApron]) {
+  for (const gt of everyGate(AP.gates)) {
     const [x, n] = gt.p, rad = gt.type === 'gate' ? 75 : 55;
     const gr = ng.createRadialGradient(x, n, 0, x, n, rad); gr.addColorStop(0, 'rgba(255,214,150,0.55)'); gr.addColorStop(1, 'rgba(255,200,130,0)');
     ng.fillStyle = gr; ng.fillRect(x - rad, n - rad, 2 * rad, 2 * rad);
@@ -969,7 +975,7 @@ const ENV = { night: 0, day: 1, lastEnvAlt: 99 };
 const fogDay = new THREE.Color(0xbacbd6), fogDusk = new THREE.Color(0xf0a472), fogNight = new THREE.Color(0x182442);
 function updateWind() {
   const flow = FLOWS[SIM.flow];
-  const sceneWx = sceneWeather({observed:station(),live:LIVE.on,mode:skyMode,flow,matchWind});
+  const sceneWx = sceneWeather({observed:station(),live:LIVE.on,mode:skyMode,flow,matchWind,fahrenheit:usUnits()});
   const {bearing} = sceneWx;
   for (const arm of socks) {
     arm.visible = bearing != null;
@@ -979,10 +985,17 @@ function updateWind() {
   writeLabel($('#scene-weather'),sceneWx.summary);
   $('#sim-wind').hidden = LIVE.on || !matchWind;
   $('#match-weather').setAttribute('aria-pressed',String(skyMode==='auto' && !sceneWx.simulated && !!station()));
-  if (!LIVE.on) writeLabel($('#chip-wx'),sceneWx.simulated ? 'Sim '+flow.wind.toLowerCase() :
-    (SIM.flow==='west'?'West':'East')+' flow · simulated');
+  updateStrip();
   writeLabel($('#preset-credit'),skyMode==='auto' ? '' : ' · '+$('#atmosphere').selectedOptions[0].textContent.split(' · ')[0]+' preset');
   if ($('#layers-dialog').open) writeLabel($('#active-imagery'),layerSummary());
+}
+// The question behind the strip: what is the weather, and which way are they
+// landing? Say nothing when neither the station nor the traffic answers it.
+function updateStrip() {
+  const recent = LIVE.on ? landingEnds() : FLOWS[SIM.flow].arr.map(id=>ENDS[id]);
+  const names = recent.map(e=>e.id.replace(/^0/,'')).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+  writeLabel($('#chip-wx'),LIVE.on||matchWind ? stationLine(station(),usUnits()) : FLOWS[SIM.flow].wind+' (simulated)');
+  writeLabel($('#chip-rwy'),names.length ? 'Landing '+names.join(' and ') : '');
 }
 // Lighting presets are independent of the traffic clock, including in live mode.
 function updateSky(ms) {
@@ -1272,7 +1285,10 @@ let simulatedFlow = params.get('flow') === 'east' ? 'east' : 'west';
 const SIM = { t: 0, flow: simulatedFlow, ac: [], nextId: 1, arrTimer: {}, rw: RWY.map(runwayState) };
 const acGroup = new THREE.Group(); scene.add(acGroup);
 let selected = null, camMode = 'tour';
-const labelsOn = { mode: 'off' };
+const labelsOn = {
+  mode: ['full','compact','off'].includes(store.get('tags')) ? store.get('tags') : 'compact',
+  places: store.get('places') !== false
+};
 
 const gateArea = (g) => {
   const nm = g.name;
@@ -1280,7 +1296,7 @@ const gateArea = (g) => {
   if (/cargo/i.test(nm)) return 'CARGO'; if (/GA Ramp/.test(nm)) return 'GA'; if (/Guard/.test(nm)) return 'MIL'; if (/Maintenance/.test(nm)) return 'MX';
   return 'X';
 };
-const GATES = standCatalog(AP.gates).map((g, i) => ({ ...g, i, area: gateArea(g), occ: null, linked: g.q !== undefined }));
+const GATES = standCatalog(everyGate(AP.gates)).map((g, i) => ({ ...g, i, area: gateArea(g), occ: null, linked: g.q !== undefined }));
 const bigGate = (g) => /[DEF]/.test(g.size || 'C');
 const moveBridges = installBridges(scene,GATES,concourseWalls);
 function freeGates(op, T) {
@@ -1340,7 +1356,7 @@ function mountFans(ac,geo) {
   ac.distant=false;
   ac.print?.removeFromParent();ac.print=null;
   if(geo.print){
-    ac.print=new THREE.Mesh(geo.print.geo,geo.print.mat);
+    ac.print=new THREE.Mesh(geo.print.geo,markings(geo.print.id,ac.op.code));
     ac.print.receiveShadow=true;ac.obj.add(ac.print);
   }
   ac.windows?.removeFromParent();ac.windows=null;
@@ -1354,6 +1370,41 @@ function mountFans(ac,geo) {
     rotor.position.set(...pos);rotor.scale.setScalar(ac.T.engR);ac.rotors.add(rotor);
   }
   ac.obj.add(ac.rotors);
+}
+// Aircraft last heard at a gate, drawn faded. They are a memory, not traffic,
+// so they stay out of the fleet, the counts, the list and the camera.
+const quiet = gateMemory(), quietGroup = new THREE.Group(); scene.add(quietGroup);
+const quietMat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6,transparent:true,opacity:.42});
+// Written to the depth buffer first, so only the nearest surface shows through.
+const quietDepth = new THREE.MeshBasicMaterial({colorWrite:false,transparent:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+function rememberAtGate(ac) {
+  if (!ac.live || !ac.stand || ac.phase !== 'stop') return;
+  const obj = new THREE.Group();
+  obj.position.copy(ac.obj.position); obj.rotation.copy(ac.obj.rotation);
+  for (const geo of [ac.model.body,ac.model.gear]) for (const [i,mat] of [quietDepth,quietMat].entries()) {
+    const mesh = new THREE.Mesh(geo,mat); mesh.renderOrder = i+1; obj.add(mesh);
+  }
+  const contact = new THREE.Mesh(contactGeo,contactMat);
+  contact.position.set(ac.x,groundHeight(ac.x,ac.n)+.09,-ac.n);
+  contact.rotation.set(0,-ac.hdg*DEG,0); contact.scale.set(ac.T.R*6.8,1,ac.T.L*1.27);
+  const el = document.createElement('div'); el.className = 'lbl quiet';
+  el.innerHTML = '<div class="in"><span class="cs"><span></span><small></small></span></div>';
+  const label = new CSS2DObject(el); label.position.set(0,ac.T.H+5,0); label.visible = false; obj.add(label);
+  const heard = Date.now()-(performance.now()/1000-ac.rep.t)*1000;
+  const words = 'last heard '+clockText(mst(heard),usUnits(),false);
+  el.querySelector('.cs>span').textContent = ac.callsign; el.querySelector('small').textContent = words;
+  const record = {hex:ac.hex, stand:ac.stand.standId, x:ac.x, n:ac.n, radius:aircraftRadius(ac.T), heard:heard/1000,
+    obj, contact, label, words:ac.callsign+', '+ac.op.name+', '+words};
+  obj.userData.quiet = record;
+  forget(quiet.list().filter(a => a.stand === record.stand || a.hex === record.hex));
+  quiet.keep(record);
+  quietGroup.add(obj,contact);
+}
+function forget(gone) {
+  for (const a of gone) { a.label.element.remove(); a.obj.removeFromParent(); a.contact.removeFromParent(); }
+}
+function sweepQuiet() {
+  forget(quiet.sweep([...LIVE.map.values()].map(a => ({hex:a.hex, x:a.x, n:a.n, radius:aircraftRadius(a.T), ground:a.rep.ground})),Date.now()/1000));
 }
 class Aircraft {
   constructor(op, type, opts = {}) {
@@ -1378,7 +1429,7 @@ class Aircraft {
     // label
     const el = document.createElement('div'); el.className = 'lbl';
     el.innerHTML = '<div class="in"><span class="cs"></span><span class="loc x1"></span><span class="x1 gr"></span><span class="x1 ic"></span><span class="x1 md"></span><span class="x1 rg"></span></div>';
-    el.addEventListener('click', (e) => { e.stopPropagation(); select(this); });
+    el.addEventListener('click', (e) => { e.stopPropagation(); pickFlight(this); });
     this.lblEl = el; this.lblParts = el.querySelectorAll('span');
     this.label = new CSS2DObject(el); this.label.position.set(0, this.T.H + 5, 0); this.label.visible = false; this.obj.add(this.label);
     acGroup.add(this.obj); SIM.ac.push(this);
@@ -1393,7 +1444,8 @@ class Aircraft {
   get grounded() { return this.rep ? this.rep.ground : this.alt < 0.3; }
   get moving() { return !['gate', 'parked', 'stop'].includes(this.phase); }
   setPath(path, phase) { this.path = path; this.s = 0; this.phase = phase; path.i = 0; }
-  dispose() {
+  dispose(expired=false) {
+    if (expired) rememberAtGate(this);
     this.contact.removeFromParent(); this.contact.material.dispose();
     acGroup.remove(this.obj); this.label.element.remove(); this.label.removeFromParent();
     closePlan(this);
@@ -1403,9 +1455,9 @@ class Aircraft {
     if (this.live) LIVE.map.delete(this.hex);
     if (selected === this) {
       const focused=$('#detail').contains(document.activeElement);
-      select(null);
+      releaseFlight();
       if(focused)$('#tbtn').focus();
-      notice(this.callsign+(this.live?' · Track expired':' · Flight ended'));
+      notice(this.callsign+(this.live?' is no longer being heard':' · Flight ended'));
     }
   }
 }
@@ -1778,7 +1830,7 @@ function populate() {
 
 // ---------------------------------------------------------------- live ADS-B feed
 // Keep reported fixes separate from the predicted and smoothed scene.
-const LIVE = { on: false, map: new Map(), timer: 0, fails: 0, lastOk: 0, src: '', bias: null, flowSeen: false, err: '' };
+const LIVE = { on: false, map: new Map(), timer: 0, fails: 0, lastOk: 0, src: '', bias: null, flowSeen: false, err: '', inUse: [], inUseAt: 0 };
 async function fetchFeed(timeoutMs = 12000) {
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -1793,7 +1845,7 @@ async function fetchFeed(timeoutMs = 12000) {
 const nearestGate = (x,n,h) => inferStand(GATES,x,n,h);
 function liveIdentity(ac, r) {
   const o = operatorOf(r.flight, r.reg, r.mil), key = modelKey(r.type, r.category, KNOWN_MODELS);
-  if (ac.modelKey !== key || ac.livKey !== o.liv) {
+  if (ac.modelKey !== key || ac.livKey !== o.liv || ac.op.code !== o.code) {
     const T = typeSpec(key), geo = aircraftGeometry(T, LIV[o.liv] || LIV.GA);
     ac.T = T; ac.op.code=o.code; mountFans(ac,geo); ac.body.geometry = geo.body; ac.gearMesh.geometry = geo.gear; ac.lightsLocal = geo.lights; ac.label.position.y = T.H + 5;
     ac.modelKey = key; ac.livKey = o.liv;
@@ -1825,11 +1877,31 @@ function refreshRunways(now) {
   } else if (!flow && LIVE.flowSeen) {
     LIVE.flowSeen=false;
     for (const b of [$('#flow-west'),$('#flow-east')]) b.setAttribute('aria-pressed','false');
-    $('#chip-wx').textContent='Flow unconfirmed';
   }
   const names=set=>[...set].sort().join(' · ') || '—';
   $('#flow-arr').textContent=names(arrival);
   $('#flow-dep').textContent=names(departure);
+  // The ends that landings use. Departures give the direction when nothing has
+  // landed yet. Kept through a lull until a flight shows otherwise.
+  const hits=[...evidence.values()].map(hit=>[hit.kind,ENDS[hit.id]]);
+  const side=Math.sign(hits.reduce((sum,[,e])=>sum+Math.sign(e.ux),0));
+  if (side) {
+    const used=hits.filter(([kind,e])=>kind==='arrival' && e.ux*side>0).map(([,e])=>e);
+    LIVE.inUse=used.length ? [...new Set(used)] : FLOWS[side>0 ? 'east' : 'west'].arr.map(id=>ENDS[id]);
+    LIVE.inUseAt=now;
+  }
+  updateStrip();
+}
+const landingEnds=()=>performance.now()/1000-LIVE.inUseAt<1800 ? LIVE.inUse : [];
+// Distance and time left for each arrival, refreshed with the panels.
+function updateLandings() {
+  const now=performance.now()/1000, ends=landingEnds();
+  for (const ac of SIM.ac) {
+    if (ac.live) {
+      const left=ac.role==='arr' ? landing(ac.rep,ends) : null;
+      ac.landing=left && {metres:left.metres,seconds:Math.max(0,left.seconds-(now-ac.rep.t))};
+    } else ac.landing=ac.phase==='arr' && ac.path ? {metres:Math.max(0,ac.path.sThr-ac.s),seconds:timeToThreshold(ac.path,ac.s)} : null;
+  }
 }
 function liveIngest(j) {
   const tNow = performance.now() / 1000, receivedMs = Date.now(), list = j.ac || j.aircraft || [];
@@ -1889,9 +1961,13 @@ function liveIngest(j) {
       if (last) last.vote=null;
     }
     ac.rep = r;
-    if (r.ground) { const g = r.hasSpeed && r.gs < 1.2 ? nearestGate(r.x, r.n, r.hdg) : null, rw = rwyAt(r.x, r.n, 4); ac.liveSpot = g ? `Near ${g.displayName} (inferred)` : rw >= 0 ? `Runway ${RWY[rw].name.replace(/\b0/g, '')}` : ''; } else ac.liveSpot = '';
+    ac.role = harborRole(r,ac.op,ac.role);
+    ac.stand = r.ground && r.hasSpeed && r.gs < 1.2 ? nearestGate(r.x, r.n, r.hdg) : null;
+    const rw = r.ground ? rwyAt(r.x, r.n, 4) : -1;
+    ac.liveSpot = ac.stand ? `Near ${ac.stand.displayName} (inferred)` : rw >= 0 ? `Runway ${RWY[rw].name.replace(/\b0/g, '')}` : '';
   }
-  for (const ac of LIVE.map.values()) if (tNow - ac.rep.t > 60) ac.dispose();
+  for (const ac of LIVE.map.values()) if (tNow - ac.rep.t > 60) ac.dispose(true);
+  sweepQuiet();
   refreshRunways(tNow);
 }
 function liveStep(dt) {
@@ -1899,7 +1975,7 @@ function liveStep(dt) {
   if (LIVE.bias && tNow-LIVE.bias.time >= 60) LIVE.bias=null;
   for (const ac of LIVE.map.values()) {
     const r = ac.rep, age = tNow-r.t;
-    if (age >= 60) { ac.dispose(); continue; }
+    if (age >= 60) { ac.dispose(true); continue; }
     const p = livePosition(r, ac.correction, tNow);
     ac.x = p.x; ac.n = p.n; ac.alt = p.alt;
     ac.v = r.gs; ac.vs = r.vs;
@@ -1929,9 +2005,11 @@ async function pollLive() {
 }
 function clearAircraft() {
   // Replacing a scenario or data source is not an individual track expiry.
-  if(selected)select(null);
+  if(selected)releaseFlight();
   for (const a of [...SIM.ac]) a.dispose();
   LIVE.map.clear(); evidence.clear();
+  forget(quiet.clear());
+  LIVE.inUse=[];
   board.clear();
   for (const g of GATES) g.occ = null;
   SIM.rw = RWY.map(runwayState);
@@ -2035,12 +2113,18 @@ const PH = {
   push: ['Pushback', 'ph-hold'], start: ['Engine start', 'ph-hold'], taxiout: ['Taxi out', 'ph-taxi'], tkof: ['Takeoff', 'ph-rwy'], climb: ['Departure', 'ph-dep'],
 };
 const PH_LIVE = { unknown:['Airborne','ph-dep'], surface:['On ground','ph-gate'], arr: ['Descending', 'ph-arr'], climb: ['Climbing', 'ph-dep'], lvl: ['Level', 'ph-dep'], roll: ['On runway', 'ph-rwy'], taxi: ['Taxiing', 'ph-taxi'], stop: ['Stopped', 'ph-gate'] };
-const phaseOf = (ac) => ac.live ? (ac.phase==='arr' && !ac.suspect && ac.rep.runway?.kind==='arrival' && performance.now()/1000-ac.rep.t<10 ? ['Approach', 'ph-arr'] : PH_LIVE[ac.phase] || ['—', 'ph-gate']) : (ac.missed ? ['Go-around','ph-dep'] : ac.holdReason ? [ac.holdReason, 'ph-hold'] : PH[ac.phase] || [ac.phase, 'ph-gate']);
+function livePhase(ac) {
+  if (ac.role==='arr') return [!ac.suspect && ac.rep.runway?.kind==='arrival' && performance.now()/1000-ac.rep.t<10 ? 'Approach' : 'Arriving','ph-arr'];
+  if (ac.role==='dep') return ['Departing','ph-dep'];
+  if (harborGroup(ac)==='gate') return ['Parked','ph-gate'];
+  return PH_LIVE[ac.phase] || ['—','ph-gate'];
+}
+const phaseOf = (ac) => ac.live ? livePhase(ac) : (ac.missed ? ['Go-around','ph-dep'] : ac.holdReason ? [ac.holdReason, 'ph-hold'] : PH[ac.phase] || [ac.phase, 'ph-gate']);
 function select(ac) {
   if (acquiring && acquiring !== ac) cancelTravel();
   if (selected) selected.lblEl.classList.remove('sel');
   selected = ac;
-  if(camMode==='chase') subject=ac;
+  if(camMode==='chase' && ac) subject=ac;
   if(camMode==='follow' && ac) centerOn(ac);
   if (!ac) {
     $('#detail').hidden=true;
@@ -2054,15 +2138,45 @@ function select(ac) {
   ac.lblEl.classList.add('sel');
   $('#detail').hidden = false; updateDetail(); board.update();
 }
+// When a followed flight goes away, do not leave the camera over empty ground.
+function releaseFlight() {
+  const away=camMode==='follow' && Math.hypot(controls.target.x,controls.target.z)>3000;
+  select(null);
+  if(away) resetView();
+}
+// Picking a flight means "show me this one". A moving aircraft leaves the frame
+// within seconds, so follow it. A parked one only needs to be centered.
+function pickFlight(ac) {
+  cardClosed=false;
+  if(camMode==='chase') return select(ac);
+  if(ac.moving && camMode!=='follow') setCam('follow');
+  select(ac);
+  if(camMode!=='follow') centerOn(ac);
+}
 const altFt = (ac) => Math.round(ELEV_FT + aircraftHeight(ac) / FT);
+// The first line of the card, in the words someone waiting for the flight uses.
+function headline(ac) {
+  const us=usUnits(), away=distance(Math.hypot(ac.x,ac.n),us)+' away', group=harborGroup(ac);
+  if(group==='arr') return [landsIn(ac.landing?.seconds) || 'Arriving at Sky Harbor', ac.landing ? distance(ac.landing.metres,us)+' to go' : away];
+  if(group==='dep') return [ac.phase==='tkof' ? 'Taking off' : 'Left Sky Harbor', away];
+  if(group==='gate') {
+    const spot=(ac.live ? ac.stand : ac.gate)?.displayName;
+    return [spot ? 'Parked '+(ac.live ? 'near ' : 'at ')+spot : 'Parked', ''];
+  }
+  if(group==='taxi') return [ac.phase==='roll' ? 'On the runway' : ac.phase==='stop' ? 'Stopped on the airfield' : ac.live ? 'Taxiing' : phaseOf(ac)[0], ''];
+  return [ac.grounded ? 'On the ground at another airport' : 'In the area', away];
+}
 function updateDetail() {
   const ac = selected; if (!ac) return;
-  const [ph] = phaseOf(ac);
+  const [ph] = phaseOf(ac), [lead,far] = headline(ac), alarm = emergency(ac.sq);
   $('#d-cs').textContent = ac.callsign; $('#d-op').textContent = ac.op.name;
+  writeLabel($('#d-lead'),lead); writeLabel($('#d-far'),far);
+  $('#d-alert').hidden=!alarm;
+  if(alarm) writeLabel($('#d-alert'),alarm+' · transponder code '+ac.sq);
   $('#d-route').hidden = ac.live || !ac.dir || ac.static; // ADS-B carries no origin or destination
   $('#d-from').textContent = ac.dir === 'out' ? 'PHX' : ac.phase === 'gate' && !ac.dir ? '—' : ac.other;
   $('#d-to').textContent = ac.dir === 'out' ? ac.other : 'PHX';
-  $('#d-ph').textContent = ph; $('#d-ty').textContent = TYPE_NAMES[ac.type] ? `${ac.type} · ${TYPE_NAMES[ac.type]}` : ac.type;
+  $('#d-ph').textContent = ph; $('#d-ty').textContent = typeWords(ac.type);
   $('#d-reg').textContent = ac.reg; $('#d-hex').textContent = ac.hex; $('#d-sq').textContent = ac.live ? (ac.sq || '—') : ac.engines ? ac.sq : '—';
   $('#d-gate').textContent=ac.live ? ac.liveSpot||'—' :
     ac.gate ? (ac.phase==='gate'||ac.phase==='parked'?'At ':'Assigned ')+ac.gate.displayName :
@@ -2071,16 +2185,14 @@ function updateDetail() {
   $('#d-src').textContent = r ? positionSource(r) : 'Simulator';
   const age=ac.live ? Math.max(0,performance.now()/1000-ac.rep.t) : 0;
   const ageNode=$('#d-age');
-  ageNode.dataset.state=ageState(ac);
-  const held=r && (!r.hasTrack || !r.hasSpeed || r.gs===0);
-  const ageLabel=held && ageNode.dataset.state==='Predicted' ? 'Position held' : ageNode.dataset.state;
-  const state=r ? r.hasAge ? ageLabel+' · '+age.toFixed(1)+' s' : 'Unknown' : 'Simulated';
+  const known=r?.hasAge ? age : null, state=r ? positionAge(known) : 'Simulated';
+  ageNode.classList.toggle('old',!!r && !!oldPosition(known));
   const msl=r && (r.altSrc!=='baro' || (r.provider===LIVE.provider && performance.now()/1000<r.biasUntil)) ? r.mslFt : null;
   const below=r && !r.ground && (msl ?? r.baroFt)<ELEV_FT;
-  const note=ac.suspect ? 'Fix held' : performance.now()/1000-ac.breakAt<6 ? 'Reacquired' :
-    r?.hasSpeed && r.gs>1.2 && !r.hasTrack ? 'No track' : '';
+  const note=ac.suspect ? 'A sudden jump was ignored' : performance.now()/1000-ac.breakAt<6 ? 'Found again' :
+    r?.hasSpeed && r.gs>1.2 && !r.hasTrack ? 'No direction reported' : '';
   ageNode.textContent=[state,note,below?'Below field elevation':''].filter(Boolean).join(' · ');
-  $('#d-summary').textContent=ph+' · '+ageNode.textContent;
+  $('#d-summary').textContent=ph+' · '+altText(ac)+' · '+speedText(ac);
   $('#d-alt-label').textContent=!r ? 'Altitude MSL' : r.altSrc==='baro' ? 'Baro altitude' : 'Est. MSL';
   $('#d-alt').textContent=altText(ac,false);
   $('#d-agl').textContent=ac.grounded?'0 ft':r && msl==null ? 'Unavailable' :
@@ -2110,9 +2222,15 @@ function updateDetail() {
   }
   $('#d-xyz').textContent = `${fmt(ac.x)} / ${fmt(ac.n)} / ${fmt(aircraftHeight(ac))} m`;
   $('#d-gnd').textContent=ac.grounded?'Yes':'No';
-  $('#d-follow').textContent=camMode==='follow'?'Unfollow':'Follow';
+  for(const row of $$('#detail>dl>dd'))row.hidden=row.previousElementSibling.hidden=row.textContent==='—';
+  writeLabel($('#d-follow'),camMode==='follow'?'Following':'Follow');
   $('#d-follow').setAttribute('aria-pressed',String(camMode==='follow'));
   $('#d-chase').setAttribute('aria-pressed',String(camMode==='chase'&&subject===ac));
+}
+// "Boeing 737 MAX 8 · B38M", but not "Airbus A320 · A320".
+function typeWords(code){
+  const name=typeName(code);
+  return name.includes(code) ? name : [name,code].filter(Boolean).join(' · ') || '—';
 }
 function degrees(value){return String((Math.round(value)%360+360)%360).padStart(3,'0')+'°';}
 function ageState(a){
@@ -2136,30 +2254,45 @@ function altText(a,reference=true){
 }
 
 const board=trafficBoard({
-  fleet:()=>SIM.ac,selected:()=>selected,phaseOf,altitude:altText,refreshTags:updateLabels,
+  fleet:()=>SIM.ac,selected:()=>selected,phaseOf,refreshTags:updateLabels,
+  altitude:ac=>fmt(Math.round((ac.live ? ac.rep.altSrc==='baro' ? ac.rep.baroFt : ac.rep.mslFt : altFt(ac))/100)*100)+' ft',
+  isLive:()=>LIVE.on,scope:()=>store.get('scope','phx'),saveScope:scope=>store.set('scope',scope),
   choose(ac){
-    select(ac);
-    if(camMode!=='chase' && camMode!=='follow')centerOn(ac);
+    pickFlight(ac);
     $('#d-cs').focus({preventScroll:true});
   }
 });
 function writeLabel(node, text) {
   if (node.textContent !== text) node.textContent = text;
 }
+const cards = $$('#ident,#ops,#detail,#traffic,#outage,#hint,#bar,#zoom');
 function updateLabels() {
   const camPos = camera.position, mode = labelsOn.mode;
-  if (mode === 'off') return;
+  const v = new THREE.Vector3();
+  // A name half under a card or off the edge is no use to anyone.
+  const placed = cards.filter(c => c.getClientRects().length).map(c => {
+    const r = c.getBoundingClientRect(); return {x0:r.left, x1:r.right, y0:r.top, y1:r.bottom};
+  });
+  const hit = (r) => placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
+  // Terminals and the tower first: they are few, and they hold still.
+  const names = labelsOn.places ? places3d : [];
+  for (const p of names) if (p.anchor) placePlace(p, camPos, v, placed, hit);
+  if (mode === 'off') {
+    for (const ac of SIM.ac) ac.label.visible = false;
+    for (const a of quiet.list()) a.label.visible = false;
+    for (const p of names) if (!p.anchor) placePlace(p, camPos, v, placed, hit);
+    return;
+  }
   const cand = [];
   for (const ac of SIM.ac) {
     const d = camPos.distanceTo(ac.obj.position);
     const want = ac === selected ||
-      (board.matches(ac) && ((ac.moving && d < 16000) || (!ac.moving && d < 700)));
+      (board.matches(ac) && ((ac.moving && d < 16000) || (mode === 'full' && !ac.moving && d < 700)));
     if (want) cand.push([d, ac]); else ac.label.visible = false;
   }
   cand.sort((a, b) => (b[1] === selected) - (a[1] === selected) || a[0] - b[0]);
-  const placed = [], v = new THREE.Vector3(), maxFull = isNarrow() ? 3 : 8;
+  const maxFull = isNarrow() ? 3 : 8;
   let nFull = 0, nShown = 0;
-  const hit = (r) => placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
   cand.forEach(([d, ac]) => {
     v.copy(ac.label.position).applyMatrix4(ac.obj.matrixWorld).project(camera);
     if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2 || nShown >= (isNarrow() ? 10 : 26)) { ac.label.visible = false; return; }
@@ -2172,10 +2305,10 @@ function updateLabels() {
     placed.push(r); nShown++; if (!compact) nFull++;
     ac.label.visible = true;
     ac.lblEl.classList.toggle('compact', compact);
-    const state=ageState(ac);
-    if (ac.lblEl.dataset.state !== state) {
-      ac.lblEl.dataset.state = state;
+    const state=ac.live ? oldPosition(ac.rep.hasAge ? performance.now()/1000-ac.rep.t : null) : '';
+    if (ac.lblEl.title !== state) {
       ac.lblEl.title = state;
+      ac.lblEl.classList.toggle('old',!!state);
     }
     const p = ac.lblParts;
     const labelFt=ac.live ? ac.rep.altSrc==='baro' ? ac.rep.baroFt : ac.rep.mslFt : altFt(ac);
@@ -2189,6 +2322,37 @@ function updateLabels() {
     }
     ac.lblEl.style.opacity = ac === selected ? 1 : clamp(1.15 - d / 16000, 0.45, 1);
   });
+  for (const a of quiet.list()) {
+    const spot = onScreen(v.copy(a.label.position).applyMatrix4(a.obj.matrixWorld));
+    const r = spot && {x0:spot.x-78, x1:spot.x+78, y0:spot.y-54, y1:spot.y-16};
+    a.label.visible = !!r && camPos.distanceTo(a.obj.position) < 700 && !hit(r);
+    if (a.label.visible) placed.push(r);
+  }
+  for (const p of names) if (!p.anchor) placePlace(p, camPos, v, placed, hit);
+}
+// Pixels from the top left corner, or null when it is out of the picture.
+function onScreen(v) {
+  v.project(camera);
+  return v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05 ? null : {x:(v.x+1)/2*innerWidth, y:(1-v.y)/2*innerHeight};
+}
+const places3d = placeNames(AP,{x:TOWER.x,n:TOWER.n,top:TOWER.beacon}).map(p => {
+  const el = document.createElement('div'); el.className = 'place '+p.kind; el.textContent = p.name;
+  const label = new CSS2DObject(el);
+  label.position.set(p.x,groundHeight(p.x,p.n)+p.up,-p.n); label.visible = false; scene.add(label);
+  return {...p, label, half:p.name.length*(p.kind === 'terminal' ? 4.4 : 3.8)+9, anchor:['terminal','tower'].includes(p.kind)};
+});
+function placePlace(p, camPos, v, placed, hit) {
+  const d = camPos.distanceTo(p.label.position), spot = d > p.near && d < p.far ? onScreen(v.copy(p.label.position)) : null;
+  const r = spot && {x0:spot.x-p.half, x1:spot.x+p.half, y0:spot.y-12, y1:spot.y+12};
+  p.label.visible = !!r && r.x0 > 4 && r.x1 < innerWidth-4 && !hit(r);
+  if (p.label.visible) placed.push(r);
+}
+function showLabels() {
+  $('#labels').hidden = labelsOn.mode === 'off' && !labelsOn.places;
+  for (const b of $$('[data-lbl]')) b.setAttribute('aria-pressed',String(b.dataset.lbl === labelsOn.mode));
+  for (const b of $$('[data-places]')) b.setAttribute('aria-pressed',String((b.dataset.places === 'on') === labelsOn.places));
+  if (!labelsOn.places) for (const p of places3d) p.label.visible = false;
+  updateLabels();
 }
 
 // ---------------------------------------------------------------- camera modes
@@ -2207,7 +2371,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const goal = { eye: new THREE.Vector3(), aim: new THREE.Vector3(), fov: 48 };
 const offset = new THREE.Vector3(), trackOffset = new THREE.Vector3();
 let tourT = 0, zoomGoal = null, travel = null, acquiring = null;
-let subject = null, tracked = null, heading = 0, shot = 0, shotTime = 0;
+let subject = null, tracked = null, heading = 0, shot = 0, shotTime = 0, cardClosed = false;
 const orbitAxis = new THREE.Vector3(0,1,0);
 let orbitSeconds = 0, cameraPaused = false, noticeTimer, started = false, entering = false;
 
@@ -2268,6 +2432,7 @@ function setCam(mode, spin=false) {
     camera.lookAt(aim);
   }
   camMode = mode;
+  cardClosed = false;
   subject = mode === 'chase' ? selected : null;
   tracked = null;
   TOWER.exterior.visible = mode !== 'tower';
@@ -2496,7 +2661,9 @@ canvas.addEventListener('pointerup', (e) => {
   const m = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
   ray.setFromCamera(m, camera);
   const hits = ray.intersectObjects(SIM.ac.map((a) => a.body), false);
-  if(hits.length)select(hits[0].object.userData.ac);
+  const faded = ray.intersectObjects(quietGroup.children)[0];
+  if(hits.length && !(faded?.distance<hits[0].distance))pickFlight(hits[0].object.userData.ac);
+  else if(faded?.object.parent.userData.quiet)notice(faded.object.parent.userData.quiet.words);
 });
 
 // ---------------------------------------------------------------- controls wiring
@@ -2558,7 +2725,6 @@ function setFlow(f) {
   $('#flow-east').setAttribute('aria-pressed', String(known && f==='east'));
   $('#flow-arr').textContent = LIVE.on ? '—' : FLOWS[f].arr.map((s) => s.replace(/^0/, '')).join(' · ');
   $('#flow-dep').textContent = LIVE.on ? '—' : FLOWS[f].dep.map((s) => s.replace(/^0/, '')).join(' · ');
-  $('#chip-wx').textContent = LIVE.on ? `${f === 'west' ? 'West' : 'East'} flow inferred` : FLOWS[f].wind;
   updateWind();
 }
 for (const flow of ['west','east']) {
@@ -2577,7 +2743,8 @@ function setSpeed(speed){
   for(const b of $$('[data-spd]'))b.setAttribute('aria-pressed',String(+b.dataset.spd===speed));
 }
 for(const b of $$('[data-spd]'))b.onclick=()=>{setSpeed(+b.dataset.spd);drawClock();};
-$$('[data-lbl]').forEach((b) => (b.onclick = () => { labelsOn.mode = b.dataset.lbl; $('#labels').hidden = labelsOn.mode === 'off'; $$('[data-lbl]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }));
+for (const b of $$('[data-lbl]')) b.onclick = () => { store.set('tags',labelsOn.mode = b.dataset.lbl); showLabels(); };
+for (const b of $$('[data-places]')) b.onclick = () => { store.set('places',labelsOn.places = b.dataset.places === 'on'); showLabels(); };
 const tod = $('#tod');
 $('#light').onchange=()=>{ENV.lastEnvAlt=99;updateSky(clockMs);drawClock();};
 const dateLabel=new Intl.DateTimeFormat('en-US',{timeZone:'America/Phoenix',month:'short',day:'numeric',weekday:'short'});
@@ -2608,14 +2775,12 @@ function feedNote(msg,pending=false) {
 }
 function syncModeUi() {
   const on = LIVE.on;
-  $('#live-explain').hidden=!on;
+  $('#live-explain').hidden=$('#hint-gates').hidden=$('#traffic-gates').hidden=!on;
   $('#sim-controls').hidden=on;
   $('#mode-sim').setAttribute('aria-pressed', String(!on)); $('#mode-live').setAttribute('aria-pressed', String(on));
   for (const b of [$('#flow-west'), $('#flow-east'), ...$$('[data-spd]')]) b.disabled = on;
   tod.disabled = on; $('#live').disabled = on;
   $('#flow-arr-l').textContent = on ? 'Inferred arrivals · 3 min' : 'Arrivals'; $('#flow-dep-l').textContent = on ? 'Inferred departures · 3 min' : 'Departures';
-  const lab = on ? ['Descending', 'Climbing', 'Surface', 'Other air'] : ['Inbound', 'Outbound', 'Taxiing', 'Parked'];
-  ['l-arr', 'l-dep', 'l-taxi', 'l-gate'].forEach((id, i) => { $(`#${id}`).textContent = lab[i]; });
   const ct = $('#credit-traffic'); ct.textContent = on ? ' · ' : '';
   if (on) { // the feeds ask for a credit with a link
     const home = { 'adsb.fi': 'https://adsb.fi', 'adsb.lol': 'https://adsb.lol', 'airplanes.live': 'https://airplanes.live' }[LIVE.src];
@@ -2626,7 +2791,7 @@ function syncModeUi() {
   if (on) {
     setSpeed(1);setLive(true);
     if(!LIVE.flowSeen)for(const b of [$('#flow-west'),$('#flow-east')])b.setAttribute('aria-pressed','false');
-    if (!LIVE.flowSeen) { $('#chip-wx').textContent = 'Flow not yet observed'; $('#flow-arr').textContent = '—'; $('#flow-dep').textContent = '—'; }
+    if (!LIVE.flowSeen) { $('#flow-arr').textContent = '—'; $('#flow-dep').textContent = '—'; }
   } else setFlow(SIM.flow);
   updateModeChip();drawClock();
 }
@@ -2643,7 +2808,31 @@ function updateModeChip() {
   writeLabel($('#source-state'),health.label);
   // Announce transitions once. Refreshing the visible age must stay silent.
   writeLabel($('#feed-status'),health.announcement);
+  updateOutage();
 }
+// An empty map needs a reason and a way on. Wait two seconds, so that a tab
+// coming back from the background can ask for new positions first.
+let outageAt=0, lastHeard='';
+function updateOutage() {
+  const now=performance.now()/1000, outage=feedOutage(LIVE,now);
+  if (!outage) {
+    outageAt=0;
+    $('#outage').hidden=true;
+    return;
+  }
+  if (!outageAt) {
+    outageAt=now;
+    lastHeard=clockText(mst(Date.now()-outage.seconds*1000),usUnits(),false);
+  }
+  writeLabel($('#outage-text'),'They last arrived at '+lastHeard+'. '+
+    (outage.cleared ? 'Aircraft leave the map after a minute without a report. ' : '')+'This page keeps trying.');
+  $('#outage').hidden=now-outageAt<2;
+}
+$('#outage-sim').onclick=async()=>{
+  await setDataMode('sim');
+  feedNote('Showing simulated traffic. Select Live ADS-B to try the live feed again.');
+  $('#mode-live').focus({preventScroll:true});
+};
 function useLiveFeed(j) {
   physics.setPaused(false);physics.reset();epoch++;
   clearAircraft();
@@ -2710,10 +2899,19 @@ function frameFlight(){
   const y=(h-top-(side ? $('#bar').getBoundingClientRect().top : card.top))/2;
   camera.setViewOffset(w,h,x,y,w,h);
 }
+// Type and wording decide how large the top cards are. The panels below and
+// between them follow.
+const cardSizes=new ResizeObserver(()=>{
+  const {offsetWidth:w,offsetHeight:h}=$('#ident');
+  for(const [name,value] of [['--ident-w',w],['--ident-h',h],['--ops-w',$('#ops').offsetWidth]])
+    if(value)$('#app').style.setProperty(name,value+'px');
+});
+for(const el of $$('#ident,#ops'))cardSizes.observe(el);
 const panelObserver=new ResizeObserver(frameFlight);
 for(const el of $$('#detail,#ops,#bar'))panelObserver.observe(el);
 $('#d-close').onclick=()=>{
   const focused=$('#detail').contains(document.activeElement);
+  cardClosed=true;
   select(null);
   if(focused)(board.isOpen()?$('#aircraft-search'):$('#tbtn')).focus({preventScroll:true});
 };
@@ -2782,9 +2980,17 @@ if(firstPayload===pendingFeed) {
   });
 }
 
+$('#hint-ok').onclick=()=>{
+  store.set('hint','seen');
+  $('#hint').hidden=true;
+  canvas.focus({preventScroll:true});
+};
+$('#hint').hidden=store.get('hint')==='seen';
+
 // ---------------------------------------------------------------- main loop
 updateSky(clockMs);
 setCam('tour');
+showLabels();
 updateCamera(0);
 progress('Ready', 1);
 let last = performance.now(), uiT = 1, skyT = 0, lblT = 0;
@@ -2845,6 +3051,8 @@ function updateCamera(dt,orbitDt=dt) {
         tracked = subject;
         heading = subject.hdg * DEG;
         entering = true;
+        // Say what the camera is looking at, unless the card was closed.
+        if (!cardClosed && !isNarrow() && selected !== subject) { select(subject); entering = true; }
       }
       // A turn through north must not whip the camera around the aircraft.
       const delta = shortestArc(heading, subject.hdg * DEG) * response(dt, 3.5);
@@ -3029,7 +3237,7 @@ function frame(now) {
     if(compass.style.transform!==rotation)compass.style.transform=rotation;
   }
   if (uiT > 0.5) {
-    uiT = 0; if (LIVE.on) refreshRunways(performance.now()/1000); board.update(); updateDetail(); updateModeChip();
+    uiT = 0; if (LIVE.on) refreshRunways(performance.now()/1000); updateLandings(); board.update(); updateDetail(); updateModeChip();
     drawClock();refreshReview();
   }
   try {
@@ -3043,13 +3251,13 @@ function frame(now) {
   }
   if(software || renderer.getPixelRatio() < nativeRatio*.8)gpu.submitted(performance.now());
   graphics.presented();
-  if (labelsOn.mode !== 'off' && !$('#app').classList.contains('film')) labelRenderer.render(scene, camera);
+  if (!$('#labels').hidden && !$('#app').classList.contains('film')) labelRenderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame((t) => { last = t; frame(t); });
 
 
-window.__twin = { resetSimulation, reviewState, get seed(){return seed}, physics, SIM, LIVE, DETAIL, ENDS, RWY, GATES, select, setCam, camera, controls, nToIcao, updateSky, setFlow, astar, simStep, liveIngest, setDataMode, zoomBy, resetView };
+window.__twin = { quiet, resetSimulation, reviewState, get seed(){return seed}, physics, SIM, LIVE, DETAIL, ENDS, RWY, GATES, select, setCam, camera, controls, nToIcao, updateSky, setFlow, astar, simStep, liveIngest, setDataMode, zoomBy, resetView };
 
 $('#cinema').onclick=()=>{
   cinemaInvoker=document.activeElement===document.body?canvas:document.activeElement;
@@ -3089,7 +3297,6 @@ for(const e of axes){
     e.thr[0]+e.ux*200,e.thr[1]+e.un*200,2,-e.ux*525,-e.un*525,95));
 }
 places.append(ends);
-const unavailableGates = unmappedStands(GATES);
 for(const pier of 'ABCDEF'){
   const group=document.createElement('optgroup');
   group.label='Terminal '+('EF'.includes(pier)?3:4)+' · '+pier+' gates';
@@ -3104,11 +3311,9 @@ for(const pier of 'ABCDEF'){
     if(g.name==='E9')views.set('gates',visit);
     else addPlace(group,'Gate '+g.displayName,g.standId,visit);
   }
-  if (pier==='D') appendUnavailable(group,unavailableGates);
   places.append(group);
 }
 function jump(key){
-  if (unavailableGates.includes(key)) return notice('Gate '+key+' has no verified location in this model.');
   if(!views.has(key))return;
   $('#studio').open=false;
   if(selected)select(null);

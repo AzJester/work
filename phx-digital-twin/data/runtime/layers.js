@@ -1,6 +1,8 @@
+import { temperature } from './settings.js';
+
 // Differentiate current station observations from simulator wind and sky
 // overrides even if Phoenix time in the scenario is shifted.
-export function sceneWeather({observed, live, mode, flow, matchWind, now=Date.now()}) {
+export function sceneWeather({observed, live, mode, flow, matchWind, fahrenheit=false, now=Date.now()}) {
   const age = now-observed?.time;
   const wx = age>=-300000 && age<=5400000 ? observed : null;
   const simulated = !live && !matchWind;
@@ -14,12 +16,23 @@ export function sceneWeather({observed, live, mode, flow, matchWind, now=Date.no
   const station = wx ? [
     'KPHX observed', new Date(wx.time).toISOString().slice(11,16)+'Z',
     Math.floor(Math.max(0,age)/60000)+' min ago', wx.sky,
-    wx.temp==null ? '' : Math.round(wx.temp)+' °C',
+    wx.temp==null ? '' : temperature(wx.temp,fahrenheit),
     wx.knots==null ? '' : wx.knots===0 ? 'Calm' :
       (direction==null ? 'VRB' : Math.round(direction)+'°')+' '+wx.knots+(wx.gust>0?' G'+wx.gust:'')+' kt',
     wx.visibility==null ? '' : (wx.visibility/1000).toFixed(1)+' km'
   ].filter(Boolean).join(' · ') : 'KPHX observation unavailable';
   return {station, summary:sky+' · '+wind, bearing, simulated};
+}
+
+// The same observation in one line for the top strip.
+export function stationLine(wx, fahrenheit, now=Date.now()) {
+  if (!wx || now-wx.time > 5400000 || now-wx.time < -300000) return '';
+  const from = Number.isFinite(wx.direction) ? 'wind '+String(Math.round(wx.direction)).padStart(3,'0')+'°' : 'variable wind';
+  const line = [
+    wx.temp==null ? '' : temperature(wx.temp,fahrenheit), wx.sky.toLowerCase(),
+    wx.knots==null ? '' : wx.knots===0 ? 'calm' : from+' at '+wx.knots+' kt', wx.gust>0 ? 'gusts '+wx.gust : ''
+  ].filter(Boolean).join(', ');
+  return line.charAt(0).toUpperCase()+line.slice(1);
 }
 
 // What-if calculations use the simulator's read-only directional graph. The

@@ -1,4 +1,4 @@
-import { standCatalog, unmappedStands, appendUnavailable } from './stands.js';
+import { standCatalog, everyGate } from './stands.js';
 import { coreURL, photoURL, surveyLabel } from './imagery.js';
 
 // Shared north-up projection. Work in CSS pixels so pointer gestures and labels
@@ -54,7 +54,7 @@ function pavementPath(p){
 }
 
 export function mapPlaces(ap) {
-  const gates=standCatalog(ap.gates).filter(g=>/^[A-F]\d+$/.test(g.name)).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
+  const gates=standCatalog(everyGate(ap.gates)).filter(g=>/^[A-F]\d+$/.test(g.name)).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
   const places=[{name:'Whole airport',x:0,n:0,zoom:1}];
   for(const [name,letters] of [['Terminal 3','EF'],['Terminal 4','ABCD']]){
     const group=gates.filter(g=>letters.includes(g.name[0]));
@@ -118,7 +118,7 @@ export function mapCanvas(canvas,ap,view={},photo=null) {
     const offset=(ends[0].id==='07R'?1:-1)*(width*scale/2+12);
     for(const [i,[u,v]] of [a,b].entries())label(ends[i].id,u,v+offset,'#ffcb6d',12,true);
   }
-  for(const g of ap.gates){
+  for(const g of everyGate(ap.gates)){
     if(!/^[A-F]\d+$/.test(g.name))continue;
     const [u,v]=screen(...g.p);
     ctx.fillStyle='#7af1eb';ctx.beginPath();ctx.arc(u,v,Math.min(4,scale*5+1),0,Math.PI*2);ctx.fill();
@@ -191,7 +191,6 @@ export async function overview(reason=''){
   }
   const places=mapPlaces(ap);
   places.forEach((p,i)=>select.add(new Option(p.name,String(i))));
-  appendUnavailable(select,unmappedStands(ap.gates));
   const free=new Option('Free view','free');free.disabled=true;select.add(free);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const terminals=places.filter(p=>p.name.startsWith('Terminal'));

@@ -1,20 +1,25 @@
 // Procedural paint and airframe details. No aircraft-specific artwork or fleet assignments.
 import * as THREE from 'three';
+import { titleOf } from './airlines.js';
 
 const titles={
   DAL:['D E L T A','#152854'], AAL:['American','#344459'], SWA:['Southwest','#fff'],
   UAL:['U N I T E D','#113983'], FFT:['FRONTIER','#116344'], JBU:['jetBlue','#183572'],
   ACA:['AIR CANADA','#1d2128'], ASA:['Alaska','#043457'], WJA:['WESTJET','#00657b'],
   BAW:['BRITISH AIRWAYS','#243965'], AMX:['AEROMEXICO','#1c3059'], VOI:['volaris','#23212a'],
-  FDX:['FedEx','#553572'], UPS:['UPS','#f3bd62'], SCX:['SUN COUNTRY','#cf4b21']
+  FDX:['FedEx','#553572'], UPS:['UPS','#f3bd62'], SCX:['SUN COUNTRY','#cf4b21'], NKS:['spirit','#1b1b1b']
 };
+// Paint schemes carry their brand. A plain aircraft carries the name of the
+// airline that operates the flight, or nothing when the operator is unknown.
+export const fuselageTitle=(paint,code)=>titles[paint] ?? [paint==='GEN'?titleOf(code):'','#314253'];
 const paintCache=new Map();
 
-function markings(id){
-  if(paintCache.has(id)) return paintCache.get(id);
+export function markings(id,code=id){
+  const [text,color]=fuselageTitle(id,code);
+  const key=id+'|'+text;
+  if(paintCache.has(key)) return paintCache.get(key);
   const c=document.createElement('canvas');c.width=1024;c.height=256;
   const g=c.getContext('2d');
-  const [text,color]=titles[id]||['','#314253'];
   g.fillStyle=color;g.font='bold 121px Arial, sans-serif';g.textBaseline='middle';
   g.fillText(text,6,72,996);
   g.strokeStyle=id==='SWA'?'#fff':'#4b5052';g.lineWidth=3;
@@ -23,7 +28,8 @@ function markings(id){
   g.fillStyle='#d25836';g.fillRect(39,198,16,4);
   const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
   const mat=new THREE.MeshStandardMaterial({map,alphaTest:.27,side:THREE.DoubleSide,roughness:.4,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
-  paintCache.set(id,mat);return mat;
+  mat.name=text;
+  paintCache.set(key,mat);return mat;
 }
 
 // Conform the door outlines and typesetting to the cylindrical cabin.
@@ -50,7 +56,7 @@ export function fuselagePrint(T,id){
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geo.computeVertexNormals();
-  return {geo,mat:markings(id)};
+  return {geo,id};
 }
 
 // Cut each vertical fin into sloping colored panels. Subdivide the wing skins

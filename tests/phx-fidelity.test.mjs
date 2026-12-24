@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { releaseFiles } from '../phx-digital-twin/tools/release_files.mjs';
 import { buildIndex } from '../phx-digital-twin/tools/build_index.mjs';
 import { FIELD, FT, normalize, predict } from '../phx-digital-twin/adsb.js';
-import { agl, inferStand, reportAge, status, weather, turnRate } from '../phx-digital-twin/data/runtime/fidelity.js';
+import { agl, inferStand, oldPosition, positionAge, reportAge, status, weather, turnRate } from '../phx-digital-twin/data/runtime/fidelity.js';
 
 test('field reference, local relief and touchdown',()=>{
   assert.equal(FIELD.elevM,1135*FT);
@@ -141,4 +141,15 @@ test('wing and fin panels retain their span and have finite render attributes',(
     assert.ok(new Set(color.array).size>=4);
     geo.dispose();
   }
+});
+
+test('only a really old position is marked, and the flight card always gives the exact age',()=>{
+  // The feed sends each aircraft every few seconds and coasts between reports.
+  // On 24 December 2026, 80% of the rows read Predicted or Stale for perfectly ordinary reports.
+  for(const age of [0,2.4,14.9,29.9])assert.equal(oldPosition(age),'');
+  assert.equal(oldPosition(30),'Old position');
+  assert.equal(oldPosition(null),'Position age unknown');
+  assert.equal(positionAge(3.24),'3.2 s');
+  assert.equal(positionAge(41.7),'42 s, may have moved');
+  assert.equal(positionAge(null),'Not reported');
 });

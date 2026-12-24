@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { guideways, railProfile, stationStops } from '../phx-digital-twin/data/runtime/skytrain.js';
 import { stepTrain } from '../phx-digital-twin/data/runtime/motion.js';
-import { sceneWeather, comparePaths, intersectsDisk } from '../phx-digital-twin/data/runtime/layers.js';
+import { sceneWeather, stationLine, comparePaths, intersectsDisk } from '../phx-digital-twin/data/runtime/layers.js';
 import { taxiRouter } from '../phx-digital-twin/data/runtime/taxi-routing.js';
 
 const ap = JSON.parse(readFileSync(new URL('../phx-digital-twin/data/airport.json',import.meta.url)));
@@ -73,4 +73,17 @@ test('a temporary work zone excludes intersecting links without mutating the dir
   assert.deepEqual(comparePaths(ap.graph.v,astar,start,dest,0),{baseline});
   assert.deepEqual(comparePaths([],()=>null,0,1,.5),{baseline:null});
   assert.equal(comparePaths([[0,0],[300,0]],(s,t,exclude)=>exclude?.(s,t)?null:[s,t],0,1,.5).scenario,null);
+});
+
+test('the top strip gives the weather in the visitor’s units, and nothing when it is unknown or old',()=>{
+  const now=Date.parse('2026-12-24T17:20:00Z');
+  const wx={time:now-20*60000,temp:13.3,sky:'Mostly Cloudy',direction:90,knots:8,gust:null};
+  assert.equal(stationLine(wx,true,now),'56°F, mostly cloudy, wind 090° at 8 kt');
+  assert.equal(stationLine(wx,false,now),'13°C, mostly cloudy, wind 090° at 8 kt');
+  assert.equal(stationLine({...wx,gust:19},true,now),'56°F, mostly cloudy, wind 090° at 8 kt, gusts 19');
+  assert.equal(stationLine({...wx,knots:0},true,now),'56°F, mostly cloudy, calm');
+  assert.equal(stationLine({...wx,direction:null},true,now),'56°F, mostly cloudy, variable wind at 8 kt');
+  assert.equal(stationLine({...wx,temp:null,knots:null},true,now),'Mostly cloudy');
+  assert.equal(stationLine({...wx,time:now-91*60000},true,now),'');
+  assert.equal(stationLine(null,true,now),'');
 });

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { category, matchesText, trafficView, feedHealth } from '../phx-digital-twin/data/runtime/traffic.js';
+import { category, matchesText, trafficView, feedHealth, feedOutage, emergency } from '../phx-digital-twin/data/runtime/traffic.js';
 
 const op = { code:'ASA', name:'Alaska Airlines' };
 test('one traffic status distinguishes simulation, connection, stale snapshots, loss and recovery',()=>{
@@ -64,4 +64,54 @@ test('phase filters preserve search counts and sorting never mutates the simulat
   assert.deepEqual(ids('callsign'),[3,2,1]);
   assert.deepEqual(fleet.map(a=>a.id),[1,2,3]);
   assert.deepEqual(trafficView(fleet,'NONEXISTENT','','activity').items,[]);
+});
+
+const flight=(id,over)=>({...plane,id,callsign:'SWA'+id,live:true,grounded:false,gate:undefined,liveSpot:'',phase:'lvl',role:null,x:id*1000,n:0,...over});
+test('Traffic opens on Sky Harbor flights with the next landing first',()=>{
+  const live=[
+    flight(1,{role:null,phase:'arr'}), flight(2,{role:'dep',phase:'climb',x:9000}), flight(3,{role:'arr',phase:'lvl',landing:{seconds:600}}),
+    flight(4,{role:'arr',phase:'arr',landing:{seconds:90}}), flight(5,{role:'dep',phase:'climb',x:3000}),
+    flight(6,{role:'ground',phase:'stop',grounded:true,liveSpot:'Near B12 (inferred)'}), flight(7,{role:'ground',phase:'taxi',grounded:true}),
+  ];
+  const view=trafficView(live,'','','activity','phx');
+  assert.deepEqual(view.items.map(a=>a.id),[4,3,5,2,7,6]);
+  assert.deepEqual(view.counts,{arr:2,dep:2,taxi:1,gate:1});
+  assert.equal(view.total,6);
+  assert.deepEqual(trafficView(live,'','arr','activity','phx').items.map(a=>a.id),[4,3]);
+  // Everything else stays one switch away, after the Sky Harbor flights.
+  const all=trafficView(live,'','','activity','all');
+  assert.equal(all.items.length,7);
+  assert.equal(all.items.at(-1).id,1);
+});
+
+test('a search looks through all traffic, whichever list is open',()=>{
+  const live=[flight(1,{role:null}),flight(2,{role:'arr',landing:{seconds:300}})];
+  assert.deepEqual(trafficView(live,'SWA1','','activity','phx').items.map(a=>a.id),[1]);
+  assert.deepEqual(trafficView(live,'ALASKA','','activity','phx').items.map(a=>a.id),[2,1]);
+});
+
+test('an aircraft squawking an emergency code leads the list',()=>{
+  const live=[flight(1,{role:'arr',landing:{seconds:60}}),flight(2,{role:null,sq:'7700'})];
+  assert.deepEqual(trafficView(live,'','','activity','phx').items.map(a=>a.id),[2,1],'also when it is not a Sky Harbor flight');
+  assert.equal(emergency('7700'),'Emergency');
+  assert.equal(emergency('7600'),'Radio failure');
+  assert.equal(emergency('7500'),'Unlawful interference');
+  assert.equal(emergency('1200'),'');
+});
+
+test('an outage is explained once positions really have stopped, not for one missed answer or a slow feed',()=>{
+  const live={on:true,fails:0,cached:false,snapshot:100,lastOk:100_000};
+  assert.equal(feedOutage(live,103),null);
+  // One missed answer, or a feed that is late but still sending.
+  assert.equal(feedOutage({...live,fails:1},118),null);
+  assert.equal(feedOutage(live,121),null);
+  // No answers, or the relay repeating an old copy.
+  assert.deepEqual(feedOutage({...live,fails:3},121),{seconds:21,cleared:false});
+  assert.deepEqual(feedOutage({...live,cached:true},121),{seconds:21,cleared:false});
+  // Aircraft leave the map after a minute without a report.
+  assert.deepEqual(feedOutage({...live,fails:6},165),{seconds:65,cleared:true});
+  assert.deepEqual(feedOutage(live,165),{seconds:65,cleared:true});
+  // A feed that gives no time of its own counts from the last answer.
+  assert.deepEqual(feedOutage({...live,snapshot:null,fails:4},130),{seconds:30,cleared:false});
+  assert.equal(feedOutage({...live,on:false,fails:9},400),null);
 });

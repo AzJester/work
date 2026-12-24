@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { launchTwin, useTwinGraphics, pauseGpuAfterFirstFrame } from './phx-support.mjs';
+import { launchTwin, liveFeed, useTwinGraphics, pauseGpuAfterFirstFrame } from './phx-support.mjs';
 
 useTwinGraphics();
 test.use({hasTouch:true,viewport:{width:390,height:650}});
@@ -26,6 +26,10 @@ test('Traffic preserves Follow, restores focus and keeps one result in the Tab o
     await expect(page.locator('#tlist button').nth(1)).toBeFocused();
     await page.keyboard.press('Enter');
     const selected=await name.textContent();
+    // Picking a moving aircraft follows it. The button shows that and turns it off.
+    await expect(follow).toHaveAttribute('aria-pressed','true');
+    await follow.press('Enter');
+    await expect(follow).toHaveAttribute('aria-pressed','false');
     await follow.press('Enter');
     await expect(follow).toHaveAttribute('aria-pressed','true');
     await page.keyboard.press('/');
@@ -168,4 +172,183 @@ test('Flyover survives a tap and Orbit circles, pauses, zooms and hands off on d
   expect(await aim()).toEqual(target);
   expect(await page.evaluate(()=>__twin.reviewState().elapsed)).toBe(0);
   expect(errors).toEqual([]);
+});
+
+// Arrivals to runway 26 and 25L, one departure, one aircraft at a gate, and three that have nothing to do with Sky Harbor.
+const FLIGHTS=[
+  {flight:'SWA1180',type:'B38M',x:7400,n:726,msl:2280,track:270,gs:140,rate:-740},
+  {flight:'AAL2053',type:'A321',x:31000,n:4000,msl:7600,track:262,gs:240,rate:-900},
+  {flight:'DAL88',type:'B739',x:-9000,n:2500,msl:5200,track:285,gs:250,rate:2100},
+  {flight:'AFR68',type:'B772',x:1571,n:19,track:90,gs:0,ground:true},
+  {flight:'UAL1416',type:'B39M',x:24000,n:-20000,msl:35000,track:97,gs:460,rate:0},
+  {flight:'N172SP',type:'C172',category:'A1',x:-20000,n:18000,msl:4200,track:200,gs:95,rate:0},
+  {flight:'EJA410',type:'C68A',category:'A2',x:9000,n:21000,msl:5200,track:170,gs:210,rate:1500},
+];
+test.describe('on a desktop',()=>{
+  test.use({hasTouch:false,viewport:{width:1366,height:768},actionTimeout:15_000});
+
+  test('Traffic opens on Sky Harbor flights and a picked flight stays in view',async({page,baseURL})=>{
+    const feed=await liveFeed(page,baseURL,FLIGHTS);
+    await launchTwin(page,baseURL,feed.query);
+    await page.locator('#tbtn').click();
+    const rows=page.locator('#tlist button'), names=page.locator('#tlist .cs');
+    await expect(names).toHaveText(['SWA1180','AAL2053','DAL88','AFR68']);
+    await expect(rows.first()).toContainText('Lands in');
+    // Ordinary reports carry no warning. The old wording marked four rows in five.
+    await expect(page.locator('#tlist')).not.toContainText(/Recent|Predicted|Stale/);
+    await page.locator('[data-scope=all]').click();
+    await expect(rows).toHaveCount(7);
+    await page.locator('[data-scope=phx]').click();
+    await expect(rows).toHaveCount(4);
+
+    // Typed the way a ticket prints it.
+    const search=page.locator('#aircraft-search');
+    await search.fill('aa 2053');
+    await expect(names).toHaveText(['AAL2053']);
+    await search.press('Enter');
+    await expect(page.locator('#d-cs')).toHaveText('AAL2053');
+    await expect(page.locator('#d-follow')).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('#d-lead')).toHaveText(/Lands in about \d+ min/);
+    await expect(page.locator('#d-op')).toHaveText('American Airlines');
+    // At 240 knots an aircraft that is not followed leaves the frame in seconds.
+    await page.waitForTimeout(5000);
+    const spot=await page.evaluate(()=>{
+      const {SIM,camera}=window.__twin, ac=SIM.ac.find(a=>a.callsign==='AAL2053'), p=ac.obj.position.clone().project(camera);
+      return [p.x,p.y,p.z];
+    });
+    expect(Math.abs(spot[0])).toBeLessThan(.5);
+    expect(Math.abs(spot[1])).toBeLessThan(.5);
+    expect(spot[2]).toBeLessThan(1);
+
+    // A flight outside the Sky Harbor list is still found by typing it.
+    await search.fill('n172');
+    await expect(names).toHaveText(['N172SP']);
+    // A parked aircraft is centered. There is nothing to follow.
+    await search.fill('af68');
+    await search.press('Enter');
+    await expect(page.locator('#d-op')).toHaveText('Air France');
+    await expect(page.locator('#d-lead')).toHaveText(/^Parked near C11/);
+    await expect(page.locator('#d-age')).toHaveText(/^\d+\.\d s$/);
+    // Heard last 35 seconds ago.
+    feed.flights=feed.flights.filter(f=>f.flight!=='AFR68');
+    await page.evaluate(()=>{window.__twin.SIM.ac.find(a=>a.callsign==='AFR68').rep.t-=35;});
+    await expect(page.locator('#d-age')).toHaveText(/^\d+ s, may have moved$/);
+    await expect(rows.first()).toContainText('Old position');
+  });
+
+  test('a lost feed is explained, offers simulated traffic and lets go of a followed flight',async({page,baseURL})=>{
+    const feed=await liveFeed(page,baseURL,FLIGHTS), banner=page.locator('#outage');
+    // As if this many more seconds had passed since the last report.
+    const age=seconds=>page.evaluate(s=>{
+      const {LIVE,SIM}=window.__twin;
+      LIVE.snapshot-=s;
+      for(const a of SIM.ac)a.rep.t-=s;
+    },seconds);
+    await launchTwin(page,baseURL,feed.query);
+    await page.locator('#tbtn').click();
+    await page.locator('#aircraft-search').fill('aa2053');
+    await page.locator('#aircraft-search').press('Enter');
+    await expect(page.locator('#d-follow')).toHaveAttribute('aria-pressed','true');
+    await expect(banner).toBeHidden();
+
+    feed.lost=true;
+    await expect(page.locator('#chip-mode')).toContainText('Feed lost',{timeout:15_000});
+    await age(25);
+    await expect(banner).toBeVisible({timeout:15_000});
+    await expect(banner).toContainText('Live positions have stopped');
+    await expect(banner).toContainText(/last arrived at \d+:\d\d/);
+    feed.lost=false;
+    await expect(banner).toBeHidden({timeout:20_000});
+
+    feed.lost=true;
+    await expect(page.locator('#chip-mode')).toContainText('Feed lost',{timeout:15_000});
+    await age(70);
+    await expect(page.locator('#detail')).toBeHidden();
+    await expect(page.locator('#notice')).toContainText('AAL2053');
+    // The view was 31 km out, over nothing in particular.
+    await expect.poll(()=>page.evaluate(()=>{
+      const {x,z}=window.__twin.controls.target;
+      return Math.hypot(x,z);
+    })).toBeLessThan(500);
+    await banner.getByRole('button',{name:'Show simulated traffic'}).click();
+    await expect(banner).toBeHidden();
+    await expect(page.locator('#mode-sim')).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('#feed-note')).toContainText('Select Live ADS-B');
+    expect(await page.evaluate(()=>window.__twin.SIM.ac.length)).toBeGreaterThan(20);
+  });
+
+  test('places and moving aircraft carry their names, and the hint is shown once',async({page,baseURL})=>{
+    const taxiing={flight:'SWA2416',type:'B738',x:-400,n:-230,track:90,gs:12,ground:true};
+    const feed=await liveFeed(page,baseURL,[...FLIGHTS,taxiing]), hint=page.locator('#hint');
+    await launchTwin(page,baseURL,feed.query);
+    await expect(hint).toContainText('Click an aircraft to follow it');
+    await expect(hint).toContainText('Parked aircraft often stop transmitting');
+    await page.locator('#zhome').click();
+    const place=name=>page.locator('.place',{hasText:name});
+    for(const name of ['Terminal 3','Terminal 4','Runway 26','Runway 7L'])await expect(place(name)).toBeVisible();
+    // Clicking the name on an aircraft works like picking the flight in the list.
+    // It moves with the aircraft, so press where it is, as a person would.
+    const tag=page.locator('.lbl .cs',{hasText:'SWA2416'});
+    await expect(tag).toBeVisible();
+    const box=await tag.boundingBox();
+    await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+    await expect(page.locator('#d-cs')).toHaveText('SWA2416');
+    await expect(page.locator('#d-follow')).toHaveAttribute('aria-pressed','true');
+    await page.locator('#d-close').click();
+
+    await hint.getByRole('button').click();
+    await expect(hint).toBeHidden();
+    await page.locator('#studio>summary').click();
+    await page.locator('[data-lbl=off]').click();
+    await page.locator('[data-places=off]').click();
+    await expect(page.locator('.place:visible, .lbl:visible')).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('#gl')).toHaveAttribute('data-rendered','true',{timeout:60_000});
+    await expect(page.locator('#loading')).toBeHidden({timeout:60_000});
+    await expect(hint).toBeHidden();
+    await expect(page.locator('[data-lbl=off]')).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('[data-places=off]')).toHaveAttribute('aria-pressed','true');
+  });
+
+  test('Chase and the auto camera say which flight they show',async({page,baseURL})=>{
+    const feed=await liveFeed(page,baseURL,FLIGHTS), card=page.locator('#detail');
+    await launchTwin(page,baseURL,feed.query);
+    await expect(card).toBeHidden();
+    await page.locator('#bar [data-cam=chase]').click();
+    await expect(card).toBeVisible();
+    await expect(page.locator('#d-lead')).toHaveText(/Landing now|Lands in about/);
+    // Closed stays closed until the next pick or camera change.
+    await page.locator('#d-close').click();
+    await page.waitForTimeout(1500);
+    await expect(card).toBeHidden();
+    await page.locator('#studio>summary').click();
+    await page.locator('[data-cam=director]').click();
+    await expect(card).toBeVisible();
+  });
+
+  test('an aircraft that goes quiet at its gate stays there, faded, with the time it was last heard',async({page,baseURL})=>{
+    const feed=await liveFeed(page,baseURL,FLIGHTS), tag=page.locator('.lbl.quiet');
+    const quiet=name=>page.evaluate(n=>{
+      window.__twin.SIM.ac.find(a=>a.callsign===n).rep.t-=70;
+    },name);
+    await launchTwin(page,baseURL,feed.query);
+    await page.locator('#places').selectOption('C11');
+    await expect(page.locator('#chip-count')).toHaveText('7 aircraft');
+    await expect(tag).toHaveCount(0);
+    feed.flights=feed.flights.filter(f=>f.flight!=='AFR68');
+    await expect(page.locator('#chip-mode')).toContainText('Live');
+    await page.waitForTimeout(2500);
+    await quiet('AFR68');
+    await expect(tag).toContainText('AFR68');
+    await expect(tag).toContainText(/last heard \d+:\d\d/);
+    // It is a memory, not a flight: out of the count and the list.
+    await expect(page.locator('#chip-count')).toHaveText('6 aircraft');
+    await page.locator('#tbtn').click();
+    await expect(page.locator('#tlist')).not.toContainText('AFR68');
+    await expect(page.locator('#traffic footer')).toContainText('Parked aircraft often stop transmitting');
+    // Heard again: one aircraft, not two.
+    feed.flights.push({hex:'a1b213',flight:'AFR68',type:'B772',x:1571,n:19,track:90,gs:0,ground:true});
+    await expect(page.locator('#chip-count')).toHaveText('7 aircraft');
+    await expect(tag).toHaveCount(0);
+  });
 });
