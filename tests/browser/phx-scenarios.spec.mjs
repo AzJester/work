@@ -16,6 +16,7 @@ test('PHX steps, restarts a seeded scenario and exports a private review',async(
   const elapsed=()=>page.evaluate(()=>__twin.reviewState().elapsed);
   expect(await elapsed()).toBe(0);
   await page.locator('#studio > summary').click();
+  await page.locator('#advanced > summary').click();
   await page.locator('#sim-step').click();
   await expect.poll(elapsed).toBeCloseTo(1/30,6);
   expect(await sample()).not.toEqual(first);
@@ -43,5 +44,8 @@ test('PHX steps, restarts a seeded scenario and exports a private review',async(
   expect(new Set(tracks.map(t=>t.id)).size).toBe(1);
   expect(tracks.some(t=>t.callsign||t.hex||t.reg)).toBe(false);
   await page.locator('#return').click();
+  // The dialog clears itself after it has closed. Wait for the end of that.
+  await expect(page.locator('#replay')).toBeHidden();
+  await expect.poll(()=>page.locator('#replay details').first().evaluate(d=>d.open)).toBe(false);
   expect(errors).toEqual([]);
 });

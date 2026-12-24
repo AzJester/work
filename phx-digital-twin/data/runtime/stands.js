@@ -15,17 +15,24 @@ export function standCatalog(gates) {
   });
 }
 
-// PHX lists these, but our gate geometry has neither verified locations nor
-// pushback links. Do not turn the eight illustrative bridges into assignments.
-export function unmappedStands(gates) {
-  const known = new Set(gates.map(g=>g.name));
-  return Array.from({length:8},(_,i)=>'D'+(11+i)).filter(code=>!known.has(code));
-}
+// The southwest concourse of Terminal 4 is newer than the airport file. Stand
+// centers, headings and bridges (east and north of the wall end, then of the
+// cab) were read from the June 2025 photograph. The number is that of the
+// OpenStreetMap gate door where the bridge starts, within 5 m for all eight
+// (Overture Maps release 2026-12-16.0). There are no pushback links, so the
+// simulator does not park here. Live aircraft are matched to these gates.
+export const southwestGates = [
+  ['D11',841,-3,90,   [874,15.5,855.8,6.2]],
+  ['D13',840,-46,90,  [874,-18,856,-37.5]],
+  ['D15',839,-82,64,  [874,-51,852,-70.5]],
+  ['D17',866,-100,13, [875,-61,868,-83]],
+  ['D18',908,-100,342,[887,-61,897,-86]],
+  ['D16',947,-93,312, [908,-61,932,-84]],
+  ['D14',945,-51,280, [913.6,-58,932,-50]],
+  ['D12',947,-11,270, [913.8,-27,930,-17]]
+].map(([name,x,n,h,bridge])=>({name,p:[x,n],h,size:'C',visualOnly:true,bridge}));
 
-export function appendUnavailable(group,codes) {
-  for (const code of codes) {
-    const option=new Option('Gate '+code+' · location unavailable',code);
-    option.disabled=true;
-    group.append(option);
-  }
+export function everyGate(gates) {
+  const known = new Set(gates.map(g=>g.name));
+  return [...gates,...southwestGates.filter(g=>!known.has(g.name))];
 }

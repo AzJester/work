@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as settled } from 'node:timers/promises';
-import { TileCache, decodeImage, PhotoRequests, validPhotoGrid } from '../phx-digital-twin/data/runtime/assets.js';
+import { TileCache, decodeImage, inLine, PhotoRequests, readCounted, validPhotoGrid } from '../phx-digital-twin/data/runtime/assets.js';
 
 test('failed close-up imagery retries with bounded backoff and clears on success',async()=>{
   let attempts=0;
@@ -95,4 +95,39 @@ test('invalid photo geometry and color adjustments cannot reach the 3D renderer'
     assert.equal(validPhotoGrid({...grid,s2_match}),false);
   for (const tile_m of ['662.5',Infinity,0,-1]) assert.equal(validPhotoGrid({...grid,tile_m}),false);
   assert.equal(validPhotoGrid(null),false);
+});
+
+test('the full pictures arrive one at a time, and one that hangs or fails does not stop the rest',async()=>{
+  const log=[], finish={};
+  const load=key=>()=>{log.push(key);return new Promise((yes,no)=>{finish[key]=value=>value?yes(value):no(Error('offline'));});};
+  const line=inLine({air:load('air'),base:load('base'),metro:load('metro'),wide:load('wide')},60);
+  await settled();
+  assert.deepEqual(log,['air'],'the airfield has the line to itself');
+  finish.air('photo');
+  assert.equal(await line.air,'photo');
+  await settled();
+  assert.deepEqual(log,['air','base']);
+  finish.base(null);
+  assert.equal(await line.base,null);
+  await settled();
+  assert.deepEqual(log,['air','base','metro']);
+  // Nothing more is heard of the metro photo.
+  await new Promise(done=>setTimeout(done,120));
+  assert.deepEqual(log,['air','base','metro','wide']);
+});
+
+test('a counted download reports its bytes as they arrive and keeps its content',async t=>{
+  const parts=['{"a":','[1,2,','3]}'].map(text=>new TextEncoder().encode(text)), counted=[];
+  let send;
+  t.mock.method(globalThis,'fetch',async()=>new Response(new ReadableStream({start(controller){send=controller;}}),{headers:{'content-type':'application/json'}}));
+  const reading=readCounted('data/x.json','json',new AbortController().signal,bytes=>counted.push(bytes));
+  await settled();
+  send.enqueue(parts[0]);
+  while(!counted.length)await settled();
+  assert.deepEqual(counted,[5],'before the rest has arrived');
+  send.enqueue(parts[1]);send.enqueue(parts[2]);send.close();
+  assert.deepEqual(await reading,{a:[1,2,3]});
+  assert.deepEqual(counted,[5,5,3]);
+  t.mock.method(globalThis,'fetch',async()=>new Response('gone',{status:404}));
+  await assert.rejects(readCounted('data/x.json','json',new AbortController().signal,()=>{}),/x\.json returned 404/);
 });

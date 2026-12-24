@@ -10,15 +10,19 @@ Unofficial visualization. Not for navigation or operational use.
 
 ## Start here
 
-The flyover opens south of Terminal 4. A click or tap keeps the camera moving. Drag to take manual control. **Go to** moves the camera to the whole airport, a terminal, a mapped passenger gate or a runway threshold. Inspect the [Southwest concourse](https://azjester.github.io/work/phx-digital-twin/?view=southwest) or the [control tower exterior](https://azjester.github.io/work/phx-digital-twin/?view=tower). The Tower camera looks out from the cab. The **Scene** drawer contains weather, tag density, replay, the 2D plan, simulation controls, rendering options and source credits.
+The flyover opens south of Terminal 4. A click or tap keeps the camera moving. Drag to take manual control. **Go to** moves the camera to the whole airport, a terminal, a mapped passenger gate or a runway threshold. Inspect the [Southwest concourse](https://azjester.github.io/work/phx-digital-twin/?view=southwest) or the [control tower exterior](https://azjester.github.io/work/phx-digital-twin/?view=tower). The Tower camera looks out from the cab. The **Scene** drawer holds tags, place names, the clock and units, weather, replay and the 2D plan. **Advanced** in that drawer holds runway activity, simulation controls, review tools and rendering options. Source credits are under **Data sources and limits**.
 
 **Match Clock** is the default. The sun follows the displayed Phoenix date and time, including darkness overnight. Midday, Afternoon, Twilight and Night affect lighting only. Explicit links can use `?light=noon`, `?light=gold`, `?light=dusk` or `?light=night`. Omit the parameter or use `?light=local` for Match Clock. Moving the simulation time slider restores Match Clock. **Now** resets to Phoenix time and 1× speed. Switching back to 1× alone retains the selected time.
 
-The page tries live ADS-B first. Use [Gate E9 in simulation](https://azjester.github.io/work/phx-digital-twin/?traffic=sim&view=gates) to explore without the aircraft feed. Simulated flights and live reports never share a fleet. Open **Traffic** or press `/` to search by flight, operator, gate, registration, type or ICAO address. Select a category to filter, change sorting or choose Clear to reset. Select a row to locate an aircraft. Use Follow to move with it, Center for a one-time move or Chase for a view from behind. On small screens, More reveals the full readout.
+The page tries live ADS-B first. Use [Gate E9 in simulation](https://azjester.github.io/work/phx-digital-twin/?traffic=sim&view=gates) to explore without the aircraft feed. Simulated flights and live reports never share a fleet. When positions stop, the page says when the last one came and offers simulated traffic.
+
+Open **Traffic** or press `/`. The list opens on flights that use Sky Harbor, soonest to land first. **All traffic** adds everything else in range. Search by the flight number printed on a ticket (AA 2053), city, airline, terminal, gate, aircraft, registration or ICAO address. Select a category to filter, change sorting or choose Clear to reset. Pick a row, or click an aircraft in the scene, and the camera follows it. Center is a one-time move and Chase a view from behind. On small screens, More reveals the full readout.
+
+**Copy link** copies the current view and the flight you follow. The address bar holds the same link. The clock, units, tags, place names and economy rendering are remembered on the device and never travel in a link.
 
 **Scene → Replay** keeps up to 300 snapshots in tab memory, sampled every two seconds while the page is visible. Isolate a flight by callsign and track number. Back and Next show recorded samples. At 4×, playback interpolates usable positions within the same track segment. Latest captures the current scene. The main simulation and feed keep running while background drawing stops. Coverage and review export shows session changes and capture gaps. **Save JSON** downloads the current filter locally with position history and time metadata. Handle it as location data even though flight identifiers are omitted.
 
-**Simulated → Scene → Pause traffic** freezes aircraft and train progression separately from the camera. Step advances 1/30 second. **Review tools** shows the current build, status and timing. Restart a scenario with its seed, then copy the link to reopen the same traffic choices from the start. The link deliberately omits any custom receiver. An [example paused session](https://azjester.github.io/work/phx-digital-twin/?traffic=sim&seed=11573&paused=1&flow=west) uses the audit seed. Repeatability is specific to a release and does not extend to observed traffic, current weather or camera movement.
+**Simulated → Scene → Advanced → Pause traffic** freezes aircraft and train progression separately from the camera. Step advances 1/30 second. **Review tools** shows the current build, status and timing. Restart a scenario with its seed, then copy the link to reopen the same traffic choices from the start. The link deliberately omits any custom receiver. An [example paused session](https://azjester.github.io/work/phx-digital-twin/?traffic=sim&seed=11573&paused=1&flow=west) uses the audit seed. Repeatability is specific to a release and does not extend to observed traffic, current weather or camera movement.
 
 **Scene → Layers & routes** lists layer dates and known limits. Compare a candidate departure route with a hypothetical work zone. This comparison never changes actual traffic, the simulator graph or the published baseline.
 
@@ -44,9 +48,11 @@ The airport, streaming tiles, 2D plan and metro area use one June 7, 2025 USDA N
 ## Sources and limits
 
 - The default weather mode reads [KPHX station observations](https://api.weather.gov/stations/KPHX/observations/latest) every five minutes, accepting observations up to 90 minutes old. It approximates visibility, sky coverage from the most extensive reported cloud layer, and wet surfaces. The rendered clouds are procedural. Presets are visual scenarios. In live mode the socks use station wind when available. Simulated socks follow synthetic flow.
-- Use `?eco=1` to limit resolution, tile count and geometry details or `?plan=1` for the [interactive 2D airport plan](https://azjester.github.io/work/phx-digital-twin/?plan=1) with pan, zoom, location search by menu and no moving traffic. The 2D plan also starts if the 3D module cannot initialize. Imagery and quality switches reload the page and reset replay.
+- Use `?eco=1` to limit resolution, tile count and geometry details or `?plan=1` for the [interactive 2D airport plan](https://azjester.github.io/work/phx-digital-twin/?plan=1) with pan, zoom, a menu of places and the live aircraft on and near the field. Simulated aircraft appear in 3D only. The 2D plan also starts if the 3D module cannot initialize. Imagery and quality switches reload the page and reset replay.
 - The 1,135 ft MSL airport reference remains fixed. Runway pavement follows a profile interpolated between published ends and the displaced 08 threshold. See [airfield data and limitations](tools/AIRFIELD.md) for the November 2026 FAA APT snapshot, routing, lighting and stand identities.
-- Recent means a position up to two seconds old. Predicted covers the next interval, with up to four seconds of turning followed by straight-line motion when track and speed are available. Stale begins after six seconds on the surface or 15 seconds airborne. Tracks expire after 60 seconds, including during feed outages. Unknown means the position age cannot be established. Colors indicate age. The detail panel separately lists any quality fields provided.
+- Between reports an aircraft coasts for up to six seconds on the surface and 15 in the air, with up to four seconds of turning followed by straight-line motion when track and speed are available. A position more than 30 seconds old gets a red dot. Tracks expire after 60 seconds, including during feed outages. An aircraft last heard at a gate stays there, faded, with the time, for up to three hours or until something else is heard there. Replay names the finer states: Recent up to two seconds, Predicted, Stale after six seconds on the surface or 15 in the air, and Unknown when the age cannot be established. The flight card separately lists any quality fields provided.
+- Which flights use Sky Harbor, and when they land, is worked out from position, height and direction. In 45 minutes of live traffic on December 24, 2026 no arrival was listed as a departure or the reverse, half of the landing times were within 17 seconds and 95% within 75. Aircraft landed to the east throughout, so west flow has not had that check.
+- The route on a flight card is the usual one for the flight number, from a list that volunteers keep. An aircraft whose direction disagrees with it shows no route. Rebuild the list from time to time with `tools/build_routes.mjs`.
 - Stand proximity uses distance, heading and competing stands. Recent runway activity shows the last three minutes of inferred arrivals and departures. It takes two fresh, distinct fixes progressing along one runway axis to identify an approach. A conflicting turn clears the active approach label. Flow requires at least two distinct arriving aircraft with more than twice as many supporting one direction as the other. These inferences convey neither clearances nor runway availability.
 
 See the [application review and verification steps](REVIEW.md). Run `node --test tests/phx-*.test.mjs` from the repository root for the PHX checks.
@@ -57,12 +63,13 @@ See the [application review and verification steps](REVIEW.md). Run `node --test
 |---|---|---|
 | Airfield photography | USDA NAIP, June 7, 2025, via Microsoft Planetary Computer | 60 cm source. Tiles sampled at 0.575 m, desktop overview at 0.86 m, mobile at 1.29 m per pixel |
 | Metro photography | Same NAIP flight | 3 m per pixel over a 12.3 km square |
-| Regional imagery | Copernicus Sentinel-2 L2A, June 2025, 10 m | 30 x 30 km, toned to match the aerial photos |
+| Regional imagery | Copernicus Sentinel-2 L2A, June 2025 | 10 m over 30 x 30 km and 60 m over 120 x 120 km, toned to match the aerial photos |
 | Terrain | AWS Terrain Tiles (SRTM/USGS 3DEP) | 60 m inner grid, 120 km outer ring |
 | Buildings | Overture Maps 2026-10 (OSM footprints, USGS lidar heights) | 3,900 extrusions with aerial roof textures, modeled terminal facades, tower, garage decks and rooftop features |
 | Runway profile and lights, gates, taxi routing | FAA APT and X-Plane Scenery Gateway via FlightGear | Interpolated elevations and nominal equipment. Gate positions and taxi routes are approximate |
 | PHX Sky Train | Overture transportation segments | Two joined guideways with six approximate station stops per route. Timing and vehicle movement are synthetic |
 | Aircraft, **Live ADS-B** mode | Community receivers through the relay | Reported positions and identities, dead-reckoned between requests with a 2 s polling delay. See limits |
+| Usual route of a flight | [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data), December 24, 2026 | Cities listed for the flight number, not reported by the aircraft |
 | Aircraft, **Simulated** mode | Rules-based simulator in `app.js` | Plausible, not observed |
 | Aircraft 3D models | Procedural, operator-inspired colors, text and tail patterns | Dimensions by model class, with illustrative markings and no tail-specific artwork |
 
@@ -98,8 +105,14 @@ So today the live traffic most likely comes from adsb.fi. That is fine for a per
 **Limits.**
 - Aircraft with transponders off (most aircraft parked at gates) do not appear. Aircraft in the photography were recorded on June 7, 2025.
 - Surface coverage depends on which volunteer receivers can see the airfield.
-- ADS-B carries no origin, destination or gate. The nearest stand shown for a stopped aircraft is an inference.
+- ADS-B carries no origin, destination or gate. The nearest stand shown for a stopped aircraft is an inference, and the cities come from the route list.
 - Free community feeds have no SLA.
+
+## Loading
+
+The page shows a picture of the finished scene at once and opens on small versions of the photographs. The full ones follow one at a time, the airfield first. A first visit to the desktop view takes about 13 MB. On a test machine at 25 Mbps the first live frame came after 5.3 seconds. The previous version took 17 MB and 8.2 seconds there. The machine had no graphics card, so expect other times elsewhere.
+
+`data/preview.jpg` is that picture and also the one shown with shared links. It is a screenshot of the simulated airport at twilight with the panels hidden. Take a new one when the look of the scene changes.
 
 ## Graphics limits
 
@@ -107,18 +120,22 @@ Most ground detail comes from photography, so it looks right from above and flat
 
 ## Controls
 
-Focus the scene to use H for home, C for Cinema, arrow keys to orbit and Shift with arrows to pan. Use Scene → Move camera for tap controls and Scene → Controls and shortcuts to disable letter shortcuts. Traffic supports slash, arrow navigation and Enter. Escape closes the active panel before clearing a followed aircraft. The zoom controls also accept keyboard and switch activation.
+Focus the scene to use H for home, C to hide the panels, arrow keys to orbit and Shift with arrows to pan. Use Scene → Advanced → Move camera for tap controls and Scene → Controls and shortcuts to disable letter shortcuts. Traffic supports slash, arrow navigation and Enter. Escape closes the active panel before clearing a followed aircraft. The zoom controls also accept keyboard and switch activation.
 
 ## Files
 
 - `data/runtime/motion.js` handles camera motion, train stops and the frame budget. `aircraft-motion.js` handles flight attitude and simulated turns. `live-motion.js` reconciles successive live observations.
 - `data/runtime/clock.js` computes solar angles, Phoenix time and presets. `traffic.js` manages aircraft filters and the traffic list. `overview.js` and `replay.js` share the same north-up projection.
-
+- `data/runtime/feed.js` holds the address of the feed, the request and the choice of reports, for the 3D page and the 2D plan. `plan-traffic.js` draws the aircraft on the plan and may not need three.js.
+- `data/runtime/skyharbor.js` decides which flights use Sky Harbor and when they land. `airlines.js`, `aircraft-types.js` and `routes.js` turn codes into names. `places.js` names what people look for on the ground.
+- `data/runtime/share.js` writes and reads links. `settings.js` keeps choices on the device. `gate-memory.js` keeps the aircraft last heard at a gate. `assets.js` sets the loading order.
 - `phx-twin.html` contains the editable document. Rebuild the index whenever application code or core assets change. The runtime uses the included Three.js r160 files under their MIT license.
 - `index.html`: standalone build for static hosting. Generated by `node phx-digital-twin/tools/build_index.mjs`; a test fails if it is stale.
 - `app.js`: renderer, simulator, live-feed client. `adsb.js`: pure ADS-B helpers shared with the tests.
-- `data/`: `photo_tiles/` (40 tiles, approximately 18 MB), `photo_airfield.jpg`, `photo_metro.jpg`, Sentinel-2 base, terrain, buildings, airfield JSON.
+- `data/`: `photo_tiles/` (40 tiles, approximately 18 MB), JPEG masters of the airfield, metro and regional pictures, the WebP copies the page loads, `imagery_wide.webp`, terrain, buildings, airfield JSON, `routes.json`, the preview picture and the icon.
 - `tools/fetch_imagery.py` reads RGB windows from the six georeferenced files and projects them onto the airport grid. The PHX twin data workflow rebuilds and commits imagery on its branch when the script or config changes. To refresh the acquisition, update the tile list, flight date and ground sampling in `tools/imagery.config.json`, update the date in `data/runtime/imagery.js`, and recheck the reconstruction masks in `data/runtime/apron.js`. Run `python phx-digital-twin/tools/fetch_imagery.py` with the dependencies in the workflow.
+- `tools/web_images.py` makes the WebP copies from the masters. Run it after every bake. `tools/web_images.json` records what each copy was made from, and a test fails when a master changes without a new copy.
+- `tools/build_routes.mjs` rebuilds `data/routes.json` for the airlines listed in `airlines.js`. Compare the counts it prints with the last build before committing.
 - `tools/probe_feeds.mjs`, `tools/check_deployment.mjs`: report what the ADS-B feeds return and whether the deployed page and relay work. Run from Actions: PHX twin data, Run workflow.
 - Other `tools/*.py`: preprocessing for airfield, terrain, buildings and taxi graph (Python 3 with numpy, rasterio, shapely, pyproj, pyarrow, fsspec).
 
@@ -128,4 +145,4 @@ West is the default. East reverses the traffic configuration and starts a clean 
 
 ## Attribution
 
-The USDA National Agriculture Imagery Program supplied the public-domain aerial photography via Microsoft Planetary Computer. Regional imagery: contains modified Copernicus Sentinel data 2025. Terrain: Mapzen/AWS Terrain Tiles. Buildings and rail: Overture Maps Foundation (ODbL for OpenStreetMap-derived features, USGS lidar heights). Airfield data: X-Plane Scenery Gateway contributors (GPL v2+, via FlightGear). Live traffic: adsb.fi and adsb.lol community receivers. Liveries are generic color schemes, not airline artwork.
+The USDA National Agriculture Imagery Program supplied the public-domain aerial photography via Microsoft Planetary Computer. Regional imagery: contains modified Copernicus Sentinel data 2025. Terrain: Mapzen/AWS Terrain Tiles. Buildings and rail: Overture Maps Foundation (ODbL for OpenStreetMap-derived features, USGS lidar heights). Airfield data: X-Plane Scenery Gateway contributors (GPL v2+, via FlightGear). Live traffic: adsb.fi and adsb.lol community receivers. Usual routes: Virtual Radar Server standing data (CC0 1.0). Liveries are generic color schemes, not airline artwork.

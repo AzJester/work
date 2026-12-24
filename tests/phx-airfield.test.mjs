@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { taxiRouter } from '../phx-digital-twin/data/runtime/taxi-routing.js';
 import { airfieldProfile, pavementGeometry, aircraftElevation, groundAttitude, runwaySurvey, approachStations } from '../phx-digital-twin/data/runtime/airfield.js';
-import { standCatalog, unmappedStands } from '../phx-digital-twin/data/runtime/stands.js';
+import { standCatalog, southwestGates, everyGate } from '../phx-digital-twin/data/runtime/stands.js';
 import { matchesText } from '../phx-digital-twin/data/runtime/traffic.js';
 import { mapPlaces } from '../phx-digital-twin/data/runtime/overview.js';
 import { inferStand } from '../phx-digital-twin/data/runtime/fidelity.js';
@@ -121,7 +121,7 @@ test('six nominal night equipment inventories preserve absent and unreported A46
   }
 });
 
-test('B14 identity agrees across inference, traffic and plan, with no invented D11–18 assignments',()=>{
+test('B14 identity agrees across inference, traffic and plan',()=>{
   assert.equal(new Set(stands.map(g=>g.standId)).size,stands.length);
   const plan=mapPlaces(ap);
   const names=gates.filter(g=>g.name==='B14').map(g=>g.displayName).sort();
@@ -139,7 +139,34 @@ test('B14 identity agrees across inference, traffic and plan, with no invented D
       assert.ok(!matchesText(aircraft,names.find(name=>name!==g.displayName).toUpperCase()));
     }
   }
-  assert.deepEqual(unmappedStands(stands),['D11','D12','D13','D14','D15','D16','D17','D18']);
+});
+
+test('gates D11 to D18 have places read from two sources that agree',()=>{
+  const codes=['D11','D12','D13','D14','D15','D16','D17','D18'];
+  assert.deepEqual(southwestGates.map(g=>g.name).sort(),codes);
+  const all=standCatalog(everyGate(ap.gates));
+  assert.equal(all.length,ap.gates.length+8);
+  for(const code of codes)assert.ok(all.some(g=>g.name===code),code+' is in the catalog');
+  // Gate doors in OpenStreetMap (Overture Maps release 2026-12-16.0), east and north in the model grid.
+  // Stands and bridges come from the June 2025 photograph.
+  const doors={D11:[874,14.6],D12:[914.7,-27.2],D13:[874,-18.4],D14:[912.7,-61.6],
+    D15:[873.9,-51.1],D16:[903.4,-61.6],D17:[876.3,-61.8],D18:[886.1,-61.7]};
+  const away=([x,n],[u,v])=>Math.hypot(x-u,n-v);
+  for(const g of southwestGates){
+    const root=g.bridge.slice(0,2), cab=g.bridge.slice(2);
+    const nearest=codes.toSorted((a,b)=>away(root,doors[a])-away(root,doors[b]));
+    assert.equal(nearest[0],g.name,'the bridge starts at the door with this number');
+    assert.ok(away(root,doors[g.name])<5,g.name);
+    // Passengers board on the left, ahead of the wing.
+    const nose=[Math.sin(g.h*Math.PI/180),Math.cos(g.h*Math.PI/180)], to=[cab[0]-g.p[0],cab[1]-g.p[1]];
+    assert.ok(nose[0]*to[1]-nose[1]*to[0]>0,g.name+' is boarded from the left');
+    assert.ok(nose[0]*to[0]+nose[1]*to[1]>8,g.name+' is boarded ahead of the wing');
+    assert.equal(inferStand(all,...g.p,g.h)?.standId,g.name,'an aircraft parked there is given this gate');
+    const place=mapPlaces(ap).find(p=>p.name==='Gate '+g.name);
+    assert.deepEqual([place?.x,place?.n],g.p,g.name+' is on the plan');
+  }
+  // A feed that already carries one of them must not list it twice.
+  assert.equal(everyGate([...ap.gates,{name:'D14',p:[1,2],h:0}]).filter(g=>g.name==='D14').length,1);
 });
 
 test('reusing a route keeps work zones and callers independent',()=>{

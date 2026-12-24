@@ -1,27 +1,35 @@
-// Required assets have a deadline. The higher resolution layers can arrive
-// independently, including after the first frame.
+// The first frame waits for the airport's geometry and two small pictures.
+// The full pictures follow one at a time, before or after that frame.
 import { coreURL, photoURL } from './imagery.js';
 
-async function read(path, type, signal) {
+// Everything the first frame waits for. tools/build_index.mjs writes the total
+// size into the page, so the loading bar can move with the bytes received.
+export const FIRST = ['data/airport.json','data/terrain.b64.txt','data/buildings.b64.txt',
+  'data/imagery_first.webp','data/photo_airfield_first.webp'];
+
+// `count` is called with the size of each piece as it arrives.
+export async function readCounted(path, type, signal, count) {
   const response = await fetch(path, { signal });
   if (!response.ok) throw Error(path + ' returned ' + response.status);
-  return response[type]();
+  if (!count || !response.body) return response[type]();
+  const counted = new TransformStream({transform(piece,out) { count(piece.length); out.enqueue(piece); }});
+  return new Response(response.body.pipeThrough(counted),{headers:response.headers})[type]();
 }
 
 // Unlike fetch, the browser's bitmap decoder has no cancellation option.
 // Free the caller on abort. The decode task still closes any late bitmap.
-export function decodeImage(path, signal, economy=false) {
+export function decodeImage(path, signal, economy=false, count=null) {
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted();
     const abort = () => reject(signal.reason);
     signal.addEventListener('abort',abort,{once:true});
-    decodeTask(path,signal,economy).then(resolve,reject)
+    decodeTask(path,signal,economy,count).then(resolve,reject)
       .finally(()=>signal.removeEventListener('abort',abort));
   });
 }
 
-async function decodeTask(path, signal, economy) {
-  const blob = await read(path, 'blob', signal);
+async function decodeTask(path, signal, economy, count) {
+  const blob = await readCounted(path, 'blob', signal, count);
   signal.throwIfAborted();
   // Reduce the memory retained by the overview. Tiles keep native detail.
   // Use a canvas rather than a bare ImageBitmap so WebGL honors flipY.
@@ -86,41 +94,54 @@ export function validPhotoGrid(grid) {
     (match == null || (rgb(match.gain) && rgb(match.offset)));
 }
 
-export function optionalPhotos(compact,economy) {
-  const get = path => decodeImage(photoURL(path), AbortSignal.timeout(12000), economy);
-  const small = () => get('photo_airfield_4k.jpg');
+// Start each picture when the one before it is done, so the airfield does not
+// share a slow line with the rest. One that hangs holds up the next for
+// `patience` milliseconds only.
+export function inLine(loaders, patience=6000) {
+  const started = {};
+  let turn = Promise.resolve();
+  for (const [key,load] of Object.entries(loaders)) {
+    const before = turn, done = started[key] = before.then(load).catch(() => null);
+    turn = Promise.race([done, before.then(() => new Promise(next => setTimeout(next,patience)))]);
+  }
+  return started;
+}
+
+// In the order of what a visitor notices first.
+function fullPictures({vectorOnly, compact, economy}, airfieldReady) {
+  const get = url => decodeImage(url, AbortSignal.timeout(30000), economy);
+  const base = {
+    img: () => get(coreURL('data/imagery.webp')),
+    region: () => get(coreURL('data/imagery_wide.webp')),
+  };
+  if (vectorOnly) return base;
+  const small = () => get(photoURL('photo_airfield_4k.webp'));
   return {
-    photoAir: () => compact ? small() : get('photo_airfield.jpg').catch(small),
-    photoMetro: () => get('photo_metro.jpg'),
     photoInfo: async () => {
-      const grid = await read(photoURL('photo_tiles/index.json'), 'json', AbortSignal.timeout(8000));
+      const grid = await readCounted(photoURL('photo_tiles/index.json'), 'json', AbortSignal.timeout(8000));
       if (!validPhotoGrid(grid)) throw Error('Invalid photo grid');
       return grid;
     },
+    // Economy rendering keeps 2,048 pixels, which the first picture has.
+    ...(airfieldReady && economy ? {} : {photoAir: () => compact ? small() : get(photoURL('photo_airfield.webp')).catch(small)}),
+    img: base.img,
+    photoMetro: () => get(photoURL('photo_metro.webp')),
+    region: base.region,
   };
 }
 
-export async function loadAirport({vectorOnly, compact, economy}) {
+export async function loadAirport({vectorOnly, compact, economy, count}) {
   const signal = AbortSignal.timeout(18000);
-  const core = Promise.all([
-    read(coreURL('data/airport.json'),'json',signal),
-    read(coreURL('data/terrain.b64.txt'),'text',signal),
-    read(coreURL('data/buildings.b64.txt'),'text',signal),
-    decodeImage(coreURL('data/imagery.jpg'), signal, economy),
+  const [airport,terrain,buildings,img,photoAir] = await Promise.all([
+    readCounted(coreURL(FIRST[0]),'json',signal,count),
+    readCounted(coreURL(FIRST[1]),'text',signal,count),
+    readCounted(coreURL(FIRST[2]),'text',signal,count),
+    decodeImage(coreURL(FIRST[3]),signal,false,count),
+    vectorOnly ? null : decodeImage(coreURL(FIRST[4]),signal,false,count).catch(() => null),
   ]);
-  const loaders = vectorOnly ? {} : optionalPhotos(compact,economy);
-  const initial = {}, photos = {};
-  for (const [key,load] of Object.entries(loaders)) {
-    photos[key] = load().catch(() => null).then(value => (initial[key] = value));
-  }
-  const [airport,terrain,buildings,img] = await core;
-  // Avoid baking a temporary vector surface when photography is already warm.
-  // A slow metro layer or tile index never keeps the airfield waiting.
-  if (photos.photoAir && !('photoAir' in initial)) {
-    await Promise.race([photos.photoAir, new Promise(resolve => setTimeout(resolve,250))]);
-  }
-  return { airport, terr:decodeBuffer(terrain), bld:decodeBuffer(buildings), img,
-    ...initial, photos, loaders };
+  const loaders = fullPictures({vectorOnly,compact,economy},!!photoAir);
+  return { airport, terr:decodeBuffer(terrain), bld:decodeBuffer(buildings), img, photoAir,
+    photos:inLine(loaders), loaders };
 }
 
 // Reserve space before each request, including during rapid camera changes.

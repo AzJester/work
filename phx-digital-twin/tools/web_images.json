@@ -1,0 +1,76 @@
+{
+ "imagery.webp": {
+  "made_from": {
+   "imagery.jpg": "47b134f69ac64879083fac90df6c4c2a52cbf38c58bf5a811508ed51a5c67f1c",
+   "photo_tiles/index.json": "edd195282997d4c2654bda8e1f331d10c2bb43384033c593aa24341091e082b1"
+  },
+  "size": [
+   3072,
+   3072
+  ],
+  "sha256": "1f0f2709fd98247b0ecafdf585a5c2e073e9fc340d009f05e349af90db6ab029"
+ },
+ "imagery_first.webp": {
+  "made_from": {
+   "imagery.jpg": "47b134f69ac64879083fac90df6c4c2a52cbf38c58bf5a811508ed51a5c67f1c",
+   "photo_tiles/index.json": "edd195282997d4c2654bda8e1f331d10c2bb43384033c593aa24341091e082b1"
+  },
+  "size": [
+   1024,
+   1024
+  ],
+  "sha256": "5538b363524de29049b24f5d396e2fd3d4b0e616a9dbb11124adcff4282d7639"
+ },
+ "imagery_wide.webp": {
+  "made_from": {
+   "imagery.jpg": "47b134f69ac64879083fac90df6c4c2a52cbf38c58bf5a811508ed51a5c67f1c",
+   "photo_tiles/index.json": "edd195282997d4c2654bda8e1f331d10c2bb43384033c593aa24341091e082b1"
+  },
+  "size": [
+   2048,
+   2048
+  ],
+  "sha256": "d3c5b26f379705afba0de4b3a954862607d21a9d700018020f6fb3c4ab89cb88",
+  "source": "Copernicus Sentinel-2 L2A true color, 20 and 27 June 2025"
+ },
+ "photo_airfield.webp": {
+  "made_from": {
+   "photo_airfield.jpg": "2ed511ff7ea8c5597ee109ed7045c5b3c59eafc9a8b82b43e41fff29c3a63f21"
+  },
+  "size": [
+   6144,
+   3478
+  ],
+  "sha256": "f1160f496578a0e15e91e98cccd0c7e2bbd8ab2d595dab89fcd327b6452da693"
+ },
+ "photo_airfield_4k.webp": {
+  "made_from": {
+   "photo_airfield_4k.jpg": "648764133df90708eda0797c27bdefcff34dd418319d3bd4d5f9d711f1612769"
+  },
+  "size": [
+   4096,
+   2318
+  ],
+  "sha256": "cf3228b9d2222bc5923e4cf96566a01fe54d64d852ddcc064127787326018637"
+ },
+ "photo_airfield_first.webp": {
+  "made_from": {
+   "photo_airfield.jpg": "2ed511ff7ea8c5597ee109ed7045c5b3c59eafc9a8b82b43e41fff29c3a63f21"
+  },
+  "size": [
+   2048,
+   1159
+  ],
+  "sha256": "689d3d2e1f0cc3fa7de573eece2d1ecf244972e62f993a97905e1b862998e474"
+ },
+ "photo_metro.webp": {
+  "made_from": {
+   "photo_metro.jpg": "c6beb0f8fa2535dfb1c33b408e871849a16ca37f4ca2285a4dabdf3fbbaaf43a"
+  },
+  "size": [
+   4096,
+   4096
+  ],
+  "sha256": "b7db440bf590fdf122390a970520c598efce8c8d2315a9f8ccac821b365a55f2"
+ }
+}

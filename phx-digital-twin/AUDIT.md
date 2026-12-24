@@ -4,11 +4,11 @@ The application is an unofficial visualization. This log maps the 12 December 20
 
 ## What to try
 
-1. Select **Simulated**, open **Scene**, choose **Pause traffic** and **Step 1/30 s**. Pausing the camera is a separate control.
-2. In **Review tools**, enter 11573 and restart. The new run starts paused. The scenario link stores flow, seed, start time and speed. Simulator motion uses its own random stream independent of graphics. Sharing a link does not preserve a customized feed, camera trajectory or weather history.
+1. Select **Simulated**, open **Scene**, then **Advanced**, choose **Pause traffic** and **Step 1/30 s**. Pausing the camera is a separate control.
+2. In **Review tools**, also under **Advanced**, enter 11573 and restart. The new run starts paused. The scenario link stores flow, seed, start time and speed. Simulator motion uses its own random stream independent of graphics. Sharing a link does not preserve a customized feed, camera trajectory or weather history.
 3. Under **Layers & routes**, compare a temporary work zone against the baseline. Change the stand, destination or zone. This is a hypothetical graph comparison and does not modify the simulation or represent a published closure.
 4. Open **Replay**. Step by capture, inspect a numbered track or save the filtered JSON file locally. A simulated step takes 1/30 s. A replay sample normally covers two seconds of recording time. A downloaded file has a coverage envelope, frame-level provenance and uncertainty fields when available.
-5. Switch to live traffic. Compare each aircraft's timestamp and reported coordinates to its displayed model. Cinema keeps a visible status during a feed outage. Aircraft without trustworthy position ages cannot establish flow.
+5. Switch to live traffic. Compare each aircraft's timestamp and reported coordinates to its displayed model. With the panels hidden, the status stays visible during a feed outage. Aircraft without trustworthy position ages cannot establish flow.
 
 ## Traceability
 
@@ -22,12 +22,12 @@ The application is an unofficial visualization. This log maps the 12 December 20
 | S05, N01 | Seeded traffic, pause, step, restart, share link, fixed physics steps and bounded catch-up with visible timing status | Timing tests cover 5–144 Hz at 1×, 4× and 12×. After an extreme stall the model reports skipped time rather than processing an unbounded backlog. |
 | A01 | Use directed source constraints in the graph, carry active-zone references and guard against shortcuts | The 97 stands × 6 ends × 2 directions produced zero tested S/T reversals. Verify against approved current routes before treating the graph as authoritative. |
 | A02, A03 | Apply the same profile to pavement and wheel contact. Suppress unsupported centerline lights and identify unknown records. | The seven elevation checkpoints match the rendered mesh numerically within 0.02 m. This is an interpolation check, not survey precision. See [source, procedure and limits](tools/AIRFIELD.md). |
-| A04, A05 | Separate duplicate B14 anchors, mark D11–D18 unavailable and date the imagery, building, geometry and change layers | Authoritative stand centers, heights and jet bridge surveys are outstanding. Neither a duplicate marker nor a decorative bridge proves a current usable gate. |
+| A04, A05 | Separate duplicate B14 anchors, place D11–D18 from the June 2025 photograph and mapped gate doors, and date the imagery, building, geometry and change layers | Authoritative stand centers, heights and jet bridge surveys are outstanding. Neither a duplicate marker nor a decorative bridge proves a current usable gate. |
 | A06, A07 | Distinguish observed and modeled weather. Join guideways, provide six estimated station stops per route and label train animation. | Verify station centers and service timing with an operator before making timetable or movement claims. |
 | E01, E02 | Local Three.js, optional imagery and replay, bounded startup, explicit Retry and plan fallback | Exercise absent plan, missing geometry, missing or slow photography and missing primary engine. |
 | E03 | Add PHX browser coverage, a rendered scene check and public asset checks | The deployment checker compares file contents, including core geometry and overview imagery. An unavailable external aircraft provider is reported separately. |
 | E04, E05, E06, E07 | Scope the shared worker, retry tiles, signal graphics interruption, keep the data clock running while replay suppresses background drawing | Browser checks include uncached offline navigation, graphics loss/restore and renderer call counts. Physical devices and sustained memory use still need profiling. |
-| U01, U02 | Show feed health in Cinema and preserve Follow across search and cancel | Simulated delay, outage, recovery, selection and compact layout checks in Chromium. |
+| U01, U02 | Show feed health with the panels hidden and preserve Follow across search and cancel | Simulated delay, outage, recovery, selection and compact layout checks in Chromium. |
 | U03, U04, U05 | Manage focus, provide result navigation, native zoom, a camera pad, shortcut settings and focus return | Test keyboard, synthesized click and compact touch interaction. Physical assistive technology and formal conformance review remain outstanding. |
 | N02 | Export selected frames with a version, time basis, status, quality, coverage, gaps and basic data checks | Use the evaluation protocol below before interpreting residuals. Known providers are named, custom endpoints and callsigns are omitted. Location history can still identify flights. |
 | N03 | Version module and core data requests together. Display the release ID, frame rate, imagery errors, source and effective speed. | Check version transitions and offline recovery. Health is local to the browser. No new tracking service is enabled. |

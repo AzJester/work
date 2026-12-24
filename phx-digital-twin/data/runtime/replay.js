@@ -1,5 +1,5 @@
 import {trackKey, transitions, exportReview, describeTrack} from './record.js';
-import { mapCanvas } from './overview.js';
+import { mapPainter } from './overview.js';
 import { mst } from './clock.js';
 import { plausibleTravel } from './fidelity.js';
 
@@ -112,7 +112,7 @@ export function installReplay(ap,snapshot){
   const hint=document.createElement('div');hint.className='replay-kicker';dialog.append(hint);
   // Do not read every frame out loud when playing.
   out.setAttribute('aria-live','off');slider.setAttribute('aria-label','Recorded frame, use arrow keys to step');
-  let review=[],timer=null,last=0,offset=0,base=null;
+  let review=[],timer=null,last=0,offset=0;
   const capture=()=>({...snapshot(),recordedAt:performance.now()});
   $('[data-export]').onclick=()=>{
     const blob=new Blob([JSON.stringify(exportReview(review,filter.value))],{type:'application/json'});
@@ -122,21 +122,7 @@ export function installReplay(ap,snapshot){
   };
   setInterval(()=>{if(!document.hidden){frames.push(capture());if(frames.length>300)frames.shift();}},sampleMs);
 
-  // Paint pavement, gates and runways once per size. Only the aircraft move.
-  const background=document.createElement('canvas');
-  function map(){
-    const dpr=Math.min(devicePixelRatio,2);
-    if(!base || base.w!==canvas.clientWidth || base.h!==canvas.clientHeight || base.dpr!==dpr){
-      base={...mapCanvas(canvas,ap),dpr};
-      background.width=canvas.width;background.height=canvas.height;
-      background.getContext('2d').drawImage(canvas,0,0);
-    }else{
-      const {ctx}=base;
-      ctx.save();ctx.resetTransform();ctx.drawImage(background,0,0);ctx.restore();
-      base.resetLabels();
-    }
-    return base;
-  }
+  const map=mapPainter(canvas,ap);
   function draw(){
     const index=Number(slider.value),f=review[index];
     if(!dialog.open || !f || !canvas.clientWidth || !canvas.clientHeight)return;
@@ -230,8 +216,7 @@ export function installReplay(ap,snapshot){
   filter.onchange=()=>{stop();offset=0;refreshGaps();draw();};
   document.addEventListener('visibilitychange',()=>{if(document.hidden && timer!==null)stop();});
   dialog.onclose=()=>{
-    stop();review=[];filter.replaceChildren();base=null;details.open=false;inspector.textContent=alert.textContent='';
-    background.width=background.height=0;
+    stop();review=[];filter.replaceChildren();map.release();details.open=false;inspector.textContent=alert.textContent='';
   };
   exit.onclick=()=>dialog.close();
   document.querySelector('#review').onclick=()=>{dialog.showModal();refresh();slider.focus();};

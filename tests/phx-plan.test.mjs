@@ -25,7 +25,8 @@ test('plan and replay map east to the right and north up on desktop and phone',(
 test('plan destinations match mapped gates including repeated source identifiers',()=>{
   const places=mapPlaces(ap);
   assert.equal(new Set(places.map(p=>p.name)).size,places.length);
-  assert.equal(places.filter(p=>p.gate).length,ap.gates.filter(g=>/^[A-F]\d+$/.test(g.name)).length);
+  // The airport file predates the southwest concourse, so its eight gates are added.
+  assert.equal(places.filter(p=>p.gate).length,ap.gates.filter(g=>/^[A-F]\d+$/.test(g.name)).length+8);
   const target=places.find(p=>p.name==='Gate E9');
   assert.deepEqual([target.x,target.n],ap.gates.find(g=>g.name==='E9').p);
   assert.equal(places.filter(p=>p.name.startsWith('Runway ')).length,ap.runways.length);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import {
   FIELD, FT, estimateQnhOffset, flowVote, llToLocal, modelKey, nToIcao, normalize, operatorOf, predict,
 } from "../phx-digital-twin/adsb.js";
 import { buildIndex } from "../phx-digital-twin/tools/build_index.mjs";
+import { FIRST } from "../phx-digital-twin/data/runtime/assets.js";
 import {
   AREA, KEEP, corsHeaders, normalizeOrigins, originAllowed, pickFields, shapePayload, upstreamOrder, upstreamUrl, withSticky,
 } from "../supabase/functions/adsb-relay/relay.mjs";
@@ -152,9 +153,41 @@ test("the hosted page is generated from the artifact page and deployed with its 
   for (const file of ["app.js", "adsb.js", "data/airport.json", "data/imagery.jpg", "data/terrain.b64.txt", "data/buildings.b64.txt"]) {
     assert.ok(existsSync(resolve(root, "phx-digital-twin", file)), `${file} is missing`);
   }
+  // The loading bar divides what has arrived by this.
+  const first = FIRST.reduce((sum, file) => sum + statSync(resolve(root, "phx-digital-twin", file)).size, 0);
+  assert.equal(Number(/<meta name="phx-first-bytes" content="(\d+)">/.exec(read("phx-digital-twin/index.html"))[1]), first);
   assert.match(workflow, /cp -R[^\n]*phx-digital-twin\/index\.html[^\n]*phx-digital-twin\/adsb\.js[^\n]*phx-digital-twin\/data[^\n]*_site\/phx-digital-twin\//);
   assert.match(workflow, /supabase functions deploy adsb-relay [^\n]*--no-verify-jwt/);
-  assert.match(app, /functions\/v1\/adsb-relay/);
+  assert.match(read("phx-digital-twin/data/runtime/feed.js"), /functions\/v1\/adsb-relay/);
+  assert.match(app, /from '\.\/data\/runtime\/feed\.js'/);
+});
+
+// Reads the width and height from the frame header of a JPEG.
+const jpegSize = (bytes) => {
+  for (let at = 2; at < bytes.length; at += 2 + bytes.readUInt16BE(at + 2)) {
+    if (bytes[at + 1] >= 0xc0 && bytes[at + 1] <= 0xc2) return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)];
+  }
+};
+
+test("a shared link shows a picture of the twin, and the browser tab has an icon", () => {
+  const html = read("phx-digital-twin/index.html"), head = html.slice(0, html.indexOf("</head>"));
+  const meta = (name) => new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)">`).exec(head)?.[1];
+  const site = "https://azjester.github.io/work/phx-digital-twin/";
+  assert.equal(meta("og:title"), "PHX Sky Harbor Twin");
+  assert.equal(meta("og:description"), meta("description"));
+  assert.equal(meta("og:url"), site);
+  assert.equal(meta("og:image"), site + "data/preview.jpg");
+  assert.match(meta("og:image:alt"), /Sky Harbor/);
+  assert.equal(meta("twitter:card"), "summary_large_image");
+  const picture = readFileSync(resolve(root, "phx-digital-twin/data/preview.jpg"));
+  assert.deepEqual([Number(meta("og:image:width")), Number(meta("og:image:height"))], jpegSize(picture));
+  assert.ok(picture.length < 250000, "the preview is the first picture a visitor waits for");
+  // The same picture stands behind the loading bar. One address, or it is fetched twice.
+  assert.match(head, /<link rel="preload" as="image" href="data\/preview\.jpg" fetchpriority="high">/);
+  assert.match(head, /#loading\{[^}]*url\(data\/preview\.jpg\)/);
+  const icons = [...head.matchAll(/<link rel="(icon|apple-touch-icon)"[^>]* href="([^"]+)"/g)].map(([, rel, file]) => [rel, file]);
+  assert.deepEqual(icons, [["icon", "data/icon.png"], ["icon", "data/icon.svg"], ["apple-touch-icon", "data/icon.png"]]);
+  for (const [, file] of icons) assert.ok(existsSync(resolve(root, "phx-digital-twin", file)), `${file} is missing`);
 });
 
 test("aerial photography is baked, described and matches the script that fetches it", () => {

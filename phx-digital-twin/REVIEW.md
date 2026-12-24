@@ -15,7 +15,7 @@ This review covers the public PHX viewer, its aircraft relay, the local simulati
 | Camera and orientation | An automatic flyover made it hard to stop at a gate or recover orientation. | Pause the flyover, jump to terminals, gates or runway ends, face north or return to the whole airport. The flyover starts paused when the browser requests reduced motion. |
 | Phone use | Panels and zoom controls could cover each other or the selected aircraft. | Narrow windows use a compact flight readout, a More control and a camera offset around the sheet. Short landscape layouts rearrange the controls. |
 | Replay | It was difficult to isolate an aircraft or distinguish a past frame from the current scene. | A frozen timeline shows source, Phoenix and UTC times, frame number, status colors, callsign filtering and step controls. Latest refreshes the timeline. |
-| Fallback and accessibility | A static overview had limited value when 3D failed. Mouse-only workflows slowed inspection. | The 2D plan supports pan, zoom, keyboard navigation and named locations. Traffic supports keyboard search, native buttons and visible focus. The help drawer lists shortcuts. |
+| Fallback and accessibility | A static overview had limited value when 3D failed. Mouse-only workflows slowed inspection. | The 2D plan supports pan, zoom, keyboard navigation, named locations and, since December 24, live aircraft. Traffic supports keyboard search, native buttons and visible focus. The help drawer lists shortcuts. |
 | Performance and delivery | Rebuilding every row repeatedly disturbed focus and did unnecessary work. Runtime modules could be omitted at publication. | The board skips closed-list work and reuses rows by aircraft ID. Deployment checks include the clock and traffic modules. An economy view remains available. |
 
 ## Verification
@@ -24,9 +24,9 @@ Run `npm test` at the repository root. After editing `phx-twin.html`, regenerate
 
 1. Load the normal page without parameters. Check the Phoenix date, local time, UTC and Match Clock. Select Night during daylight. The time and aircraft source should stay the same.
 2. Open `?traffic=sim&view=gates`. Choose 4×, move the time slider, return to 1× and then select Now. Only Now should restore wall time. Check sunrise, afternoon and night.
-3. Search for E9, pick Parked and inspect the result. Clear the search and compare the list length and category counts with the total. Follow, center and chase a moving aircraft. Check the compass and whole-airport reset.
+3. Search for E9, pick At gates and inspect the result. Clear the search, choose All traffic and compare the list length with the number of aircraft in the top strip. Follow, center and chase a moving aircraft. Check the compass and whole-airport reset.
 4. Delay the feed response. Verify an explicit simulation choice survives a late reply, then reconnect. Confirm the fleet switches entirely, unknown measurements stay unknown and expired tracks disappear.
-5. Open Replay, step backward, select a callsign, refresh with Latest and close. Open `?plan=1`, visit a gate, pan, zoom and reset. Verify the plan clearly states traffic is off.
+5. Open Replay, step backward, select a callsign, refresh with Latest and close. Open `?plan=1`, visit a gate, pan, zoom and reset. Verify that the plan draws live aircraft and says when positions stop. Add `&traffic=sim` and check that it points to the 3D view for simulated aircraft.
 6. Repeat selection in a phone viewport and a short landscape viewport. Check the toolbar, More, Escape and keyboard focus. On production, confirm the served modules match the release and verify both traffic modes.
 
 ## Remaining limits and priorities
