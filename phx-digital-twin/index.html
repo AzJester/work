@@ -5,7 +5,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="3D digital twin of Phoenix Sky Harbor International Airport (KPHX) with live ADS-B traffic. Unofficial visualization, not for navigation or operational use.">
-<meta name="phx-build" content="c9c0ddb0f6354f8e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PHX Sky Harbor Twin">
+<meta property="og:description" content="3D digital twin of Phoenix Sky Harbor International Airport (KPHX) with live ADS-B traffic. Unofficial visualization, not for navigation or operational use.">
+<meta property="og:url" content="https://azjester.github.io/work/phx-digital-twin/">
+<meta property="og:image" content="https://azjester.github.io/work/phx-digital-twin/data/preview.jpg">
+<meta property="og:image:width" content="1600">
+<meta property="og:image:height" content="840">
+<meta property="og:image:alt" content="The 3D model of Phoenix Sky Harbor at dusk: the control tower, lit gates and Camelback Mountain">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="180x180" href="data/icon.png">
+<link rel="icon" type="image/svg+xml" href="data/icon.svg">
+<link rel="apple-touch-icon" href="data/icon.png">
+<link rel="preload" as="image" href="data/preview.jpg" fetchpriority="high">
+<meta name="phx-build" content="b0a00cca0a6d53b7">
+<meta name="phx-first-bytes" content="3299828">
 <meta name="theme-color" content="#081014">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font-size:14px}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>PHX Sky Harbor Twin</title>
@@ -372,8 +386,8 @@ kbd{color:var(--accent)}
 .lbl.sel .in::after{background:linear-gradient(var(--accent),rgba(242,181,58,0))}
 
 /* ---------- loading */
-#loading{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(120% 90% at 50% 40%,#13232b 0%,#081014 70%);z-index:5;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
-#loading .box{width:min(420px,100%);display:grid;gap:12px}
+#loading{position:absolute;inset:0;display:grid;place-items:end start;background:linear-gradient(#08101400 40%,#08101440),url(data/preview.jpg) 40% 50%/cover #081014;z-index:5;padding:16px max(16px,env(safe-area-inset-right,0px)) 16px max(16px,env(safe-area-inset-left,0px))}
+#loading .box{width:min(440px,100%);display:grid;gap:12px;padding:20px 22px}
 #loading h2{margin:0;font-family:var(--f-display);font-weight:700;font-size:34px;line-height:1.05;text-wrap:balance}
 #loading h2 span{color:var(--accent)}
 #loading p{margin:0;color:var(--dim);font-size:13.5px;line-height:1.45}
@@ -693,7 +707,7 @@ kbd{color:var(--accent)}
       <summary>Layer sources and effective dates</summary>
       <dl>
         <dt>Airfield and metro</dt><dd>USDA NAIP, <span id="layer-survey"></span>, via Microsoft Planetary Computer. Native 60 cm sampling. Apron equipment and stand surfaces may be reconstructed.</dd>
-        <dt>Regional imagery</dt><dd>Copernicus Sentinel-2, Jun 2025, 10 m. Regional terrain from AWS Terrain Tiles. Terrain survey date unknown.</dd>
+        <dt>Regional imagery</dt><dd>Copernicus Sentinel-2, Jun 2025. 10 m detail to 15 km from the field, 60 m from there to 60 km. Regional terrain from AWS Terrain Tiles. Terrain survey date unknown.</dd>
         <dt>Runways</dt><dd><a href="https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/2026-11-26/" target="_blank" rel="noopener">FAA airport records, 26 Nov 2026</a>. Surface elevations interpolate between published ends, including displaced 08. Centerline lighting absent on 08/26 and 07L/25R, unconfirmed on 07R/25L.</dd>
         <dt>Taxiways and gates</dt><dd>X-Plane Scenery Gateway via FlightGear. Effective date unverified. B14 sites need confirmation. D11 to D18 from the June 2025 photograph, numbered by OpenStreetMap gate doors.</dd>
         <dt>Buildings</dt><dd>Overture Maps, Oct 2026 release. Terminal facades, tower, bridges and lighting are modeled. Construction dates and exact clearances unverified.</dd>
@@ -738,17 +752,17 @@ kbd{color:var(--accent)}
   </div>
 
   <div id="loading" role="status">
-    <div class="box">
+    <div class="box panel">
       <div class="eyebrow">Digital twin</div>
       <h2><span>KPHX</span> Phoenix Sky Harbor International</h2>
-      <p>Loading aerial imagery, runway geometry, 3D terminals and air traffic.</p>
+      <p>A 3D model of the airport and the flights around it.</p>
       <div class="track"><div id="load-bar"></div></div>
       <div id="load-msg">Loading…</div>
     </div>
   </div>
 </div>
 
-<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/build/three.module.min.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/","./app.js":"./app.js?build=c9c0ddb0f6354f8e","./adsb.js":"./adsb.js?build=c9c0ddb0f6354f8e","./data/runtime/aircraft-motion.js":"./data/runtime/aircraft-motion.js?build=c9c0ddb0f6354f8e","./data/runtime/aircraft-types.js":"./data/runtime/aircraft-types.js?build=c9c0ddb0f6354f8e","./data/runtime/airfield.js":"./data/runtime/airfield.js?build=c9c0ddb0f6354f8e","./data/runtime/airframe.js":"./data/runtime/airframe.js?build=c9c0ddb0f6354f8e","./data/runtime/airlines.js":"./data/runtime/airlines.js?build=c9c0ddb0f6354f8e","./data/runtime/apron.js":"./data/runtime/apron.js?build=c9c0ddb0f6354f8e","./data/runtime/assets.js":"./data/runtime/assets.js?build=c9c0ddb0f6354f8e","./data/runtime/atmosphere.js":"./data/runtime/atmosphere.js?build=c9c0ddb0f6354f8e","./data/runtime/clock.js":"./data/runtime/clock.js?build=c9c0ddb0f6354f8e","./data/runtime/fidelity.js":"./data/runtime/fidelity.js?build=c9c0ddb0f6354f8e","./data/runtime/garage.js":"./data/runtime/garage.js?build=c9c0ddb0f6354f8e","./data/runtime/gate-memory.js":"./data/runtime/gate-memory.js?build=c9c0ddb0f6354f8e","./data/runtime/graphics.js":"./data/runtime/graphics.js?build=c9c0ddb0f6354f8e","./data/runtime/imagery.js":"./data/runtime/imagery.js?build=c9c0ddb0f6354f8e","./data/runtime/layers.js":"./data/runtime/layers.js?build=c9c0ddb0f6354f8e","./data/runtime/live-motion.js":"./data/runtime/live-motion.js?build=c9c0ddb0f6354f8e","./data/runtime/motion.js":"./data/runtime/motion.js?build=c9c0ddb0f6354f8e","./data/runtime/overview.js":"./data/runtime/overview.js?build=c9c0ddb0f6354f8e","./data/runtime/places.js":"./data/runtime/places.js?build=c9c0ddb0f6354f8e","./data/runtime/record.js":"./data/runtime/record.js?build=c9c0ddb0f6354f8e","./data/runtime/replay.js":"./data/runtime/replay.js?build=c9c0ddb0f6354f8e","./data/runtime/review.js":"./data/runtime/review.js?build=c9c0ddb0f6354f8e","./data/runtime/routes.js":"./data/runtime/routes.js?build=c9c0ddb0f6354f8e","./data/runtime/runway-survey.js":"./data/runtime/runway-survey.js?build=c9c0ddb0f6354f8e","./data/runtime/scenario.js":"./data/runtime/scenario.js?build=c9c0ddb0f6354f8e","./data/runtime/settings.js":"./data/runtime/settings.js?build=c9c0ddb0f6354f8e","./data/runtime/share.js":"./data/runtime/share.js?build=c9c0ddb0f6354f8e","./data/runtime/simulation.js":"./data/runtime/simulation.js?build=c9c0ddb0f6354f8e","./data/runtime/skyharbor.js":"./data/runtime/skyharbor.js?build=c9c0ddb0f6354f8e","./data/runtime/skytrain.js":"./data/runtime/skytrain.js?build=c9c0ddb0f6354f8e","./data/runtime/stands.js":"./data/runtime/stands.js?build=c9c0ddb0f6354f8e","./data/runtime/taxi-routing.js":"./data/runtime/taxi-routing.js?build=c9c0ddb0f6354f8e","./data/runtime/terminal.js":"./data/runtime/terminal.js?build=c9c0ddb0f6354f8e","./data/runtime/terrain.js":"./data/runtime/terrain.js?build=c9c0ddb0f6354f8e","./data/runtime/tower.js":"./data/runtime/tower.js?build=c9c0ddb0f6354f8e","./data/runtime/traffic.js":"./data/runtime/traffic.js?build=c9c0ddb0f6354f8e"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/build/three.module.min.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/","./app.js":"./app.js?build=b0a00cca0a6d53b7","./adsb.js":"./adsb.js?build=b0a00cca0a6d53b7","./data/runtime/aircraft-motion.js":"./data/runtime/aircraft-motion.js?build=b0a00cca0a6d53b7","./data/runtime/aircraft-types.js":"./data/runtime/aircraft-types.js?build=b0a00cca0a6d53b7","./data/runtime/airfield.js":"./data/runtime/airfield.js?build=b0a00cca0a6d53b7","./data/runtime/airframe.js":"./data/runtime/airframe.js?build=b0a00cca0a6d53b7","./data/runtime/airlines.js":"./data/runtime/airlines.js?build=b0a00cca0a6d53b7","./data/runtime/apron.js":"./data/runtime/apron.js?build=b0a00cca0a6d53b7","./data/runtime/assets.js":"./data/runtime/assets.js?build=b0a00cca0a6d53b7","./data/runtime/atmosphere.js":"./data/runtime/atmosphere.js?build=b0a00cca0a6d53b7","./data/runtime/clock.js":"./data/runtime/clock.js?build=b0a00cca0a6d53b7","./data/runtime/fidelity.js":"./data/runtime/fidelity.js?build=b0a00cca0a6d53b7","./data/runtime/garage.js":"./data/runtime/garage.js?build=b0a00cca0a6d53b7","./data/runtime/gate-memory.js":"./data/runtime/gate-memory.js?build=b0a00cca0a6d53b7","./data/runtime/graphics.js":"./data/runtime/graphics.js?build=b0a00cca0a6d53b7","./data/runtime/imagery.js":"./data/runtime/imagery.js?build=b0a00cca0a6d53b7","./data/runtime/layers.js":"./data/runtime/layers.js?build=b0a00cca0a6d53b7","./data/runtime/live-motion.js":"./data/runtime/live-motion.js?build=b0a00cca0a6d53b7","./data/runtime/motion.js":"./data/runtime/motion.js?build=b0a00cca0a6d53b7","./data/runtime/overview.js":"./data/runtime/overview.js?build=b0a00cca0a6d53b7","./data/runtime/places.js":"./data/runtime/places.js?build=b0a00cca0a6d53b7","./data/runtime/record.js":"./data/runtime/record.js?build=b0a00cca0a6d53b7","./data/runtime/replay.js":"./data/runtime/replay.js?build=b0a00cca0a6d53b7","./data/runtime/review.js":"./data/runtime/review.js?build=b0a00cca0a6d53b7","./data/runtime/routes.js":"./data/runtime/routes.js?build=b0a00cca0a6d53b7","./data/runtime/runway-survey.js":"./data/runtime/runway-survey.js?build=b0a00cca0a6d53b7","./data/runtime/scenario.js":"./data/runtime/scenario.js?build=b0a00cca0a6d53b7","./data/runtime/settings.js":"./data/runtime/settings.js?build=b0a00cca0a6d53b7","./data/runtime/share.js":"./data/runtime/share.js?build=b0a00cca0a6d53b7","./data/runtime/simulation.js":"./data/runtime/simulation.js?build=b0a00cca0a6d53b7","./data/runtime/skyharbor.js":"./data/runtime/skyharbor.js?build=b0a00cca0a6d53b7","./data/runtime/skytrain.js":"./data/runtime/skytrain.js?build=b0a00cca0a6d53b7","./data/runtime/stands.js":"./data/runtime/stands.js?build=b0a00cca0a6d53b7","./data/runtime/taxi-routing.js":"./data/runtime/taxi-routing.js?build=b0a00cca0a6d53b7","./data/runtime/terminal.js":"./data/runtime/terminal.js?build=b0a00cca0a6d53b7","./data/runtime/terrain.js":"./data/runtime/terrain.js?build=b0a00cca0a6d53b7","./data/runtime/tower.js":"./data/runtime/tower.js?build=b0a00cca0a6d53b7","./data/runtime/traffic.js":"./data/runtime/traffic.js?build=b0a00cca0a6d53b7"}}</script>
 <script type="module">
 // The recovery controls must work even when neither external module loads.
 const loader=document.querySelector('#loading'), message=document.querySelector('#load-msg');

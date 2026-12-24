@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { photoURL, surveyDate, surveyLabel } from '../phx-digital-twin/data/runtime/imagery.js';
+import { baseTone, photoURL, surveyDate, surveyLabel } from '../phx-digital-twin/data/runtime/imagery.js';
 
 const read = path => readFileSync(new URL('../phx-digital-twin/'+path,import.meta.url));
 const json = name => JSON.parse(read(name));
@@ -26,7 +26,7 @@ test('PHX uses one dated acquisition across the airfield, metro and plan',()=>{
     assert.ok(url.endsWith('/'+id+'.tif'));
   }
   assert.ok(surveyLabel.endsWith(surveyDate.slice(0,4)));
-  for(const path of ['photo_metro.jpg','photo_airfield_4k.jpg','photo_tiles/index.json','photo_tiles/2_4.jpg']){
+  for(const path of ['photo_metro.webp','photo_airfield_4k.webp','photo_tiles/index.json','photo_tiles/2_4.jpg']){
     assert.equal(photoURL(path),'data/'+path+'?survey='+surveyDate);
   }
 });
@@ -49,4 +49,18 @@ test('all 43 published images and the grid match the recorded mosaic checksums',
   assert.equal(grid.cols*grid.tile_m,e-w);
   assert.ok(grid.rows*grid.tile_m >= n-s);
   assert.ok(Math.abs(grid.tile_m/grid.px-report.airfield.tile_ground_m_per_px)<.0001);
+});
+
+test('every picture the page downloads was made from the master beside it',()=>{
+  const digest=name=>createHash('sha256').update(read('data/'+name)).digest('hex'), made=json('tools/web_images.json');
+  assert.deepEqual(Object.keys(made).sort(),['imagery.webp','imagery_first.webp','imagery_wide.webp','photo_airfield.webp',
+    'photo_airfield_4k.webp','photo_airfield_first.webp','photo_metro.webp']);
+  for(const [name,{made_from,sha256}] of Object.entries(made)){
+    const data=read('data/'+name);
+    assert.equal(data.toString('latin1',0,4)+data.toString('latin1',8,12),'RIFFWEBP',name);
+    assert.equal(digest(name),sha256,name);
+    for(const [master,sha] of Object.entries(made_from))assert.equal(digest(master),sha,name+' is older than '+master+'. Run tools/web_images.py.');
+  }
+  // The satellite pictures carry the tone of the photos already. The page undoes it to find the city lights.
+  assert.deepEqual(baseTone,grid.s2_match);
 });

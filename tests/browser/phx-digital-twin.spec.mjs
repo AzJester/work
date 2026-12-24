@@ -68,19 +68,44 @@ test('PHX slow metro image does not block the first frame or prevent later refin
   await page.setViewportSize({width:390,height:580});
   let release, requests=0;
   const pending = new Promise(resolve=>{release=resolve;});
-  await page.route(/\/photo_metro\.jpg/,async route=>{
+  await page.route(/\/photo_metro\.webp/,async route=>{
     if (++requests>1) return route.continue();
     await pending;
     await route.abort('failed').catch(()=>{});
   });
   try {
     await launchTwin(page,baseURL,seed);
-    expect(requests).toBe(1);
+    // Its turn comes after the airfield and the base picture.
+    await expect.poll(()=>requests,{timeout:20000}).toBe(1);
     await expect(page.locator('#imagery-state')).toContainText(/Loading photography|Unavailable .*metro photo/);
     await page.evaluate(()=>window.dispatchEvent(new Event('online')));
   } finally { release(); }
   await expect(page.locator('#imagery-state')).toContainText('photography ready',{timeout:30000});
   expect(requests).toBe(2);
+});
+
+test('PHX opens on small first pictures and takes the full ones afterwards, the airfield first', async({page,baseURL})=>{
+  await pauseGpuAfterFirstFrame({page});
+  const asked=[];
+  let release;
+  const line=new Promise(resolve=>{release=resolve;});
+  await page.route(/\/data\/(?:photo_(?:airfield(?:_4k)?|metro)|imagery(?:_wide)?)\.webp/,async route=>{
+    asked.push(/([a-z0-9_]+)\.webp/.exec(route.request().url())[1]);
+    await line;
+    await route.continue().catch(()=>{});
+  });
+  // Without eco, which settles for the first airfield picture.
+  await launchTwin(page,baseURL,'traffic=sim&seed=12345');
+  // The picture behind the loading bar is the one the page asked for first, once.
+  expect(await page.evaluate(()=>[getComputedStyle(document.querySelector('#loading')).backgroundImage.includes('data/preview.jpg'),performance.getEntriesByType('resource').filter(entry=>entry.name.endsWith('data/preview.jpg')).length])).toEqual([true,1]);
+  // Nothing larger has arrived, and the airfield is a photograph already.
+  expect(await page.evaluate(()=>[__twin.D.photoAir.naturalWidth,__twin.D.img.naturalWidth])).toEqual([2048,1024]);
+  expect(asked[0]).toBe('photo_airfield_4k');
+  await expect(page.locator('#imagery-state')).toHaveText('Loading photography');
+  release();
+  await expect(page.locator('#imagery-state')).toContainText('photography ready',{timeout:40000});
+  expect(asked).toEqual(['photo_airfield_4k','imagery','photo_metro','imagery_wide']);
+  expect(await page.evaluate(()=>[__twin.D.photoAir.naturalWidth,__twin.D.img.naturalWidth])).toEqual([4096,3072]);
 });
 
 test('PHX graphics loss suspends display, restores on the same page and retains a plan exit', async({page,baseURL})=>{

@@ -108,3 +108,9 @@ export function desertSky(scene) {
     u.drift.value=(ms%86400000)*.000003;
   }};
 }
+
+// Haze and dust stay near the ground: the density falls by a factor e every
+// 1,500 metres. This is the average over a line from the camera down to the
+// ground, as a share of the density at the ground.
+const LAYER = 1500;
+export const hazeShare = height => height > 1 ? LAYER/height*(1-Math.exp(-height/LAYER)) : 1;

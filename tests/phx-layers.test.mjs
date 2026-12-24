@@ -1,3 +1,4 @@
+import { hazeShare } from '../phx-digital-twin/data/runtime/atmosphere.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -86,4 +87,19 @@ test('the top strip gives the weather in the visitor’s units, and nothing when
   assert.equal(stationLine({...wx,temp:null,knots:null},true,now),'Mostly cloudy');
   assert.equal(stationLine({...wx,time:now-91*60000},true,now),'');
   assert.equal(stationLine(null,true,now),'');
+});
+
+test('haze thins as the camera climbs, and is unchanged at the ground',()=>{
+  assert.equal(hazeShare(0),1);
+  assert.equal(hazeShare(-20),1);
+  assert.ok(hazeShare(30)>.98);
+  let last=1;
+  for(const height of [100,400,1500,3000,5500,12000,40000]){
+    const share=hazeShare(height);
+    assert.ok(share<last&&share>0,height+' m');
+    last=share;
+  }
+  // At 18,000 feet the ground straight below used to be hidden.
+  const seen=metres=>Math.exp(-((.000101*hazeShare(5500)*metres)**2));
+  assert.ok(seen(6000)>.95&&seen(20000)>.6&&seen(60000)<.2);
 });

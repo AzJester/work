@@ -14,7 +14,7 @@ for date,(t,p) in [(d,tp) for d in dates for tp in [("12SUB","12/S/UB"),("12SVB"
     url=f"/vsicurl/https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/{p}/2025/{name.split('_')[2][4:6].lstrip('0')}/{name}/TCI.tif"
     print(url,file=sys.stderr)
     try:
-      src=rasterio.open(url)
+      src=rasterio.open(url,**({'overview_level':0} if RES>=40 else {})) # 20 m is plenty for a coarse picture
     except Exception as e:
       print('skip',e,file=sys.stderr); continue
     with src:

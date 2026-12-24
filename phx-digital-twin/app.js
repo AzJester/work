@@ -28,10 +28,10 @@ import { runwayState, connectedZones, scheduleArrival, timeToThreshold, runwayAv
   aircraftRadius, groundPlan, passesStand, yieldTo, stopAt, closePlan } from './data/runtime/simulation.js';
 import { flareHeight, steer, updateAttitude } from './data/runtime/aircraft-motion.js';
 import { cleanApron, installRamp } from './data/runtime/apron.js';
-import { desertSky } from './data/runtime/atmosphere.js';
+import { desertSky, hazeShare } from './data/runtime/atmosphere.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { coreURL, photoURL, surveyLabel } from './data/runtime/imagery.js';
+import { baseTone, coreURL, photoURL, surveyLabel } from './data/runtime/imagery.js';
 import { installGarages } from './data/runtime/garage.js';
 import { installTower } from './data/runtime/tower.js';
 import { installTerminalArchitecture, installBridges, parkingPoint, standAvailable } from './data/runtime/terminal.js';
@@ -171,8 +171,12 @@ const vectorOnly=params.has('vector');
 const software = softwareGraphics();
 const economy = !!window.__TWIN_LOWQ || params.has('eco') || (store.get('economy') ?? navigator.deviceMemory <= 2);
 const compact = matchMedia('(pointer:coarse)').matches || innerWidth < 760 || economy || software;
-progress('Loading terrain and airfield geometry', .16);
-try { D = await loadAirport({vectorOnly, compact, economy}); } catch (e) { fail(`Could not load the airport data (${e.message}). Reload the page to try again.`); throw e; }
+// The bar follows the bytes for the first half and the building work after that.
+const firstBytes = Number($('meta[name="phx-first-bytes"]')?.content) || 3.3e6;
+let received = 0;
+progress('Loading terrain, buildings and photos', .04);
+const count = bytes => { received += bytes; progress('Loading terrain, buildings and photos', .04 + .5*Math.min(1,received/firstBytes)); };
+try { D = await loadAirport({vectorOnly, compact, economy, count}); } catch (e) { fail(`Could not load the airport data (${e.message}). Reload the page to try again.`); throw e; }
 const AP = D.airport;
 
 const lightChoice=params.get('light');
@@ -188,7 +192,7 @@ async function refreshWeather() {
 }
 refreshWeather();
 setInterval(refreshWeather, 300000);
-progress('Setting up renderer', 0.45);
+progress('Setting up renderer', 0.56);
 
 const canvas = $('#gl');
 let renderer;
@@ -274,20 +278,10 @@ function gridGeo(arr, size, half) {
   g.computeVertexNormals();
   return g;
 }
-// When aerial photos are in use, tone the contrast-stretched Sentinel-2 base toward them (statistics from the bake)
-// so the hand-off between the two at the edge of the metro square does not show.
-let S2M = D.photoMetro && D.photoInfo?.s2_match;
-const s2Tone = (v, ch) => (S2M ? clamp(v * S2M.gain[ch] + S2M.offset[ch], 0, 255) : v);
-function regionalBase() {
-  if (!S2M) return D.img;
-  const c = document.createElement('canvas'); c.width = D.img.width; c.height = D.img.height;
-  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(D.img, 0, 0);
-  const d = g.getImageData(0, 0, c.width, c.height), a = d.data, lut = [0, 1, 2].map((ch) => Uint8ClampedArray.from({ length: 256 }, (_, v) => s2Tone(v, ch)));
-  for (let i = 0; i < a.length; i += 4) { a[i] = lut[0][a[i]]; a[i + 1] = lut[1][a[i + 1]]; a[i + 2] = lut[2][a[i + 2]]; }
-  g.putImageData(d, 0, 0); return c;
-}
-const baseImg = regionalBase();
-const imgTex = baseImg === D.img ? new THREE.Texture(D.img) : new THREE.CanvasTexture(baseImg);
+// The satellite base arrives in the tone of the aerial photos, so the hand-off
+// between the two at the edge of the metro square does not show.
+const photoTone = (v, ch) => clamp(v * baseTone.gain[ch] + baseTone.offset[ch], 0, 255);
+const imgTex = new THREE.Texture(D.img);
 imgTex.colorSpace = THREE.SRGBColorSpace; imgTex.anisotropy = Math.min(4,ANISO); imgTex.needsUpdate = true;
 
 // city-lights emissive map derived from the imagery: low-saturation built-up pixels glow at night
@@ -296,7 +290,8 @@ function cityLights(img) {
   const g = c.getContext('2d'); g.drawImage(img, 0, 0, S, S);
   const d = g.getImageData(0, 0, S, S), a = d.data;
   for (let i = 0; i < a.length; i += 4) {
-    const r = a[i] / 255, gg = a[i + 1] / 255, b = a[i + 2] / 255;
+    // Built-up ground is grey in the picture's own colors, before the photo tone.
+    const [r, gg, b] = [0, 1, 2].map(ch => clamp((a[i + ch] - baseTone.offset[ch]) / baseTone.gain[ch] / 255, 0, 1));
     const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), sat = mx > 0 ? (mx - mn) / mx : 0;
     let m = clamp((0.30 - sat) / 0.16, 0, 1) * clamp((mx - 0.30) / 0.35, 0, 1);
     m *= Math.random() > .81 ? 1.32 : .08;
@@ -325,16 +320,24 @@ function addMetroLayer() {
 if (D.photoMetro) addMetroLayer();
 const innerTerrain=installTerrain(scene,gridGeo(tInner,TN,THALF),terrainMat,TN,64,0,AP.meta.plane);
 let outerTerrain;
+// The ground from 15 to 60 km out. Plain desert colors until its picture is in.
+const outerMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, emissive: new THREE.Color(0, 0, 0), envMapIntensity: 0.6 });
+// The model ends at 60 km. From high up the edge would show, so it fades into the haze.
+outerMat.onBeforeCompile = sh => {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vEdge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = abs(position.xz);');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vEdge;')
+    .replace('#include <fog_fragment>', '#include <fog_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(48000., 59500., max(vEdge.x, vEdge.y)));');
+};
 {
   const g = gridGeo(tOuter, TM, THALF2);
   const p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     const h = p.getY(i), m = sstep(15, 380, h);
-    c.setRGB(s2Tone(lerp(0.70, 0.47, m) * 255, 0) / 255, s2Tone(lerp(0.60, 0.38, m) * 255, 1) / 255, s2Tone(lerp(0.47, 0.30, m) * 255, 2) / 255, THREE.SRGBColorSpace);
+    c.setRGB(photoTone(lerp(0.70, 0.47, m) * 255, 0) / 255, photoTone(lerp(0.60, 0.38, m) * 255, 1) / 255, photoTone(lerp(0.47, 0.30, m) * 255, 2) / 255, THREE.SRGBColorSpace);
     const k = 0.93 + Math.random() * 0.1; col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  outerTerrain=installTerrain(scene,g, new THREE.MeshLambertMaterial({vertexColors:true}), TM, 50, -.5);
+  outerTerrain=installTerrain(scene,g, outerMat, TM, 50, -.5);
 }
 
 // ---------------------------------------------------------------- runway model
@@ -521,8 +524,10 @@ function bakeAirfield() {
   const ntex = new THREE.CanvasTexture(nc); ntex.colorSpace = THREE.SRGBColorSpace;
   return { tex, ntex, Wm, Hm };
 }
-progress(D.photoAir ? 'Laying down aerial photography' : 'Painting runways, taxiways and 6,400 markings', 0.55);
-await new Promise((r) => setTimeout(r, 0));
+progress(D.photoAir ? 'Laying down aerial photography' : 'Painting runways, taxiways and 6,400 markings', 0.62);
+// A cached full photo is ready by now. Using it saves preparing the surface twice.
+if (D.photos.photoAir) D.photoAir = await Promise.race([D.photos.photoAir, new Promise(r => setTimeout(r,250,null))]) || D.photoAir;
+else await new Promise((r) => setTimeout(r, 0));
 const AF = bakeAirfield();
 // Ground-space grain and slab seams fade before they become subpixel.
 function pavement(mat) {
@@ -712,7 +717,7 @@ const groundColor = (() => {
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, c.width, c.height);
     return { d: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
   };
-  const air = mk(D.photoAir, 2048), mid = mk(D.photoMetro, 1536), s2 = mk(baseImg, 1024);
+  const air = mk(D.photoAir, 2048), mid = mk(D.photoMetro, 1536), s2 = mk(D.img, 1024);
   const at = (L, u, v) => { const i = (clamp(Math.floor(v * L.h), 0, L.h - 1) * L.w + clamp(Math.floor(u * L.w), 0, L.w - 1)) * 4; return [L.d[i], L.d[i + 1], L.d[i + 2]]; };
   return (x, n) => {
     if (air && x > PX0 && x < PX1 && n > PN0 && n < PN1) return at(air, (x - PX0) / (PX1 - PX0), (PN1 - n) / (PN1 - PN0));
@@ -885,7 +890,7 @@ function buildBuildings(buf) {
   }
   return city;
 }
-progress('Extruding 3,900 buildings from lidar heights', 0.65);
+progress('Extruding 3,900 buildings from lidar heights', 0.72);
 await new Promise((r) => setTimeout(r, 0));
 const buildings = buildBuildings(D.bld); scene.add(buildings);
 const lightApron = installRamp(scene,AP,concourseWalls,LSTY,LOWQ);
@@ -1027,10 +1032,10 @@ function updateSky(ms) {
   renderer.toneMappingExposure = lerp(1.04,.79,day);
   const fc = fogNight.clone().lerp(fogDay,sstep(-.185,.13,sAlt)).lerp(fogDusk,dusk*.54);
   scene.fog.color.copy(fc);
-  scene.fog.density = lerp(.000105,.000101,day);
+  ENV.haze = lerp(.000105,.000101,day);
   if (dust || wet || wx?.visibility != null) {
     const visibility = dust ? 2400 : wx?.visibility ?? 5500;
-    if (visibility < 16000) scene.fog.density = Math.max(scene.fog.density, 1.7/Math.max(300,visibility));
+    if (visibility < 16000) ENV.haze = Math.max(ENV.haze, 1.7/Math.max(300,visibility));
     if (dust) scene.fog.color.lerp(new THREE.Color(0xb68054), 0.68*day);
     if (wet) scene.fog.color.lerp(new THREE.Color(0x88949e), 0.64*day);
     if (wet || dust) sun.intensity *= 0.52;
@@ -1038,7 +1043,7 @@ function updateSky(ms) {
   if(!wet && wx?.cover>.5)sun.intensity*=1-.62*sstep(.5,1,wx.cover);
   sky.update(dir, skyMode==='clear'?{cover:0}:wx, wet, dust, scene.fog.color, ms);
   stars.material.opacity = night * (wet || dust ? .025 : .32);
-  terrainMat.emissiveIntensity = night * .48; airfieldMat.emissiveIntensity = night * 0.7;
+  terrainMat.emissiveIntensity = outerMat.emissiveIntensity = night * .48; airfieldMat.emissiveIntensity = night * 0.7;
   for (const t of DETAIL.tiles.values()) if (t.mesh) t.mesh.material.emissiveIntensity = night * 0.7;
   if (bldShader.ref) bldShader.ref.uniforms.uNight.value = night;
   cabinGlass.emissiveIntensity=night*.67;
@@ -2043,13 +2048,13 @@ function clearAircraft() {
 }
 
 // Start on live traffic when a feed answers; otherwise run the simulator. The claude.ai preview blocks outside calls, so it always simulates.
-if(!startSim)progress('Checking for a live ADS-B feed', 0.8);
+if(!startSim)progress('Checking for a live ADS-B feed', 0.86);
 const pendingFeed = Symbol('pending');
 const firstPayload = initialFeed && await Promise.race([
   initialFeed, new Promise(resolve=>setTimeout(()=>resolve(pendingFeed),3000))
 ]);
 if (firstPayload && firstPayload!==pendingFeed) { LIVE.on = true; LIVE.lastOk = performance.now(); LIVE.src = firstPayload.src || FEED_HOST; liveIngest(firstPayload); }
-else { progress('Generating traffic', 0.85); await new Promise((r) => setTimeout(r, 0)); resetSimulationSeed(); populate(); }
+else { progress('Generating traffic', 0.9); await new Promise((r) => setTimeout(r, 0)); resetSimulationSeed(); populate(); }
 
 // ---------------------------------------------------------------- aircraft lights (nav, beacon, strobe, landing)
 const MAXL = 12 * 160;
@@ -3264,6 +3269,7 @@ function frame(now) {
   camera.updateMatrixWorld();
   innerTerrain(camera,constrained);
   outerTerrain(camera,constrained);
+  scene.fog.density = ENV.haze*hazeShare(camera.position.y);
   lightApron(ENV.night,camera);
   updateTerminals(camera, ENV.night);
   updateGarages(camera, ENV.night);
@@ -3300,7 +3306,7 @@ function frame(now) {
 requestAnimationFrame((t) => { last = t; frame(t); });
 
 
-window.__twin = { quiet, resetSimulation, reviewState, get seed(){return seed}, physics, SIM, LIVE, DETAIL, ENDS, RWY, GATES, select, setCam, camera, controls, nToIcao, updateSky, setFlow, astar, simStep, liveIngest, setDataMode, zoomBy, resetView };
+window.__twin = { D, quiet, resetSimulation, reviewState, get seed(){return seed}, physics, SIM, LIVE, DETAIL, ENDS, RWY, GATES, select, setCam, camera, controls, nToIcao, updateSky, setFlow, astar, simStep, liveIngest, setDataMode, zoomBy, resetView };
 
 $('#cinema').onclick=()=>{
   cinemaInvoker=document.activeElement===document.body?canvas:document.activeElement;
@@ -3392,14 +3398,16 @@ retryPhotos.textContent='Retry imagery';
 retryPhotos.type='button';
 $('#surface-note').after(imageryState,retryPhotos);
 const photoRequests = new PhotoRequests();
+// The keys whose full picture is in. The first small ones do not count.
+const complete = new Set();
 function imageryStatus() {
-  const missing = Object.keys(D.loaders).filter(key=>!D[key]&&!photoRequests.pending.has(key));
+  const missing = Object.keys(D.loaders).filter(key=>!complete.has(key)&&!photoRequests.pending.has(key));
   const retrying = [...DETAIL.visible].some(key=>DETAIL.bad.has(key));
   const parts = [];
   if (!vectorOnly) {
     if (!D.photoAir) parts.push('Vector pavement');
     if (photoRequests.pending.size) parts.push('Loading photography');
-    if (missing.length) parts.push('Unavailable '+missing.map(key=>({photoAir:'airfield photo',photoMetro:'metro photo',photoInfo:'tile index'})[key]).join(', '));
+    if (missing.length) parts.push('Unavailable '+missing.map(key=>({photoAir:'airfield photo',photoMetro:'metro photo',photoInfo:'tile index',img:'base picture',region:'wide picture'})[key]).join(', '));
     if (retrying) parts.push('Retrying close-up imagery');
     if (!parts.length) parts.push('Aerial photography ready');
   }
@@ -3410,7 +3418,9 @@ function imageryStatus() {
 function attachPhoto(key, promise) {
   photoRequests.pending.add(key);
   promise.then(value=>{
-    if (!value || D[key]===value) return;
+    if (!value) return;
+    complete.add(key);
+    if (D[key]===value) return;
     D[key]=value;
     if (key==='photoAir') {
       const old = AF.tex;
@@ -3421,10 +3431,22 @@ function attachPhoto(key, promise) {
       addMetroLayer();
       terrainMat.needsUpdate = true;
     }
-    if (!S2M && D.photoMetro && D.photoInfo?.s2_match) {
-      S2M = D.photoInfo.s2_match;
-      imgTex.image = regionalBase();
+    if (key==='img') {
+      // A texture keeps its first size until it is disposed.
+      imgTex.dispose();
+      imgTex.image = value;
       imgTex.needsUpdate = true;
+      const old = terrainMat.emissiveMap;
+      terrainMat.emissiveMap = cityLights(value);
+      old.dispose();
+    }
+    if (key==='region') {
+      const tex = outerMat.map = new THREE.Texture(value);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(4,ANISO); tex.needsUpdate = true;
+      outerMat.vertexColors = false;
+      outerMat.emissiveMap = cityLights(value);
+      outerMat.emissive.setRGB(1,1,1);
+      outerMat.needsUpdate = true;
     }
     const uniforms = bldShader.ref?.uniforms;
     if (uniforms) {
@@ -3432,8 +3454,8 @@ function attachPhoto(key, promise) {
       uniforms.uMid.value = midTex || imgTex;
       uniforms.uPhoto.value.set(midTex ? 1 : 0, D.photoAir ? 1 : 0);
     }
-  }).catch(()=>{D[key]=null;}).finally(()=>{
-    if (photoRequests.finish(key,D[key])) attachPhoto(key,D.loaders[key]());
+  }).catch(()=>{}).finally(()=>{
+    if (photoRequests.finish(key,complete.has(key))) attachPhoto(key,D.loaders[key]());
     DETAIL.info = D.photoAir ? D.photoInfo : null;
     if (D.photoAir || D.photoMetro) $('#credit-imagery').textContent = 'USDA NAIP · '+surveyLabel+' · 60 cm source imagery via Microsoft Planetary Computer · Copernicus Sentinel-2 regional base';
     imageryStatus();
@@ -3442,7 +3464,7 @@ function attachPhoto(key, promise) {
 for(const [key,promise] of Object.entries(D.photos)) attachPhoto(key,promise);
 function retryImagery() {
   DETAIL.bad.clear();
-  for(const [key,load] of Object.entries(D.loaders)) if(!D[key]&&photoRequests.retry(key)) attachPhoto(key,load());
+  for(const [key,load] of Object.entries(D.loaders)) if(!complete.has(key)&&photoRequests.retry(key)) attachPhoto(key,load());
   imageryStatus();
 }
 retryPhotos.onclick=retryImagery;

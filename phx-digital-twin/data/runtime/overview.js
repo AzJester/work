@@ -297,6 +297,6 @@ export async function overview(reason=''){
     $('#plan-photo').textContent='USDA NAIP · '+surveyLabel+' · ';
     repaint();
   };
-  if(!new URLSearchParams(location.search).has('vector'))image.src=photoURL('photo_airfield_4k.jpg');
+  if(!new URLSearchParams(location.search).has('vector'))image.src=photoURL('photo_airfield_4k.webp');
   draw();
 }
