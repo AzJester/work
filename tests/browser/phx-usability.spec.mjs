@@ -312,6 +312,24 @@ test.describe('on a desktop',()=>{
     expect(await page.evaluate(()=>window.__twin.SIM.ac.length)).toBeGreaterThan(20);
   });
 
+  test('the bottom bar covers neither Scene nor the zoom buttons, also in a wider font',async({page,baseURL})=>{
+    // Where a network blocks the web fonts, the machine's own font can be 30%
+    // wider. A font from this site, spaced out to that width, is the same everywhere.
+    await page.route(/^https:\/\/fonts\./,route=>route.abort());
+    await launchTwin(page,baseURL,'traffic=sim&eco=1&vector=1');
+    await page.addStyleTag({content:`@font-face{font-family:Wide;src:url(${new URL('../assets/fonts/public-sans/public-sans-600.woff2',baseURL)})}
+      :root{--f-body:Wide} #bar *,#studio>summary{letter-spacing:.127em}`});
+    expect(await page.evaluate(async()=>(await document.fonts.load('600 13px Wide')).length)).toBe(1);
+    await expect(page.locator('#pause-tour')).toBeVisible();
+    for(const width of [880,920,921,960,1000,1001,1060,1061,1100,1160,1161,1280,1366]){
+      await page.setViewportSize({width,height:700});
+      await expect.poll(()=>page.evaluate(()=>{
+        const [scene,bar,zoom]=['#studio','#bar','#zoom'].map(id=>document.querySelector(id).getBoundingClientRect());
+        return Math.min(bar.left-scene.right,zoom.left-bar.right);
+      }),{message:width+' px wide'}).toBeGreaterThan(0);
+    }
+  });
+
   test('places and moving aircraft carry their names, and the hint is shown once',async({page,baseURL})=>{
     const taxiing={flight:'SWA2416',type:'B738',x:-400,n:-230,track:90,gs:12,ground:true};
     const feed=await liveFeed(page,baseURL,[...FLIGHTS,taxiing]), hint=page.locator('#hint');

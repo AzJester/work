@@ -18,7 +18,7 @@
 <link rel="icon" type="image/svg+xml" href="data/icon.svg">
 <link rel="apple-touch-icon" href="data/icon.png">
 <link rel="preload" as="image" href="data/preview.jpg" fetchpriority="high">
-<meta name="phx-build" content="9f0b981d74e4ba93">
+<meta name="phx-build" content="7065660174bd584f">
 <meta name="phx-first-bytes" content="3299828">
 <meta name="theme-color" content="#081014">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font-size:14px}img{max-width:100%}[hidden]{display:none!important}</style>
@@ -241,11 +241,17 @@ kbd{color:var(--accent)}
 #replay::backdrop{background:#02090edb}
 #replay canvas,#replay input{width:100%;display:block;margin:14px 0}
 /* Keep the two drawers mutually usable on compact screens */
-@media(max-width:1060px){
+/* Where the web fonts are blocked, the machine's own can be 30% wider. The
+   bottom bar has to fit between Scene and the zoom buttons in that one too. */
+@media(max-width:1160px){
   #bar{gap:5px}
   #bar button{padding-inline:8px}
   #bar label{display:none}
   #studio>summary{padding:0 11px}
+}
+@media(max-width:1000px){
+  #bar button{padding-inline:6px}
+  #studio>summary svg{display:none}
 }
 @media(max-width:1060px){
   #app:has(#traffic:not(.closed)) #hint{display:none}
@@ -259,7 +265,6 @@ kbd{color:var(--accent)}
 }
 @media(max-width:920px){
   :root{--pad:10px}
-  #studio>summary svg{display:none}
   #bar button,#bar select{padding-inline:6px;font-size:12px}
 }
 @media(max-width:830px),(max-height:519px){
@@ -769,7 +774,7 @@ kbd{color:var(--accent)}
   </div>
 </div>
 
-<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/build/three.module.min.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/","./app.js":"./app.js?build=9f0b981d74e4ba93","./adsb.js":"./adsb.js?build=9f0b981d74e4ba93","./data/runtime/aircraft-motion.js":"./data/runtime/aircraft-motion.js?build=9f0b981d74e4ba93","./data/runtime/aircraft-types.js":"./data/runtime/aircraft-types.js?build=9f0b981d74e4ba93","./data/runtime/airfield.js":"./data/runtime/airfield.js?build=9f0b981d74e4ba93","./data/runtime/airframe.js":"./data/runtime/airframe.js?build=9f0b981d74e4ba93","./data/runtime/airlines.js":"./data/runtime/airlines.js?build=9f0b981d74e4ba93","./data/runtime/apron.js":"./data/runtime/apron.js?build=9f0b981d74e4ba93","./data/runtime/assets.js":"./data/runtime/assets.js?build=9f0b981d74e4ba93","./data/runtime/atmosphere.js":"./data/runtime/atmosphere.js?build=9f0b981d74e4ba93","./data/runtime/clock.js":"./data/runtime/clock.js?build=9f0b981d74e4ba93","./data/runtime/feed.js":"./data/runtime/feed.js?build=9f0b981d74e4ba93","./data/runtime/fidelity.js":"./data/runtime/fidelity.js?build=9f0b981d74e4ba93","./data/runtime/garage.js":"./data/runtime/garage.js?build=9f0b981d74e4ba93","./data/runtime/gate-memory.js":"./data/runtime/gate-memory.js?build=9f0b981d74e4ba93","./data/runtime/graphics.js":"./data/runtime/graphics.js?build=9f0b981d74e4ba93","./data/runtime/imagery.js":"./data/runtime/imagery.js?build=9f0b981d74e4ba93","./data/runtime/layers.js":"./data/runtime/layers.js?build=9f0b981d74e4ba93","./data/runtime/live-motion.js":"./data/runtime/live-motion.js?build=9f0b981d74e4ba93","./data/runtime/motion.js":"./data/runtime/motion.js?build=9f0b981d74e4ba93","./data/runtime/overview.js":"./data/runtime/overview.js?build=9f0b981d74e4ba93","./data/runtime/places.js":"./data/runtime/places.js?build=9f0b981d74e4ba93","./data/runtime/plan-traffic.js":"./data/runtime/plan-traffic.js?build=9f0b981d74e4ba93","./data/runtime/record.js":"./data/runtime/record.js?build=9f0b981d74e4ba93","./data/runtime/replay.js":"./data/runtime/replay.js?build=9f0b981d74e4ba93","./data/runtime/review.js":"./data/runtime/review.js?build=9f0b981d74e4ba93","./data/runtime/routes.js":"./data/runtime/routes.js?build=9f0b981d74e4ba93","./data/runtime/runway-survey.js":"./data/runtime/runway-survey.js?build=9f0b981d74e4ba93","./data/runtime/scenario.js":"./data/runtime/scenario.js?build=9f0b981d74e4ba93","./data/runtime/settings.js":"./data/runtime/settings.js?build=9f0b981d74e4ba93","./data/runtime/share.js":"./data/runtime/share.js?build=9f0b981d74e4ba93","./data/runtime/simulation.js":"./data/runtime/simulation.js?build=9f0b981d74e4ba93","./data/runtime/skyharbor.js":"./data/runtime/skyharbor.js?build=9f0b981d74e4ba93","./data/runtime/skytrain.js":"./data/runtime/skytrain.js?build=9f0b981d74e4ba93","./data/runtime/stands.js":"./data/runtime/stands.js?build=9f0b981d74e4ba93","./data/runtime/taxi-routing.js":"./data/runtime/taxi-routing.js?build=9f0b981d74e4ba93","./data/runtime/terminal.js":"./data/runtime/terminal.js?build=9f0b981d74e4ba93","./data/runtime/terrain.js":"./data/runtime/terrain.js?build=9f0b981d74e4ba93","./data/runtime/tower.js":"./data/runtime/tower.js?build=9f0b981d74e4ba93","./data/runtime/traffic.js":"./data/runtime/traffic.js?build=9f0b981d74e4ba93"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/build/three.module.min.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/","./app.js":"./app.js?build=7065660174bd584f","./adsb.js":"./adsb.js?build=7065660174bd584f","./data/runtime/aircraft-motion.js":"./data/runtime/aircraft-motion.js?build=7065660174bd584f","./data/runtime/aircraft-types.js":"./data/runtime/aircraft-types.js?build=7065660174bd584f","./data/runtime/airfield.js":"./data/runtime/airfield.js?build=7065660174bd584f","./data/runtime/airframe.js":"./data/runtime/airframe.js?build=7065660174bd584f","./data/runtime/airlines.js":"./data/runtime/airlines.js?build=7065660174bd584f","./data/runtime/apron.js":"./data/runtime/apron.js?build=7065660174bd584f","./data/runtime/assets.js":"./data/runtime/assets.js?build=7065660174bd584f","./data/runtime/atmosphere.js":"./data/runtime/atmosphere.js?build=7065660174bd584f","./data/runtime/clock.js":"./data/runtime/clock.js?build=7065660174bd584f","./data/runtime/feed.js":"./data/runtime/feed.js?build=7065660174bd584f","./data/runtime/fidelity.js":"./data/runtime/fidelity.js?build=7065660174bd584f","./data/runtime/garage.js":"./data/runtime/garage.js?build=7065660174bd584f","./data/runtime/gate-memory.js":"./data/runtime/gate-memory.js?build=7065660174bd584f","./data/runtime/graphics.js":"./data/runtime/graphics.js?build=7065660174bd584f","./data/runtime/imagery.js":"./data/runtime/imagery.js?build=7065660174bd584f","./data/runtime/layers.js":"./data/runtime/layers.js?build=7065660174bd584f","./data/runtime/live-motion.js":"./data/runtime/live-motion.js?build=7065660174bd584f","./data/runtime/motion.js":"./data/runtime/motion.js?build=7065660174bd584f","./data/runtime/overview.js":"./data/runtime/overview.js?build=7065660174bd584f","./data/runtime/places.js":"./data/runtime/places.js?build=7065660174bd584f","./data/runtime/plan-traffic.js":"./data/runtime/plan-traffic.js?build=7065660174bd584f","./data/runtime/record.js":"./data/runtime/record.js?build=7065660174bd584f","./data/runtime/replay.js":"./data/runtime/replay.js?build=7065660174bd584f","./data/runtime/review.js":"./data/runtime/review.js?build=7065660174bd584f","./data/runtime/routes.js":"./data/runtime/routes.js?build=7065660174bd584f","./data/runtime/runway-survey.js":"./data/runtime/runway-survey.js?build=7065660174bd584f","./data/runtime/scenario.js":"./data/runtime/scenario.js?build=7065660174bd584f","./data/runtime/settings.js":"./data/runtime/settings.js?build=7065660174bd584f","./data/runtime/share.js":"./data/runtime/share.js?build=7065660174bd584f","./data/runtime/simulation.js":"./data/runtime/simulation.js?build=7065660174bd584f","./data/runtime/skyharbor.js":"./data/runtime/skyharbor.js?build=7065660174bd584f","./data/runtime/skytrain.js":"./data/runtime/skytrain.js?build=7065660174bd584f","./data/runtime/stands.js":"./data/runtime/stands.js?build=7065660174bd584f","./data/runtime/taxi-routing.js":"./data/runtime/taxi-routing.js?build=7065660174bd584f","./data/runtime/terminal.js":"./data/runtime/terminal.js?build=7065660174bd584f","./data/runtime/terrain.js":"./data/runtime/terrain.js?build=7065660174bd584f","./data/runtime/tower.js":"./data/runtime/tower.js?build=7065660174bd584f","./data/runtime/traffic.js":"./data/runtime/traffic.js?build=7065660174bd584f"}}</script>
 <script type="module">
 // The recovery controls must work even when neither external module loads.
 const loader=document.querySelector('#loading'), message=document.querySelector('#load-msg');

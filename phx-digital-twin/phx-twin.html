@@ -217,11 +217,17 @@ kbd{color:var(--accent)}
 #replay::backdrop{background:#02090edb}
 #replay canvas,#replay input{width:100%;display:block;margin:14px 0}
 /* Keep the two drawers mutually usable on compact screens */
-@media(max-width:1060px){
+/* Where the web fonts are blocked, the machine's own can be 30% wider. The
+   bottom bar has to fit between Scene and the zoom buttons in that one too. */
+@media(max-width:1160px){
   #bar{gap:5px}
   #bar button{padding-inline:8px}
   #bar label{display:none}
   #studio>summary{padding:0 11px}
+}
+@media(max-width:1000px){
+  #bar button{padding-inline:6px}
+  #studio>summary svg{display:none}
 }
 @media(max-width:1060px){
   #app:has(#traffic:not(.closed)) #hint{display:none}
@@ -235,7 +241,6 @@ kbd{color:var(--accent)}
 }
 @media(max-width:920px){
   :root{--pad:10px}
-  #studio>summary svg{display:none}
   #bar button,#bar select{padding-inline:6px;font-size:12px}
 }
 @media(max-width:830px),(max-height:519px){
