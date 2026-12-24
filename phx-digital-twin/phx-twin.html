@@ -226,6 +226,13 @@ kbd{color:var(--accent)}
 @media(max-width:1060px){
   #app:has(#traffic:not(.closed)) #hint{display:none}
 }
+/* Between the two top cards there is little room, and the panels start below. */
+@media(min-width:921px) and (max-width:1130px){
+  #outage{gap:5px 12px;padding:8px 12px}
+  #outage b{font-size:14px}
+  #outage p{font-size:12px;margin-top:2px}
+  #outage button{min-height:32px;padding-block:4px}
+}
 @media(max-width:920px){
   :root{--pad:10px}
   #studio>summary svg{display:none}

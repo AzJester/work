@@ -137,7 +137,7 @@ export function mapCanvas(canvas,ap,view={},photo=null) {
 export function mapPainter(canvas,ap) {
   const ground=document.createElement('canvas');
   let held=null,last='';
-  return (view={},photo=null)=>{
+  const paint=(view={},photo=null)=>{
     const key=[view.x,view.n,view.zoom,canvas.clientWidth,canvas.clientHeight,Math.min(devicePixelRatio,2),!!photo].join();
     if(held?.key===key){
       const {ctx}=held;
@@ -154,6 +154,9 @@ export function mapPainter(canvas,ap) {
     last=key;
     return map;
   };
+  // Gives the memory back while the map is closed.
+  paint.release=()=>{held=null;last='';ground.width=ground.height=0;};
+  return paint;
 }
 
 export async function overview(reason=''){

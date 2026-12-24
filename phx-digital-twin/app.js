@@ -2844,7 +2844,7 @@ function updateOutage() {
     lastHeard=clockText(mst(Date.now()-outage.seconds*1000),hours12(),false);
   }
   writeLabel($('#outage-text'),'They last arrived at '+lastHeard+'. '+
-    (outage.cleared ? 'Aircraft leave the map after a minute without a report. ' : '')+'This page keeps trying.');
+    (outage.cleared ? 'Silent aircraft leave the map after a minute. ' : '')+'Still trying.');
   $('#outage').hidden=now-outageAt<2;
 }
 $('#outage-sim').onclick=async()=>{

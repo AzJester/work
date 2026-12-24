@@ -265,6 +265,17 @@ test.describe('on a desktop',()=>{
       LIVE.snapshot-=s;
       for(const a of SIM.ac)a.rep.t-=s;
     },seconds);
+    // It covers nothing below it, also in a window half a screen wide.
+    const clearOf=async(...panels)=>{
+      for(const width of [930,960,1024,1366]){
+        await page.setViewportSize({width,height:768});
+        await expect.poll(async()=>{
+          const {y,height}=await banner.boundingBox(), tops=[];
+          for(const id of panels)tops.push((await page.locator(id).boundingBox()).y);
+          return Math.min(...tops)-y-height;
+        },{message:width+' px wide'}).toBeGreaterThan(5);
+      }
+    };
     await launchTwin(page,baseURL,feed.query);
     await page.locator('#tbtn').click();
     await page.locator('#aircraft-search').fill('aa2053');
@@ -278,6 +289,7 @@ test.describe('on a desktop',()=>{
     await expect(banner).toBeVisible({timeout:15_000});
     await expect(banner).toContainText('Live positions have stopped');
     await expect(banner).toContainText(/last arrived at \d+:\d\d/);
+    await clearOf('#traffic','#detail');
     feed.lost=false;
     await expect(banner).toBeHidden({timeout:20_000});
 
@@ -291,6 +303,8 @@ test.describe('on a desktop',()=>{
       const {x,z}=window.__twin.controls.target;
       return Math.hypot(x,z);
     })).toBeLessThan(500);
+    await expect(banner).toContainText('leave the map after a minute');
+    await clearOf('#traffic');
     await banner.getByRole('button',{name:'Show simulated traffic'}).click();
     await expect(banner).toBeHidden();
     await expect(page.locator('#mode-sim')).toHaveAttribute('aria-pressed','true');

@@ -216,8 +216,7 @@ export function installReplay(ap,snapshot){
   filter.onchange=()=>{stop();offset=0;refreshGaps();draw();};
   document.addEventListener('visibilitychange',()=>{if(document.hidden && timer!==null)stop();});
   dialog.onclose=()=>{
-    stop();review=[];filter.replaceChildren();base=null;details.open=false;inspector.textContent=alert.textContent='';
-    background.width=background.height=0;
+    stop();review=[];filter.replaceChildren();map.release();details.open=false;inspector.textContent=alert.textContent='';
   };
   exit.onclick=()=>dialog.close();
   document.querySelector('#review').onclick=()=>{dialog.showModal();refresh();slider.focus();};
