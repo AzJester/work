@@ -185,6 +185,9 @@ const FLIGHTS=[
   {flight:'N172SP',type:'C172',category:'A1',x:-20000,n:18000,msl:4200,track:200,gs:95,rate:0},
   {flight:'EJA410',type:'C68A',category:'A2',x:9000,n:21000,msl:5200,track:170,gs:210,rate:1500},
 ];
+// What shows in the scene needs new pictures. Without a graphics card, a
+// camera move of two seconds can take half a minute to draw.
+const drawn={timeout:40_000};
 test.describe('on a desktop',()=>{
   test.use({hasTouch:false,viewport:{width:1366,height:768},actionTimeout:15_000});
 
@@ -211,15 +214,14 @@ test.describe('on a desktop',()=>{
     await expect(page.locator('#d-follow')).toHaveAttribute('aria-pressed','true');
     await expect(page.locator('#d-lead')).toHaveText(/Lands in about \d+ min/);
     await expect(page.locator('#d-op')).toHaveText('American Airlines');
+    const inView=()=>page.evaluate(()=>{
+      const {SIM,camera}=window.__twin, ac=SIM.ac.find(a=>a.callsign==='AAL2053'), p=ac.obj.position.clone().project(camera);
+      return Math.abs(p.x)<.5 && Math.abs(p.y)<.5 && p.z<1;
+    });
+    await expect.poll(inView,drawn).toBe(true);
     // At 240 knots an aircraft that is not followed leaves the frame in seconds.
     await page.waitForTimeout(5000);
-    const spot=await page.evaluate(()=>{
-      const {SIM,camera}=window.__twin, ac=SIM.ac.find(a=>a.callsign==='AAL2053'), p=ac.obj.position.clone().project(camera);
-      return [p.x,p.y,p.z];
-    });
-    expect(Math.abs(spot[0])).toBeLessThan(.5);
-    expect(Math.abs(spot[1])).toBeLessThan(.5);
-    expect(spot[2]).toBeLessThan(1);
+    expect(await inView()).toBe(true);
 
     // A flight outside the Sky Harbor list is still found by typing it.
     await search.fill('n172');
@@ -302,7 +304,9 @@ test.describe('on a desktop',()=>{
     await expect.poll(()=>page.evaluate(()=>{
       const {x,z}=window.__twin.controls.target;
       return Math.hypot(x,z);
-    })).toBeLessThan(500);
+    }),drawn).toBeLessThan(500);
+    // It comes back two seconds after positions stop again.
+    await expect(banner).toBeVisible({timeout:15_000});
     await expect(banner).toContainText('leave the map after a minute');
     await clearOf('#traffic');
     await banner.getByRole('button',{name:'Show simulated traffic'}).click();
@@ -310,6 +314,26 @@ test.describe('on a desktop',()=>{
     await expect(page.locator('#mode-sim')).toHaveAttribute('aria-pressed','true');
     await expect(page.locator('#feed-note')).toContainText('Select Live ADS-B');
     expect(await page.evaluate(()=>window.__twin.SIM.ac.length)).toBeGreaterThan(20);
+  });
+
+  test('what a visitor reads does not wait for the picture',async({page,baseURL})=>{
+    // Without a graphics card the next picture can take many seconds. Here it never comes.
+    await page.addInitScript(()=>{
+      const next=window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame=draw=>document.querySelector('#gl[data-rendered="true"]') ? 0 : next(draw);
+    });
+    await page.route(/\/data\/routes\.json/,route=>route.fulfill({json:{built:'2026-12-01',
+      airports:[['SAT','San Antonio',29.53,-98.47]],routes:{AAL2053:[0,-1]}}}));
+    const feed=await liveFeed(page,baseURL,FLIGHTS), clock=page.locator('#clk');
+    await launchTwin(page,baseURL,feed.query+'&flight=AAL2053');
+    const time=await clock.textContent();
+    await expect(page.locator('#d-lead')).toHaveText(/^Lands in about \d+ min$/);
+    await expect(page.locator('#d-far')).toHaveText(/ mi to go$/);
+    await expect(page.locator('#d-route')).toContainText('San Antonio');
+    await expect(clock).not.toHaveText(time);
+    await expect.poll(()=>new URL(page.url()).searchParams.get('cam')).toBe('follow');
+    feed.lost=true;
+    await expect(page.locator('#chip-mode')).toContainText('Feed lost',{timeout:15_000});
   });
 
   test('the bottom bar covers neither Scene nor the zoom buttons, also in a wider font',async({page,baseURL})=>{
@@ -338,11 +362,11 @@ test.describe('on a desktop',()=>{
     await expect(hint).toContainText('Parked aircraft often stop transmitting');
     await page.locator('#zhome').click();
     const place=name=>page.locator('.place',{hasText:name});
-    for(const name of ['Terminal 3','Terminal 4','Runway 26','Runway 7L'])await expect(place(name)).toBeVisible();
+    for(const name of ['Terminal 3','Terminal 4','Runway 26','Runway 7L'])await expect(place(name)).toBeVisible(drawn);
     // Clicking the name on an aircraft works like picking the flight in the list.
     // It moves with the aircraft, so press where it is, as a person would.
     const tag=page.locator('.lbl .cs',{hasText:'SWA2416'});
-    await expect(tag).toBeVisible();
+    await expect(tag).toBeVisible(drawn);
     const box=await tag.boundingBox();
     await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
     await expect(page.locator('#d-cs')).toHaveText('SWA2416');
@@ -368,7 +392,7 @@ test.describe('on a desktop',()=>{
     await launchTwin(page,baseURL,feed.query);
     await expect(card).toBeHidden();
     await page.locator('#bar [data-cam=chase]').click();
-    await expect(card).toBeVisible();
+    await expect(card).toBeVisible(drawn);
     await expect(page.locator('#d-lead')).toHaveText(/Landing now|Lands in about/);
     // Closed stays closed until the next pick or camera change.
     await page.locator('#d-close').click();
@@ -376,7 +400,7 @@ test.describe('on a desktop',()=>{
     await expect(card).toBeHidden();
     await page.locator('#studio>summary').click();
     await page.locator('[data-cam=director]').click();
-    await expect(card).toBeVisible();
+    await expect(card).toBeVisible(drawn);
   });
 
   test('an aircraft that goes quiet at its gate stays there, faded, with the time it was last heard',async({page,baseURL})=>{
@@ -392,7 +416,7 @@ test.describe('on a desktop',()=>{
     await expect(page.locator('#chip-mode')).toContainText('Live');
     await page.waitForTimeout(2500);
     await quiet('AFR68');
-    await expect(tag).toContainText('AFR68');
+    await expect(tag).toContainText('AFR68',drawn);
     await expect(tag).toContainText(/last heard \d+:\d\d/);
     // It is a memory, not a flight: out of the count and the list.
     await expect(page.locator('#chip-count')).toHaveText('6 aircraft');
@@ -402,7 +426,7 @@ test.describe('on a desktop',()=>{
     // Heard again: one aircraft, not two.
     feed.flights.push({hex:'a1b213',flight:'AFR68',type:'B772',x:1571,n:19,track:90,gs:0,ground:true});
     await expect(page.locator('#chip-count')).toHaveText('7 aircraft');
-    await expect(tag).toHaveCount(0);
+    await expect(tag).toHaveCount(0,drawn);
   });
 
   const reopen=async(page,url)=>{
@@ -420,16 +444,21 @@ test.describe('on a desktop',()=>{
       await expect(page.locator('#notice')).toContainText('Link copied');
       return new URL(await page.evaluate(()=>navigator.clipboard.readText())).searchParams;
     };
-    const aim=()=>page.evaluate(()=>window.__twin.controls.target.toArray());
+    // Does the camera look at the place that the address names?
+    const there=()=>page.evaluate(()=>{
+      const [x,n,height]=new URL(location.href).searchParams.get('at').split('_').slice(3).map(Number), aim=window.__twin.controls.target;
+      return Math.max(Math.abs(aim.x-x),Math.abs(aim.y-height),Math.abs(aim.z+n))<2;
+    });
     await launchTwin(page,baseURL,feed.query);
     await page.locator('#places').selectOption('t4');
     await expect.poll(()=>address().get('at'),{timeout:15_000}).toMatch(/^(-?\d+_){5}-?\d+$/);
-    const before=await aim(), link=await copied();
-    expect(link.get('at')).toBe(address().get('at'));
+    const link=await copied(), at=address().get('at');
+    expect(link.get('at')).toBe(at);
     for(const key of ['feed','eco'])expect(link.has(key)).toBe(false);
+    await expect.poll(there,drawn).toBe(true);
+    expect(address().get('at')).toBe(at);
     await reopen(page);
-    const after=await aim();
-    for(let i=0;i<3;i++)expect(Math.abs(after[i]-before[i])).toBeLessThan(2);
+    expect(await there()).toBe(true);
 
     await page.locator('#tbtn').click();
     await page.locator('#aircraft-search').fill('aa2053');

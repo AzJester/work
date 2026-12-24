@@ -3138,6 +3138,23 @@ function updateCamera(dt,orbitDt=dt) {
 
 
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
+// What a visitor reads keeps its own time. Without a graphics card a frame can
+// take many seconds, and the list, the card, the feed status and the address
+// must not wait for the picture. Frames refresh them. The timer steps in when
+// frames are late.
+let panelsAt=0;
+function refreshPanels() {
+  uiT=0;panelsAt=performance.now();
+  if (LIVE.on) refreshRunways(panelsAt/1000);
+  updateLandings();board.update();updateDetail();updateModeChip();
+  drawClock();refreshReview();
+  openSharedFlight();syncAddress();
+}
+setInterval(()=>{
+  if(!panelsAt || performance.now()-panelsAt<900 || document.hidden || graphics.suspended || replayDialog.open)return;
+  if(live)clockMs=Date.now();
+  refreshPanels();
+},500);
 function frame(now) {
   if (!graphics.suspended && !replayDialog.open && gpu.busy(now)) {
     requestAnimationFrame(frame);
@@ -3261,11 +3278,7 @@ function frame(now) {
     const compass=$('#needle');
     if(compass.style.transform!==rotation)compass.style.transform=rotation;
   }
-  if (uiT > 0.5) {
-    uiT = 0; if (LIVE.on) refreshRunways(performance.now()/1000); updateLandings(); board.update(); updateDetail(); updateModeChip();
-    drawClock();refreshReview();
-    openSharedFlight();syncAddress();
-  }
+  if (uiT > 0.5) refreshPanels();
   try {
     renderer.render(scene, camera);
   } catch (error) {
@@ -3449,14 +3462,16 @@ window.addEventListener('online', retryImagery);
 imageryStatus();
 // Keep the address on the current view, so that a bookmark or a reload comes
 // back to it. Everything else in the address stays as this visitor has it.
+// While the camera is on its way, the view is the one it is going to.
 const viewState=()=>{
-  const flight=LIVE.on && selected ? selected.callsign : '', p=camera.position, t=controls.target;
+  const flight=LIVE.on && selected ? selected.callsign : '';
+  const p=travel ? goal.eye : camera.position, t=travel ? goal.aim : controls.target;
   return {flight, mode:camMode==='follow' && !flight ? 'orbit' : camMode, light:$('#light').value,
     eye:[p.x,-p.z,p.y], aim:[t.x,-t.z,t.y], simulated:!LIVE.on && (modeVersion>0||startSim)};
 };
 let addressNext='', addressAt=0;
 function syncAddress() {
-  if(wanted || connecting || travel)return;
+  if(wanted || connecting)return;
   const url=new URL(location.href), view=new URL(viewLink(location.href,viewState())).searchParams;
   for(const key of ['flight','cam','at','light'])
     if(view.has(key))url.searchParams.set(key,view.get(key)); else url.searchParams.delete(key);
