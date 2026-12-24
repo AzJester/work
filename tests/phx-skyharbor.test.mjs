@@ -80,6 +80,21 @@ test('a departure first heard while it pauses its climb is never called an arriv
   assert.equal(harborRole(report(12,9,6000,0,270),airline),'arr','level toward the field');
 });
 
+test('an arrival first heard in a bump upward is still an arrival',()=>{
+  // No arrival climbed at more than 320 ft/min for a moment. Departures climb faster.
+  assert.equal(harborRole(report(12.4,-.7,3000,256,272),airline),'arr','on final');
+  assert.equal(harborRole(report(9,11,7050,320,143),airline),'arr','level on the way round');
+  assert.equal(harborRole(report(12.4,-.7,3000,-700,272),airline,'arr'),'arr');
+  assert.equal(harborRole(report(-6,-.3,2600,900,268),airline),'dep');
+});
+
+test('the ramps south of the runways belong to the field',()=>{
+  // Cargo flights and private jets park there.
+  assert.equal(harborRole({...onField,x:-450,n:-1140,gs:0},airline),'ground');
+  assert.equal(harborRole({...onField,x:-820,n:-1190},jet),'ground');
+  assert.equal(harborRole({...onField,x:-820,n:-1700},jet),null);
+});
+
 test('groups in the list follow the role, not the vertical speed of the moment',()=>{
   const live={live:true,phase:'lvl',role:'arr'};
   assert.equal(harborGroup(live),'arr');

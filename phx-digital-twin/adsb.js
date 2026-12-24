@@ -111,6 +111,9 @@ function qualityOf(a) {
   return q;
 }
 
+// Runways, terminals and the ramps on both sides, in metres from the reference point.
+export const onAirport = (x, n) => Math.abs(x) < 2700 && n > -1400 && n < 1500;
+
 // One raw aircraft object -> the state the twin renders, or null when it has no usable position.
 export function normalize(a, qnhOffsetM = null) {
   if (!a || !bounded(a.lat, -90, 90) || !bounded(a.lon, -180, 180)) return null;
@@ -118,16 +121,20 @@ export function normalize(a, qnhOffsetM = null) {
   if (!/^[A-F0-9]{6}$/.test(hex)) return null;           // exclude non-ICAO tracks, including ~ duplicates
   const category = text(a.category).toUpperCase();
   if (/^C/.test(category)) return null;                    // surface vehicles and fixed obstacles
-  const ground = a.alt_baro === 'ground' || a.ground === true;
   const baroFt = altitude(a.alt_baro) ? a.alt_baro : null;
   const geomFt = altitude(a.alt_geom) ? a.alt_geom : null;
-  if (!ground && geomFt == null && baroFt == null) return null;
-  const altSrc = ground ? 'ground' : geomFt != null ? 'geom' : 'baro';
-  const mslFt = altSrc === 'geom' ? geomFt - FIELD.geoidM / FT : null;
   const [x, n] = llToLocal(a.lat, a.lon);
   // The renderer requires finite velocities. Presence flags keep missing
   // reports distinct from measured zero when displaying and classifying them.
   const hasSpeed = bounded(a.gs, 0, 2500), gs = hasSpeed ? a.gs * KT : 0;
+  // The feed calls some parked aircraft airborne now and then. Low over the
+  // airport nothing but a helicopter flies slower than 30 knots.
+  const height = (geomFt != null ? geomFt - FIELD.geoidM / FT : baroFt) - FIELD.elevM / FT;
+  const parked = hasSpeed && gs < 15 && category !== 'A7' && Math.abs(height) < 500 && onAirport(x, n);
+  const ground = a.alt_baro === 'ground' || a.ground === true || parked;
+  if (!ground && geomFt == null && baroFt == null) return null;
+  const altSrc = ground ? 'ground' : geomFt != null ? 'geom' : 'baro';
+  const mslFt = altSrc === 'geom' ? geomFt - FIELD.geoidM / FT : null;
   const track = degrees(a.track), trueHeading = degrees(a.true_heading);
   const hdg = ground ? (trueHeading ?? (gs > 2.5 ? track : null)) : (track ?? trueHeading);
   const rate = verticalRate(a.geom_rate) ? a.geom_rate : verticalRate(a.baro_rate) ? a.baro_rate : null;

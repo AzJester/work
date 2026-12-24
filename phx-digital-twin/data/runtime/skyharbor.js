@@ -2,10 +2,11 @@
 // The feed carries neither. Both are worked out from position, height and
 // direction, so the page words them as estimates. The limits and the approach
 // path were fitted to live traffic on 24 December 2026: 45 minutes with
-// landings to the east and 25 to the west. Replayed as if the page had been
+// landings to the east and 50 to the west. Replayed as if the page had been
 // opened at each moment, no arrival was listed as a departure or the reverse.
-// Half of the landing times were within 17 seconds and 95% within 75. To the
-// west they were closer, on eight landings.
+// Half of the landing times were within 17 seconds to the east and 15 to the
+// west, and 95% within 75 and 106.
+import { onAirport } from '../../adsb.js';
 import { scheduled } from './airlines.js';
 
 const DEG = Math.PI/180;
@@ -27,9 +28,10 @@ const linedUp = (r,d) => r.hasTrack && Math.abs(r.n) < 900+d*.06 && r.x*Math.sin
 // 'arr', 'dep', 'ground' or null. `was` is the answer for the previous report
 // of the same aircraft, so a role survives a level segment or a turn away.
 export function harborRole(r, op, was = null) {
-  const d = Math.hypot(r.x,r.n), h = r.alt, overField = Math.abs(r.x) < 2700 && r.n > -900 && r.n < 1500;
+  const d = Math.hypot(r.x,r.n), h = r.alt, overField = onAirport(r.x,r.n);
   if (r.ground) return overField ? 'ground' : null;
-  const climbing = r.hasRate && r.vs > 1.2, sinking = r.hasRate && r.vs < -1.2;
+  // Arrivals show a climb of up to 320 ft/min for a moment, so a climb needs 500.
+  const climbing = r.hasRate && r.vs > 2.5, sinking = r.hasRate && r.vs < -1.2;
   if (was === 'ground' || was === 'dep') return 'dep';
   // The feed calls a jet airborne late in its takeoff run and in its landing
   // roll. First heard there it can be either, and the next reports tell.
