@@ -115,9 +115,13 @@ export function mapCanvas(canvas,ap,view={},photo=null) {
     ctx.strokeStyle='#c7d7da';ctx.lineWidth=Math.max(3,width*scale);
     ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
     ctx.strokeStyle='#3b4d54';ctx.lineWidth=1;ctx.setLineDash([7,6]);ctx.stroke();ctx.setLineDash([]);
-    // Keep labels outside the parallel runway pair, even on narrow screens.
-    const offset=(ends[0].id==='07R'?1:-1)*(width*scale/2+12);
-    for(const [i,[u,v]] of [a,b].entries())label(ends[i].id,u,v+offset,'#ffcb6d',12,true);
+    // Names stand off the ends. Beside them, departures queue. The parallel pair
+    // is 243 m apart, which leaves too little room between names on a small map.
+    const aside=Math.max(0,10-122*scale)*(ends[0].id==='07R'?1:-1);
+    for(const [i,[u,v]] of [a,b].entries()){
+      const [p,q]=i?a:b,length=Math.hypot(u-p,v-q);
+      label(ends[i].id,Math.min(w-20,Math.max(20,u+(u-p)/length*28)),v+(v-q)/length*28+aside,'#ffcb6d',12,true);
+    }
   }
   for(const g of everyGate(ap.gates)){
     if(!/^[A-F]\d+$/.test(g.name))continue;

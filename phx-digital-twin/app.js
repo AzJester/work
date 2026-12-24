@@ -1913,7 +1913,7 @@ function updateLandings() {
   const now=performance.now()/1000, ends=landingEnds();
   for (const ac of SIM.ac) {
     if (ac.live) {
-      const left=ac.role==='arr' ? landing(ac.rep,ends) : null;
+      const left=ac.role==='arr' ? landing(ac.rep,ends,Object.values(ENDS)) : null;
       ac.landing=left && {metres:left.metres,seconds:Math.max(0,left.seconds-(now-ac.rep.t))};
     } else ac.landing=ac.phase==='arr' && ac.path ? {metres:Math.max(0,ac.path.sThr-ac.s),seconds:timeToThreshold(ac.path,ac.s)} : null;
   }
@@ -2166,7 +2166,10 @@ const altFt = (ac) => Math.round(ELEV_FT + aircraftHeight(ac) / FT);
 // The first line of the card, in the words someone waiting for the flight uses.
 function headline(ac) {
   const us=usUnits(), away=distance(Math.hypot(ac.x,ac.n),us)+' away', group=harborGroup(ac);
-  if(group==='arr') return [landsIn(ac.landing?.seconds) || 'Arriving at Sky Harbor', ac.landing ? distance(ac.landing.metres,us)+' to go' : away];
+  if(group==='arr') {
+    const left=ac.landing && distance(ac.landing.metres,us);
+    return [landsIn(ac.landing?.seconds) || 'Arriving at Sky Harbor', !left ? away : parseFloat(left) ? left+' to go' : ''];
+  }
   if(group==='dep') return [ac.phase==='tkof' ? 'Taking off' : 'Left Sky Harbor', away];
   if(group==='gate') {
     const spot=(ac.live ? ac.stand : ac.gate)?.displayName;
@@ -2200,10 +2203,12 @@ function updateDetail() {
   const known=r?.hasAge ? age : null, state=r ? positionAge(known) : 'Simulated';
   ageNode.classList.toggle('old',!!r && !!oldPosition(known));
   const msl=r && (r.altSrc!=='baro' || (r.provider===LIVE.provider && performance.now()/1000<r.biasUntil)) ? r.mslFt : null;
-  const below=r && !r.ground && (msl ?? r.baroFt)<ELEV_FT;
+  // Compare with the ground here. The west runway ends lie 24 ft under the
+  // official elevation, and other airports nearby lie lower still.
+  const under=msl!=null && !r.ground && msl<ELEV_FT+groundHeight(r.x,r.n)/FT-150;
   const note=ac.suspect ? 'A sudden jump was ignored' : performance.now()/1000-ac.breakAt<6 ? 'Found again' :
     r?.hasSpeed && r.gs>1.2 && !r.hasTrack ? 'No direction reported' : '';
-  ageNode.textContent=[state,note,below?'Below field elevation':''].filter(Boolean).join(' · ');
+  ageNode.textContent=[state,note,under?'Reported below ground level':''].filter(Boolean).join(' · ');
   $('#d-summary').textContent=ph+' · '+altText(ac)+' · '+speedText(ac);
   $('#d-alt-label').textContent=!r ? 'Altitude MSL' : r.altSrc==='baro' ? 'Baro altitude' : 'Est. MSL';
   $('#d-alt').textContent=altText(ac,false);

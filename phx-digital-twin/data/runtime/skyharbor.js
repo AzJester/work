@@ -55,12 +55,21 @@ export function worthWatching(fleet, current) {
   return near.length ? near : others.filter(harborGroup).sort((a,b) => away(a)-away(b)).slice(0,1);
 }
 
-// Distance and time left to fly to the nearest runway end in use. An aircraft
-// beside or past the field has a downwind leg, a turn and a final still to go.
+// Over the center line of a runway end, pointing at it, on a normal slope.
 const FINAL = 15000;
-export function landing(r, inUse) {
+function onFinal(r, e) {
+  const dx = r.x-e.thr[0], dn = r.n-e.thr[1], along = -(dx*e.ux+dn*e.un);
+  return r.hasTrack && apart(r.track,e.hdg) < 15 && Math.abs(dx*e.un-dn*e.ux) < 120 &&
+    along > -3500 && along < FINAL && r.alt < Math.max(0,along)*.095+300;
+}
+// Distance and time left to fly to the nearest runway end in use, or to the one
+// in front of an aircraft on final: that may be its first landing of the visit.
+// An aircraft beside or past the field has a downwind leg, a turn and a final
+// still to go.
+export function landing(r, inUse, all = []) {
+  const ahead = all.filter(e => onFinal(r,e));
   let metres = Infinity;
-  for (const e of inUse) {
+  for (const e of ahead.length ? ahead : inUse) {
     const dx = r.x-e.thr[0], dn = r.n-e.thr[1];
     const along = -(dx*e.ux+dn*e.un), cross = Math.abs(dx*e.un-dn*e.ux);
     metres = Math.min(metres, cross < 900 && along > -3500 ? Math.max(0,along) :

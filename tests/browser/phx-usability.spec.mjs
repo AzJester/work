@@ -237,6 +237,26 @@ test.describe('on a desktop',()=>{
     await expect(rows.first()).toContainText('Old position');
   });
 
+  test('the last seconds of a landing read as normal, and a height under the ground is named',async({page,baseURL})=>{
+    // The west runway ends lie 24 ft under the official elevation of the airport.
+    const feed=await liveFeed(page,baseURL,[
+      FLIGHTS[0],
+      {flight:'DAL791',type:'A21N',x:930,n:-603,msl:1131,track:270,gs:125,rate:-60},
+      {flight:'N172SP',type:'C172',category:'A1',x:2500,n:-1500,msl:800,track:200,gs:95,rate:0},
+    ]);
+    await launchTwin(page,baseURL,feed.query);
+    await page.locator('#tbtn').click();
+    const search=page.locator('#aircraft-search'), age=page.locator('#d-age');
+    await search.fill('dl 791');
+    await search.press('Enter');
+    await expect(page.locator('#d-lead')).toHaveText('Landing now');
+    await expect(page.locator('#d-far')).toHaveText('');
+    await expect(age).toHaveText(/^\d+\.\d s$/);
+    await search.fill('n172');
+    await search.press('Enter');
+    await expect(age).toHaveText(/^\d+\.\d s · Reported below ground level$/);
+  });
+
   test('a lost feed is explained, offers simulated traffic and lets go of a followed flight',async({page,baseURL})=>{
     const feed=await liveFeed(page,baseURL,FLIGHTS), banner=page.locator('#outage');
     // As if this many more seconds had passed since the last report.
@@ -445,24 +465,32 @@ test.describe('on a desktop',()=>{
     const feed=await liveFeed(page,baseURL,[
       {flight:'SWA490',type:'B738',x:841,n:-3,track:90,gs:0,ground:true},
       {flight:'SWA1180',type:'B38M',x:1900,n:726,msl:1290,track:270,gs:140,rate:-740},
+      // Departures queue here, beside the end of runway 07L.
+      {flight:'SWA4200',type:'B738',x:-1443,n:-270,track:270,gs:0,ground:true},
       {flight:'AAL2053',type:'A321',x:31000,n:4000,msl:7600,track:262,gs:240,rate:-900},
     ]);
     const words=page.locator('#plan-traffic'),canvas=page.locator('#plan canvas');
-    // White pixels where SWA490 stands.
-    const drawn=()=>canvas.evaluate(c=>{
+    // Pixels of one color around a point of the airport.
+    const pixels=(x,n,color,width=16)=>canvas.evaluate((c,[x,n,color,width])=>{
       const scale=Math.min(c.clientWidth/5600,c.clientHeight/3200),dpr=c.width/c.clientWidth;
-      const at=[c.clientWidth/2+841*scale-6,c.clientHeight/2+3*scale-6].map(v=>v*dpr);
-      const {data}=c.getContext('2d').getImageData(...at,12*dpr,12*dpr);
-      return data.reduce((sum,_,i)=>sum+(i%4===0&&Math.min(data[i],data[i+1],data[i+2])>235),0);
-    });
+      const at=[c.clientWidth/2+x*scale-width/2,c.clientHeight/2-n*scale-8].map(v=>v*dpr);
+      const {data}=c.getContext('2d').getImageData(...at,width*dpr,16*dpr);
+      return data.reduce((sum,_,i)=>sum+(i%4===0&&color.every((v,k)=>Math.abs(data[i+k]-v)<20)),0);
+    },[x,n,color,width]);
+    const WHITE=[255,255,255],atGate=()=>pixels(841,-3,WHITE),runwayName=()=>pixels(-1443,-357,[255,203,109],100);
     feed.lost=true;
     await page.goto(twinURL(baseURL,feed.query+'&plan=1'));
     await expect(words).toHaveText('No live aircraft right now. Trying again');
-    expect(await drawn()).toBe(0);
+    expect(await atGate()).toBe(0);
+    const name=await runwayName();
+    expect(name).toBeGreaterThan(25);
     feed.lost=false;
-    await expect(words).toHaveText('Live, 2 aircraft here sending a position',{timeout:15000});
-    await expect(canvas).toHaveAttribute('aria-label','North-up airport plan. SWA490 on the ground, SWA1180 in the air');
-    await expect.poll(drawn).toBeGreaterThan(25);
+    await expect(words).toHaveText('Live, 3 aircraft here sending a position',{timeout:15000});
+    await expect(canvas).toHaveAttribute('aria-label','North-up airport plan. SWA490 on the ground, SWA1180 in the air, SWA4200 on the ground');
+    await expect.poll(atGate).toBeGreaterThan(25);
+    // Neither covers the other.
+    expect(await pixels(-1443,-270,WHITE)).toBeGreaterThan(25);
+    expect(await runwayName()).toBe(name);
     await expect(page.locator('#plan-credit a')).toHaveAttribute('href','https://adsb.fi');
     await page.goto(twinURL(baseURL,'traffic=sim&vector=1&plan=1'));
     await expect(words).toHaveText('Simulated aircraft are in the 3D view');

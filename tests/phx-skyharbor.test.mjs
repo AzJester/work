@@ -84,6 +84,26 @@ test('time to landing follows the approach to the runway in use',()=>{
   assert.equal(landing(downwind,[]),null,'no time without a runway in use');
 });
 
+test('an aircraft on final is timed to the runway in front of it, whatever is known to be in use',()=>{
+  const end=id=>ends.find(e=>e.id===id);
+  const before=(id,metres,more)=>{
+    const e=end(id);
+    return {...report((e.thr[0]-e.ux*metres)/1000,(e.thr[1]-e.un*metres)/1000,1150+metres*.17,-650,e.hdg),gs:72,...more};
+  };
+  const left=(r,inUse)=>Math.round(landing(r,inUse,ends).metres/100)/10;
+  // The first landing on 25L since the page opened. Only 26 has been seen in use.
+  assert.equal(left(before('25L',4000),[end('26')]),4);
+  assert.equal(left(before('25L',0),[end('26')]),0);
+  assert.equal(left(before('25R',4000),[end('25L'),end('26')]),4,'25R is 243 m from 25L');
+  // The wind has turned, and the first one lands the other way.
+  assert.equal(left(before('08',6000),[end('25L'),end('26')]),6);
+  assert.equal(left(before('07R',6000),[]),6,'nothing seen in use yet');
+  // Not on final: high above the center line, or flying across it.
+  const plain=r=>landing(r,[end('26')]).metres;
+  for(const other of [before('25L',4000,{alt:2500}),before('25L',4000,{track:360}),before('25L',4000,{hasTrack:false})])
+    assert.equal(landing(other,[end('26')],ends).metres,plain(other));
+});
+
 test('the time to landing is worded as an estimate',()=>{
   assert.equal(landsIn(20),'Landing now');
   assert.equal(landsIn(70),'Lands in about 1 min');
