@@ -18,7 +18,7 @@ The page tries live ADS-B first. Use [Gate E9 in simulation](https://azjester.gi
 
 Open **Traffic** or press `/`. The list opens on flights that use Sky Harbor, soonest to land first. **All traffic** adds everything else in range. Search by the flight number printed on a ticket (AA 2053), city, airline, terminal, gate, aircraft, registration or ICAO address. Select a category to filter, change sorting or choose Clear to reset. Pick a row, or click an aircraft in the scene, and the camera follows it. Center is a one-time move and Chase a view from behind. On small screens, More reveals the full readout.
 
-**Copy link** copies the current view and the flight you follow. The address bar holds the same link. The clock, units, tags, place names and economy rendering are remembered on the device and never travel in a link.
+**Copy link** copies the current view and the flight you follow. The address bar holds the same link. While the camera is on its way to a place, both hold that place. The clock, units, tags, place names and economy rendering are remembered on the device and never travel in a link.
 
 **Scene → Replay** keeps up to 300 snapshots in tab memory, sampled every two seconds while the page is visible. Isolate a flight by callsign and track number. Back and Next show recorded samples. At 4×, playback interpolates usable positions within the same track segment. Latest captures the current scene. The main simulation and feed keep running while background drawing stops. Coverage and review export shows session changes and capture gaps. **Save JSON** downloads the current filter locally with position history and time metadata. Handle it as location data even though flight identifiers are omitted.
 
@@ -34,7 +34,7 @@ Direct links can combine a location and Orbit, for example [Terminal 4](https://
 
 The flyover balances distance traveled with the amount the camera turns. Chase eases around heading changes, including turns through north. Simulated aircraft ease into taxi turns, flare on final approach and settle onto the nose gear. Live corrections blend the displayed position and velocity without changing the source report. Large position jumps, lost tracks and surface contacts can still produce abrupt changes.
 
-The viewer skips unseen building groups, uses fewer triangles on distant terrain and reuses shadow maps between updates. Sustained rendering load can lower the 3D resolution and reduce shadow detail. Economy and software rendering skip multisample anti-aliasing. Text and controls stay at screen resolution. The 3D resolution recovers gradually when performance improves. Frame rate depends on the device.
+The viewer skips unseen building groups, uses fewer triangles on distant terrain and reuses shadow maps between updates. Sustained rendering load can lower the 3D resolution and reduce shadow detail. Economy and software rendering skip multisample anti-aliasing. Text and controls stay at screen resolution. The list, the flight card, the clock, the feed status and the address keep refreshing when a picture takes longer than a second, and a camera move then ends after a few pictures. The city lights are made after dark only, in strips, so that the page can answer in between. The 3D resolution recovers gradually when performance improves. Frame rate depends on the device.
 
 ## June 2025 photography and architecture
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { baseTone, photoURL, surveyDate, surveyLabel } from '../phx-digital-twin/data/runtime/imagery.js';
+import { baseTone, cityGlow, photoURL, surveyDate, surveyLabel } from '../phx-digital-twin/data/runtime/imagery.js';
 
 const read = path => readFileSync(new URL('../phx-digital-twin/'+path,import.meta.url));
 const json = name => JSON.parse(read(name));
@@ -63,4 +63,19 @@ test('every picture the page downloads was made from the master beside it',()=>{
   }
   // The satellite pictures carry the tone of the photos already. The page undoes it to find the city lights.
   assert.deepEqual(baseTone,grid.s2_match);
+});
+
+test('after dark, grey built-up ground glows and desert, fields and dark ground do not',()=>{
+  // Colors as they are on the ground, then in the tone of the photos.
+  const toned=rgb=>[...rgb.map((v,ch)=>Math.round(v*baseTone.gain[ch]+baseTone.offset[ch])),255];
+  const lit=(rgb,random)=>{
+    const pixels=Uint8ClampedArray.from(toned(rgb));
+    cityGlow(pixels,()=>random);
+    return [...pixels];
+  };
+  const street=[200,200,200];
+  // One point in five is a lamp. The rest carries a faint shine.
+  assert.deepEqual(lit(street,.9),[255,218,106,255]);
+  assert.deepEqual(lit(street,.5),[20,13,6,255]);
+  for(const dark of [[200,150,100],[90,140,60],[50,50,50],[0,0,0]])assert.deepEqual(lit(dark,.9),[0,0,0,255],dark.join());
 });

@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test';
-import { launchTwin, liveFeed, useTwinGraphics, pauseGpuAfterFirstFrame, twinURL } from './phx-support.mjs';
+import { test } from '@playwright/test';
+import { expect, holdPictures, launchTwin, liveFeed, useTwinGraphics, pauseGpuAfterFirstFrame, twinURL } from './phx-support.mjs';
 
 useTwinGraphics();
 test.use({hasTouch:true,viewport:{width:390,height:650}});
@@ -111,11 +111,11 @@ test('Cinema and main view agree through delayed traffic, an outage and recovery
   await expect(status).toBeVisible();
   await expect(status).toContainText('Delayed');
   state='lost';
-  await expect(status).toContainText('Feed lost',{timeout:20_000});
+  await expect(status).toContainText('Feed lost');
   await expect(page.locator('#source')).not.toContainText('Live');
   await expect(page.locator('#feed-status')).toContainText('Feed lost');
   state='current';
-  await expect(status).toContainText('Live ADS-B',{timeout:20_000});
+  await expect(status).toContainText('Live ADS-B');
   await page.keyboard.press('Escape');
   await expect(page.locator('#chip-mode')).toContainText('Live ADS-B');
   await expect(page.locator('#cinema')).toBeFocused();
@@ -185,8 +185,13 @@ const FLIGHTS=[
   {flight:'N172SP',type:'C172',category:'A1',x:-20000,n:18000,msl:4200,track:200,gs:95,rate:0},
   {flight:'EJA410',type:'C68A',category:'A2',x:9000,n:21000,msl:5200,track:170,gs:210,rate:1500},
 ];
+// Does the camera look at the place that the address names?
+const atAddress=page=>page.evaluate(()=>{
+  const [x,n,height]=new URL(location.href).searchParams.get('at').split('_').slice(3).map(Number), aim=window.__twin.controls.target;
+  return Math.max(Math.abs(aim.x-x),Math.abs(aim.y-height),Math.abs(aim.z+n))<2;
+});
 test.describe('on a desktop',()=>{
-  test.use({hasTouch:false,viewport:{width:1366,height:768},actionTimeout:15_000});
+  test.use({hasTouch:false,viewport:{width:1366,height:768}});
 
   test('Traffic opens on Sky Harbor flights and a picked flight stays in view',async({page,baseURL})=>{
     const feed=await liveFeed(page,baseURL,FLIGHTS);
@@ -211,15 +216,14 @@ test.describe('on a desktop',()=>{
     await expect(page.locator('#d-follow')).toHaveAttribute('aria-pressed','true');
     await expect(page.locator('#d-lead')).toHaveText(/Lands in about \d+ min/);
     await expect(page.locator('#d-op')).toHaveText('American Airlines');
+    const inView=()=>page.evaluate(()=>{
+      const {SIM,camera}=window.__twin, ac=SIM.ac.find(a=>a.callsign==='AAL2053'), p=ac.obj.position.clone().project(camera);
+      return Math.abs(p.x)<.5 && Math.abs(p.y)<.5 && p.z<1;
+    });
+    await expect.poll(inView).toBe(true);
     // At 240 knots an aircraft that is not followed leaves the frame in seconds.
     await page.waitForTimeout(5000);
-    const spot=await page.evaluate(()=>{
-      const {SIM,camera}=window.__twin, ac=SIM.ac.find(a=>a.callsign==='AAL2053'), p=ac.obj.position.clone().project(camera);
-      return [p.x,p.y,p.z];
-    });
-    expect(Math.abs(spot[0])).toBeLessThan(.5);
-    expect(Math.abs(spot[1])).toBeLessThan(.5);
-    expect(spot[2]).toBeLessThan(1);
+    expect(await inView()).toBe(true);
 
     // A flight outside the Sky Harbor list is still found by typing it.
     await search.fill('n172');
@@ -257,25 +261,27 @@ test.describe('on a desktop',()=>{
     await expect(age).toHaveText(/^\d+\.\d s · Reported below ground level$/);
   });
 
+  // As if this many more seconds had passed since the last report.
+  const age=(page,seconds)=>page.evaluate(s=>{
+    const {LIVE,SIM}=window.__twin;
+    LIVE.snapshot-=s;
+    for(const a of SIM.ac)a.rep.t-=s;
+  },seconds);
+  // The outage banner covers nothing below it, also in a window half a screen
+  // wide. The cards beside it are measured again with the next picture.
+  const clearOf=async(page,...panels)=>{
+    for(const width of [930,960,1024,1366]){
+      await page.setViewportSize({width,height:768});
+      await expect.poll(async()=>{
+        const {y,height}=await page.locator('#outage').boundingBox(), tops=[];
+        for(const id of panels)tops.push((await page.locator(id).boundingBox()).y);
+        return Math.min(...tops)-y-height;
+      },{message:width+' px wide'}).toBeGreaterThan(5);
+    }
+  };
+
   test('a lost feed is explained, offers simulated traffic and lets go of a followed flight',async({page,baseURL})=>{
     const feed=await liveFeed(page,baseURL,FLIGHTS), banner=page.locator('#outage');
-    // As if this many more seconds had passed since the last report.
-    const age=seconds=>page.evaluate(s=>{
-      const {LIVE,SIM}=window.__twin;
-      LIVE.snapshot-=s;
-      for(const a of SIM.ac)a.rep.t-=s;
-    },seconds);
-    // It covers nothing below it, also in a window half a screen wide.
-    const clearOf=async(...panels)=>{
-      for(const width of [930,960,1024,1366]){
-        await page.setViewportSize({width,height:768});
-        await expect.poll(async()=>{
-          const {y,height}=await banner.boundingBox(), tops=[];
-          for(const id of panels)tops.push((await page.locator(id).boundingBox()).y);
-          return Math.min(...tops)-y-height;
-        },{message:width+' px wide'}).toBeGreaterThan(5);
-      }
-    };
     await launchTwin(page,baseURL,feed.query);
     await page.locator('#tbtn').click();
     await page.locator('#aircraft-search').fill('aa2053');
@@ -284,18 +290,18 @@ test.describe('on a desktop',()=>{
     await expect(banner).toBeHidden();
 
     feed.lost=true;
-    await expect(page.locator('#chip-mode')).toContainText('Feed lost',{timeout:15_000});
-    await age(25);
-    await expect(banner).toBeVisible({timeout:15_000});
+    await expect(page.locator('#chip-mode')).toContainText('Feed lost');
+    await age(page,25);
+    await expect(banner).toBeVisible();
     await expect(banner).toContainText('Live positions have stopped');
     await expect(banner).toContainText(/last arrived at \d+:\d\d/);
-    await clearOf('#traffic','#detail');
+    await clearOf(page,'#traffic','#detail');
     feed.lost=false;
-    await expect(banner).toBeHidden({timeout:20_000});
+    await expect(banner).toBeHidden();
 
     feed.lost=true;
-    await expect(page.locator('#chip-mode')).toContainText('Feed lost',{timeout:15_000});
-    await age(70);
+    await expect(page.locator('#chip-mode')).toContainText('Feed lost');
+    await age(page,70);
     await expect(page.locator('#detail')).toBeHidden();
     await expect(page.locator('#notice')).toContainText('AAL2053');
     // The view was 31 km out, over nothing in particular.
@@ -303,13 +309,66 @@ test.describe('on a desktop',()=>{
       const {x,z}=window.__twin.controls.target;
       return Math.hypot(x,z);
     })).toBeLessThan(500);
+    // It comes back two seconds after positions stop again.
+    await expect(banner).toBeVisible();
     await expect(banner).toContainText('leave the map after a minute');
-    await clearOf('#traffic');
+    await clearOf(page,'#traffic');
     await banner.getByRole('button',{name:'Show simulated traffic'}).click();
     await expect(banner).toBeHidden();
     await expect(page.locator('#mode-sim')).toHaveAttribute('aria-pressed','true');
     await expect(page.locator('#feed-note')).toContainText('Select Live ADS-B');
     expect(await page.evaluate(()=>window.__twin.SIM.ac.length)).toBeGreaterThan(20);
+  });
+
+  test('the outage banner covers nothing when neither the weather nor a runway is known either',async({page,baseURL})=>{
+    // The card beside the banner is lower without that line, and Traffic starts below the card.
+    const feed=await liveFeed(page,baseURL,[]), banner=page.locator('#outage');
+    await launchTwin(page,baseURL,feed.query);
+    await page.locator('#tbtn').click();
+    feed.lost=true;
+    await expect(page.locator('#chip-mode')).toContainText('Feed lost');
+    await age(page,70);
+    await expect(banner).toContainText('leave the map after a minute');
+    await expect(banner).toBeVisible();
+    await clearOf(page,'#traffic');
+  });
+
+  test('what a visitor reads does not wait for the picture',async({page,baseURL})=>{
+    // The next picture never comes.
+    await holdPictures(page);
+    await page.route(/\/data\/routes\.json/,route=>route.fulfill({json:{built:'2026-12-01',
+      airports:[['SAT','San Antonio',29.53,-98.47]],routes:{AAL2053:[0,-1]}}}));
+    const feed=await liveFeed(page,baseURL,FLIGHTS), clock=page.locator('#clk');
+    await launchTwin(page,baseURL,feed.query+'&flight=AAL2053');
+    const time=await clock.textContent();
+    await expect(page.locator('#d-lead')).toHaveText(/^Lands in about \d+ min$/);
+    await expect(page.locator('#d-far')).toHaveText(/ mi to go$/);
+    await expect(page.locator('#d-route')).toContainText('San Antonio');
+    await expect(clock).not.toHaveText(time);
+    await expect.poll(()=>new URL(page.url()).searchParams.get('cam')).toBe('follow');
+    feed.lost=true;
+    await expect(page.locator('#chip-mode')).toContainText('Feed lost');
+  });
+
+  test('on a slow computer a camera move ends after a few pictures, and one stall does not make it jump',async({page,baseURL})=>{
+    await holdPictures(page);
+    await launchTwin(page,baseURL,'traffic=sim&eco=1&vector=1');
+    const picture=async()=>{
+      await page.waitForTimeout(1400);
+      await page.evaluate(()=>window.__picture());
+      return page.evaluate(()=>window.__twin.camera.position.toArray());
+    };
+    const [x,y,z]=await page.evaluate(()=>window.__twin.camera.position.toArray());
+    await page.locator('#places').selectOption('t4');
+    await expect.poll(()=>new URL(page.url()).searchParams.get('at')).toBeTruthy();
+    // The first late picture only starts the move.
+    const [east,north,up]=await page.evaluate(()=>new URL(location.href).searchParams.get('at').split('_').map(Number));
+    const [x1,y1,z1]=await picture();
+    expect(Math.hypot(x1-x,y1-y,z1-z)).toBeLessThan(.3*Math.hypot(east-x,up-y,-north-z));
+    expect(await atAddress(page)).toBe(false);
+    await picture();
+    await picture();
+    expect(await atAddress(page)).toBe(true);
   });
 
   test('the bottom bar covers neither Scene nor the zoom buttons, also in a wider font',async({page,baseURL})=>{
@@ -420,16 +479,16 @@ test.describe('on a desktop',()=>{
       await expect(page.locator('#notice')).toContainText('Link copied');
       return new URL(await page.evaluate(()=>navigator.clipboard.readText())).searchParams;
     };
-    const aim=()=>page.evaluate(()=>window.__twin.controls.target.toArray());
     await launchTwin(page,baseURL,feed.query);
     await page.locator('#places').selectOption('t4');
-    await expect.poll(()=>address().get('at'),{timeout:15_000}).toMatch(/^(-?\d+_){5}-?\d+$/);
-    const before=await aim(), link=await copied();
-    expect(link.get('at')).toBe(address().get('at'));
+    await expect.poll(()=>address().get('at')).toMatch(/^(-?\d+_){5}-?\d+$/);
+    const link=await copied(), at=address().get('at');
+    expect(link.get('at')).toBe(at);
     for(const key of ['feed','eco'])expect(link.has(key)).toBe(false);
+    await expect.poll(()=>atAddress(page)).toBe(true);
+    expect(address().get('at')).toBe(at);
     await reopen(page);
-    const after=await aim();
-    for(let i=0;i<3;i++)expect(Math.abs(after[i]-before[i])).toBeLessThan(2);
+    expect(await atAddress(page)).toBe(true);
 
     await page.locator('#tbtn').click();
     await page.locator('#aircraft-search').fill('aa2053');
@@ -444,7 +503,7 @@ test.describe('on a desktop',()=>{
     const old=new URL(page.url());
     old.searchParams.set('flight','SWA9999');
     await reopen(page,old.href);
-    await expect(page.locator('#notice')).toContainText('SWA9999 is not in the live feed',{timeout:20_000});
+    await expect(page.locator('#notice')).toContainText('SWA9999 is not in the live feed');
     await expect(page.locator('#detail')).toBeHidden();
   });
 
@@ -463,9 +522,10 @@ test.describe('on a desktop',()=>{
     await expect(clock).toHaveText(/^\d\d:\d\d:\d\d$/);
     await expect(far).toHaveText(/ km to go$/);
 
-    const reloaded=page.waitForEvent('load');
     await page.locator('#studio>summary').click();
     await page.locator('#advanced>summary').click();
+    // This one opens the page again.
+    const reloaded=page.waitForEvent('load',{timeout:60_000});
     await page.locator('#quality').click();
     await reloaded;
     await expect(page.locator('#gl')).toHaveAttribute('data-rendered','true',{timeout:60_000});
@@ -517,7 +577,7 @@ test.describe('on a desktop',()=>{
     const name=await runwayName();
     expect(name).toBeGreaterThan(25);
     feed.lost=false;
-    await expect(words).toHaveText('Live, 3 aircraft here sending a position',{timeout:15000});
+    await expect(words).toHaveText('Live, 3 aircraft here sending a position');
     await expect(canvas).toHaveAttribute('aria-label','North-up airport plan. SWA490 on the ground, SWA1180 in the air, SWA4200 on the ground');
     await expect.poll(atGate).toBeGreaterThan(25);
     // Neither covers the other.

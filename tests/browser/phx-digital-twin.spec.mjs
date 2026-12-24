@@ -1,7 +1,7 @@
-import { test, expect } from '@playwright/test';
+import { test } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { launchTwin, pauseGpuAfterFirstFrame, twinURL, useTwinGraphics } from './phx-support.mjs';
+import { expect, launchTwin, pauseGpuAfterFirstFrame, twinURL, useTwinGraphics } from './phx-support.mjs';
 
 useTwinGraphics();
 const seed = 'traffic=sim&eco=1&seed=12345';
@@ -12,8 +12,8 @@ async function verifyScene(page, baseURL, testInfo) {
   const errors = [];
   page.on('pageerror',error => errors.push(error.message));
   await launchTwin(page, baseURL, seed);
-  await expect(page.locator('#imagery-state')).toContainText('photography ready',{timeout:30000});
-  await expect(page.locator('#review')).toBeEnabled({timeout:30000});
+  await expect(page.locator('#imagery-state')).toContainText('photography ready');
+  await expect(page.locator('#review')).toBeEnabled();
   expect(await page.evaluate(() => [window.__twin.seed,window.__twin.LIVE.on,window.__twin.SIM.ac.length>0])).toEqual([12345,false,true]);
   await testInfo.attach('phx-release', {body: JSON.stringify({buildID, commit:process.env.GITHUB_SHA}), contentType:'application/json'});
   await testInfo.attach('phx-scene', {body: await page.screenshot(), contentType:'image/png'});
@@ -40,7 +40,7 @@ test('@staged PHX displays a seeded 3D scene and no longer draws behind replay',
   expect(await page.evaluate(()=>window.draws)).toBe(before[0]);
   await page.keyboard.press('Escape');
   await expect(page.locator('#replay')).toBeHidden();
-  await expect.poll(()=>page.evaluate(()=>window.draws),{timeout:20000}).toBeGreaterThan(before[0]);
+  await expect.poll(()=>page.evaluate(()=>window.draws)).toBeGreaterThan(before[0]);
 });
 
 test('@production PHX serves this release and displays an interactive 3D scene', async ({page,baseURL,request},testInfo) => {
@@ -58,7 +58,7 @@ test('PHX missing replay dependency leaves vector 3D interactive without optiona
   page.on('request',r=>{if(r.url().includes('/data/photo_'))photos.push(r.url());});
   await page.route(/\/overview\.js(?:\?|$)/,r=>r.abort());
   await launchTwin(page,baseURL,seed+'&vector=1');
-  await expect(page.locator('#review')).toHaveText('Replay unavailable',{timeout:20000});
+  await expect(page.locator('#review')).toHaveText('Replay unavailable');
   expect(photos).toEqual([]);
 });
 
@@ -76,11 +76,11 @@ test('PHX slow metro image does not block the first frame or prevent later refin
   try {
     await launchTwin(page,baseURL,seed);
     // Its turn comes after the airfield and the base picture.
-    await expect.poll(()=>requests,{timeout:20000}).toBe(1);
+    await expect.poll(()=>requests).toBe(1);
     await expect(page.locator('#imagery-state')).toContainText(/Loading photography|Unavailable .*metro photo/);
     await page.evaluate(()=>window.dispatchEvent(new Event('online')));
   } finally { release(); }
-  await expect(page.locator('#imagery-state')).toContainText('photography ready',{timeout:30000});
+  await expect(page.locator('#imagery-state')).toContainText('photography ready');
   expect(requests).toBe(2);
 });
 
@@ -103,9 +103,45 @@ test('PHX opens on small first pictures and takes the full ones afterwards, the 
   expect(asked[0]).toBe('photo_airfield_4k');
   await expect(page.locator('#imagery-state')).toHaveText('Loading photography');
   release();
-  await expect(page.locator('#imagery-state')).toContainText('photography ready',{timeout:40000});
+  await expect(page.locator('#imagery-state')).toContainText('photography ready');
   expect(asked).toEqual(['photo_airfield_4k','imagery','photo_metro','imagery_wide']);
   expect(await page.evaluate(()=>[__twin.D.photoAir.naturalWidth,__twin.D.img.naturalWidth])).toEqual([4096,3072]);
+});
+
+// Reading a whole photo at once stops the page for seconds on a slow computer,
+// just when a visitor starts to use it.
+for(const [light,name] of [['day','by day the city lights are not made'],['night','after dark the city lights are made in strips']])
+test('PHX '+name, async({page,baseURL})=>{
+  await pauseGpuAfterFirstFrame({page});
+  await page.addInitScript(()=>{
+    window.__reads=[];
+    const read=CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData=function(x,y,w,h,...rest){
+      if(document.querySelector('#gl[data-rendered="true"]'))window.__reads.push(w*h);
+      return read.call(this,x,y,w,h,...rest);
+    };
+  });
+  await launchTwin(page,baseURL,'traffic=sim&seed=12345&vector=1&light='+light);
+  // Both full satellite pictures are in.
+  await expect.poll(()=>page.evaluate(()=>[__twin.D.img.naturalWidth,__twin.D.region?.naturalWidth])).toEqual([3072,2048]);
+  // Does the ground under each of them glow somewhere?
+  const glow=()=>page.evaluate(()=>{
+    const {SIM,D}=window.__twin, ground=new Set();
+    let scene=SIM.ac[0].obj;
+    while(scene.parent)scene=scene.parent;
+    scene.traverse(({material})=>{if(material?.map)ground.add(material);});
+    const c=new OffscreenCanvas(64,64).getContext('2d');
+    return [D.img,D.region].map(photo=>{
+      const lamps=[...ground].find(material=>material.map.image===photo)?.emissiveMap?.image;
+      if(!(lamps instanceof HTMLCanvasElement))return false;
+      c.drawImage(lamps,0,0,64,64);
+      return c.getImageData(0,0,64,64).data.some((v,i)=>i%4===0 && v>0);
+    });
+  });
+  await expect.poll(glow).toEqual(light==='day' ? [false,false] : [true,true]);
+  const reads=await page.evaluate(()=>window.__reads);
+  if(light==='day')expect(reads).toEqual([]);
+  else expect(Math.max(...reads)).toBeLessThanOrEqual(2048*64);
 });
 
 test('PHX graphics loss suspends display, restores on the same page and retains a plan exit', async({page,baseURL})=>{
@@ -115,10 +151,10 @@ test('PHX graphics loss suspends display, restores on the same page and retains 
     window.originalSession=window.__twin;
     window.loseGraphics.loseContext();
   });
-  await expect(page.locator('#graphics-recovery')).toBeVisible({timeout:20000});
-  await expect(page.locator('#graphics-state')).toContainText('still unavailable',{timeout:15000});
+  await expect(page.locator('#graphics-recovery')).toBeVisible();
+  await expect(page.locator('#graphics-state')).toContainText('still unavailable');
   await page.evaluate(()=>window.loseGraphics.restoreContext());
-  await expect(page.locator('#graphics-recovery')).toBeHidden({timeout:30000});
+  await expect(page.locator('#graphics-recovery')).toBeHidden();
   expect(await page.evaluate(()=>window.originalSession===window.__twin)).toBe(true);
   await expect(page.locator('#gl')).toHaveAttribute('data-rendered','true');
 });

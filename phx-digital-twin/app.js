@@ -32,7 +32,7 @@ import { cleanApron, installRamp } from './data/runtime/apron.js';
 import { desertSky, hazeShare } from './data/runtime/atmosphere.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { baseTone, coreURL, photoURL, surveyLabel } from './data/runtime/imagery.js';
+import { baseTone, cityGlow, coreURL, photoURL, surveyLabel } from './data/runtime/imagery.js';
 import { installGarages } from './data/runtime/garage.js';
 import { installTower } from './data/runtime/tower.js';
 import { installTerminalArchitecture, installBridges, parkingPoint, standAvailable } from './data/runtime/terminal.js';
@@ -280,23 +280,31 @@ const photoTone = (v, ch) => clamp(v * baseTone.gain[ch] + baseTone.offset[ch], 
 const imgTex = new THREE.Texture(D.img);
 imgTex.colorSpace = THREE.SRGBColorSpace; imgTex.anisotropy = Math.min(4,ANISO); imgTex.needsUpdate = true;
 
-// city-lights emissive map derived from the imagery: low-saturation built-up pixels glow at night
-function cityLights(img) {
-  const S = MOBILE || constrained ? 1024 : 2048, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d'); g.drawImage(img, 0, 0, S, S);
-  const d = g.getImageData(0, 0, S, S), a = d.data;
-  for (let i = 0; i < a.length; i += 4) {
-    // Built-up ground is grey in the picture's own colors, before the photo tone.
-    const [r, gg, b] = [0, 1, 2].map(ch => clamp((a[i + ch] - baseTone.offset[ch]) / baseTone.gain[ch] / 255, 0, 1));
-    const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), sat = mx > 0 ? (mx - mn) / mx : 0;
-    let m = clamp((0.30 - sat) / 0.16, 0, 1) * clamp((mx - 0.30) / 0.35, 0, 1);
-    m *= Math.random() > .81 ? 1.32 : .08;
-    a[i] = 255 * m; a[i + 1] = 165 * m; a[i + 2] = 80 * m; a[i + 3] = 255;
+// The ground is dark until its city lights are made. That happens after dark
+// only, and in strips: reading a whole photo at once would stop the page for
+// seconds on a slow computer, just when a visitor starts to use it.
+const unlit = new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1);
+unlit.needsUpdate = true;
+async function cityLights(mat, photo) {
+  if (!photo || mat.userData.lit === photo) return;
+  mat.userData.lit = photo;
+  const S = Math.min(photo.width, MOBILE || constrained ? 1024 : 2048), rows = 64, scale = photo.height / S;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  for (let y = 0; y < S; y += rows) {
+    g.drawImage(photo, 0, y * scale, photo.width, rows * scale, 0, y, S, rows);
+    const strip = g.getImageData(0, y, S, rows);
+    cityGlow(strip.data);
+    g.putImageData(strip, 0, y);
+    await new Promise(next => setTimeout(next));
+    // A fuller picture has arrived.
+    if (mat.userData.lit !== photo) return;
   }
-  g.putImageData(d, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  if (mat.emissiveMap !== unlit) mat.emissiveMap.dispose();
+  mat.emissiveMap = new THREE.CanvasTexture(c);
+  mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
 }
-const terrainMat = new THREE.MeshStandardMaterial({ map: imgTex, roughness: 1, metalness: 0, emissiveMap: cityLights(D.img), emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, envMapIntensity: 0.6 });
+const terrainMat = new THREE.MeshStandardMaterial({ map: imgTex, roughness: 1, metalness: 0, emissiveMap: unlit, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, envMapIntensity: 0.6 });
 const METRO_HALF = 6144;
 let midTex = null;
 function addMetroLayer() {
@@ -1040,6 +1048,7 @@ function updateSky(ms) {
   sky.update(dir, skyMode==='clear'?{cover:0}:wx, wet, dust, scene.fog.color, ms);
   stars.material.opacity = night * (wet || dust ? .025 : .32);
   terrainMat.emissiveIntensity = outerMat.emissiveIntensity = night * .48; airfieldMat.emissiveIntensity = night * 0.7;
+  if (night) { cityLights(terrainMat, D.img); cityLights(outerMat, D.region); }
   for (const t of DETAIL.tiles.values()) if (t.mesh) t.mesh.material.emissiveIntensity = night * 0.7;
   if (bldShader.ref) bldShader.ref.uniforms.uNight.value = night;
   cabinGlass.emissiveIntensity=night*.67;
@@ -2919,13 +2928,13 @@ function frameFlight(){
   camera.setViewOffset(w,h,x,y,w,h);
 }
 // Type and wording decide how large the top cards are. The panels below and
-// between them follow.
+// between them follow. The outage banner can be taller than the card beside it.
 const cardSizes=new ResizeObserver(()=>{
-  const {offsetWidth:w,offsetHeight:h}=$('#ident');
+  const w=$('#ident').offsetWidth, h=Math.max($('#ident').offsetHeight,$('#outage').offsetHeight);
   for(const [name,value] of [['--ident-w',w],['--ident-h',h],['--ops-w',$('#ops').offsetWidth]])
     if(value)$('#app').style.setProperty(name,value+'px');
 });
-for(const el of $$('#ident,#ops'))cardSizes.observe(el);
+for(const el of $$('#ident,#ops,#outage'))cardSizes.observe(el);
 const panelObserver=new ResizeObserver(frameFlight);
 for(const el of $$('#detail,#ops,#bar'))panelObserver.observe(el);
 $('#d-close').onclick=()=>{
@@ -3138,6 +3147,23 @@ function updateCamera(dt,orbitDt=dt) {
 
 
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
+// What a visitor reads keeps its own time. Without a graphics card a frame can
+// take many seconds, and the list, the card, the feed status and the address
+// must not wait for the picture. Frames refresh them. The timer steps in when
+// frames are late.
+let panelsAt=0, wasLate=false;
+function refreshPanels() {
+  uiT=0;panelsAt=performance.now();
+  if (LIVE.on) refreshRunways(panelsAt/1000);
+  updateLandings();board.update();updateDetail();updateModeChip();
+  drawClock();refreshReview();
+  openSharedFlight();syncAddress();
+}
+setInterval(()=>{
+  if(!panelsAt || performance.now()-panelsAt<900 || document.hidden || graphics.suspended || replayDialog.open)return;
+  if(live)clockMs=Date.now();
+  refreshPanels();
+},500);
 function frame(now) {
   if (!graphics.suspended && !replayDialog.open && gpu.busy(now)) {
     requestAnimationFrame(frame);
@@ -3192,7 +3218,11 @@ function frame(now) {
       car.position.set(p.x, p.y + 1.9, p.z); car.rotation.set(-Math.asin(t.y), Math.atan2(t.x, t.z), 0, 'YXZ');
     });
   }
-  updateCamera(Math.min(.25,elapsed),Math.min(.75,elapsed));
+  // One stall must not make the camera jump. When picture after picture is late,
+  // a move keeps real time instead, so that it ends after a few of them.
+  const late=elapsed>.5;
+  updateCamera(late && wasLate ? elapsed : Math.min(.25,elapsed),Math.min(.75,elapsed));
+  wasLate=late;
   const camAgl = camera.position.y - groundHeight(camera.position.x, -camera.position.z);
   const near = clamp(Math.min(camAgl * 0.1, camMode === 'tour' ? 1e9 : controls.getDistance() * 0.2), 0.3, 40);
   if (Math.abs(near - camera.near) / camera.near > 0.15) { camera.near = near; camera.updateProjectionMatrix(); }
@@ -3261,11 +3291,7 @@ function frame(now) {
     const compass=$('#needle');
     if(compass.style.transform!==rotation)compass.style.transform=rotation;
   }
-  if (uiT > 0.5) {
-    uiT = 0; if (LIVE.on) refreshRunways(performance.now()/1000); updateLandings(); board.update(); updateDetail(); updateModeChip();
-    drawClock();refreshReview();
-    openSharedFlight();syncAddress();
-  }
+  if (uiT > 0.5) refreshPanels();
   try {
     renderer.render(scene, camera);
   } catch (error) {
@@ -3413,15 +3439,12 @@ function attachPhoto(key, promise) {
       imgTex.dispose();
       imgTex.image = value;
       imgTex.needsUpdate = true;
-      const old = terrainMat.emissiveMap;
-      terrainMat.emissiveMap = cityLights(value);
-      old.dispose();
     }
     if (key==='region') {
       const tex = outerMat.map = new THREE.Texture(value);
       tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(4,ANISO); tex.needsUpdate = true;
       outerMat.vertexColors = false;
-      outerMat.emissiveMap = cityLights(value);
+      outerMat.emissiveMap = unlit;
       outerMat.emissive.setRGB(1,1,1);
       outerMat.needsUpdate = true;
     }
@@ -3449,14 +3472,16 @@ window.addEventListener('online', retryImagery);
 imageryStatus();
 // Keep the address on the current view, so that a bookmark or a reload comes
 // back to it. Everything else in the address stays as this visitor has it.
+// While the camera is on its way, the view is the one it is going to.
 const viewState=()=>{
-  const flight=LIVE.on && selected ? selected.callsign : '', p=camera.position, t=controls.target;
+  const flight=LIVE.on && selected ? selected.callsign : '';
+  const p=travel ? goal.eye : camera.position, t=travel ? goal.aim : controls.target;
   return {flight, mode:camMode==='follow' && !flight ? 'orbit' : camMode, light:$('#light').value,
     eye:[p.x,-p.z,p.y], aim:[t.x,-t.z,t.y], simulated:!LIVE.on && (modeVersion>0||startSim)};
 };
 let addressNext='', addressAt=0;
 function syncAddress() {
-  if(wanted || connecting || travel)return;
+  if(wanted || connecting)return;
   const url=new URL(location.href), view=new URL(viewLink(location.href,viewState())).searchParams;
   for(const key of ['flight','cam','at','light'])
     if(view.has(key))url.searchParams.set(key,view.get(key)); else url.searchParams.delete(key);
