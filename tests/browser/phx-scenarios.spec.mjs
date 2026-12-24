@@ -1,6 +1,6 @@
-import { test, expect } from '@playwright/test';
+import { test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { launchTwin, useTwinGraphics, pauseGpuAfterFirstFrame } from './phx-support.mjs';
+import { expect, launchTwin, useTwinGraphics, pauseGpuAfterFirstFrame } from './phx-support.mjs';
 
 useTwinGraphics();
 test.use({viewport:{width:390,height:680}});

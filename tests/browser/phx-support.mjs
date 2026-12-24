@@ -1,4 +1,11 @@
-import { test, expect } from '@playwright/test';
+import { test, expect as check } from '@playwright/test';
+
+// The machine that runs the deploy has no graphics card. While two of these
+// pages draw there, each can go without a new picture for ten seconds, and
+// clicks, measured layout and names in the scene wait for the next one. So
+// each step here gets this long. It costs nothing when things come sooner.
+const PATIENCE = 40_000;
+export const expect = check.configure({timeout:PATIENCE});
 
 export function useTwinGraphics() {
   test.use({
@@ -8,6 +15,7 @@ export function useTwinGraphics() {
       args: ['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage'],
     },
     reducedMotion: 'reduce',
+    actionTimeout: PATIENCE,
     ...(process.env.PHX_CHROMIUM ? {video:'off'} : {}),
   });
   test.describe.configure({ timeout: 120_000 });
@@ -22,7 +30,8 @@ export async function launchTwin(page, baseURL, query) {
   await page.goto(twinURL(baseURL, query), {waitUntil:'domcontentloaded'});
   await expect(page.locator('#gl')).toHaveAttribute('data-rendered','true',{timeout:60_000});
   await expect(page.locator('#loading')).toBeHidden({timeout:60_000});
-  await expect.poll(() => page.evaluate(() => !!window.__twin && !!document.querySelector('#gl')?.width)).toBe(true);
+  // The page can be busy with its first photos for a while.
+  await expect.poll(() => page.evaluate(() => !!window.__twin && !!document.querySelector('#gl')?.width),{timeout:60_000}).toBe(true);
 }
 
 // Exercise the real startup and first frame. The remaining assertions concern

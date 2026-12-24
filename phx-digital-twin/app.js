@@ -2928,13 +2928,13 @@ function frameFlight(){
   camera.setViewOffset(w,h,x,y,w,h);
 }
 // Type and wording decide how large the top cards are. The panels below and
-// between them follow.
+// between them follow. The outage banner can be taller than the card beside it.
 const cardSizes=new ResizeObserver(()=>{
-  const {offsetWidth:w,offsetHeight:h}=$('#ident');
+  const w=$('#ident').offsetWidth, h=Math.max($('#ident').offsetHeight,$('#outage').offsetHeight);
   for(const [name,value] of [['--ident-w',w],['--ident-h',h],['--ops-w',$('#ops').offsetWidth]])
     if(value)$('#app').style.setProperty(name,value+'px');
 });
-for(const el of $$('#ident,#ops'))cardSizes.observe(el);
+for(const el of $$('#ident,#ops,#outage'))cardSizes.observe(el);
 const panelObserver=new ResizeObserver(frameFlight);
 for(const el of $$('#detail,#ops,#bar'))panelObserver.observe(el);
 $('#d-close').onclick=()=>{
