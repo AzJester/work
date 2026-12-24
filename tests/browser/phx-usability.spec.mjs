@@ -513,9 +513,10 @@ test.describe('on a desktop',()=>{
     await expect(clock).toHaveText(/^\d\d:\d\d:\d\d$/);
     await expect(far).toHaveText(/ km to go$/,known);
 
-    const reloaded=page.waitForEvent('load');
     await page.locator('#studio>summary').click();
     await page.locator('#advanced>summary').click();
+    // This one opens the page again.
+    const reloaded=page.waitForEvent('load',{timeout:60_000});
     await page.locator('#quality').click();
     await reloaded;
     await expect(page.locator('#gl')).toHaveAttribute('data-rendered','true',{timeout:60_000});
