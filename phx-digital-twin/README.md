@@ -34,7 +34,7 @@ Direct links can combine a location and Orbit, for example [Terminal 4](https://
 
 The flyover balances distance traveled with the amount the camera turns. Chase eases around heading changes, including turns through north. Simulated aircraft ease into taxi turns, flare on final approach and settle onto the nose gear. Live corrections blend the displayed position and velocity without changing the source report. Large position jumps, lost tracks and surface contacts can still produce abrupt changes.
 
-The viewer skips unseen building groups, uses fewer triangles on distant terrain and reuses shadow maps between updates. Sustained rendering load can lower the 3D resolution and reduce shadow detail. Economy and software rendering skip multisample anti-aliasing. Text and controls stay at screen resolution. The list, the flight card, the clock, the feed status and the address keep refreshing when a picture takes longer than a second. The 3D resolution recovers gradually when performance improves. Frame rate depends on the device.
+The viewer skips unseen building groups, uses fewer triangles on distant terrain and reuses shadow maps between updates. Sustained rendering load can lower the 3D resolution and reduce shadow detail. Economy and software rendering skip multisample anti-aliasing. Text and controls stay at screen resolution. The list, the flight card, the clock, the feed status and the address keep refreshing when a picture takes longer than a second, and a camera move then ends after a few pictures. The city lights are made after dark only, in strips, so that the page can answer in between. The 3D resolution recovers gradually when performance improves. Frame rate depends on the device.
 
 ## June 2025 photography and architecture
 

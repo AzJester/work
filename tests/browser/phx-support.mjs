@@ -40,6 +40,22 @@ export async function pauseGpuAfterFirstFrame({page}) {
   });
 }
 
+// A computer without a graphics card can take many seconds for each picture.
+// After the first one, the page gets another only when the test asks for it.
+export async function holdPictures(page) {
+  await page.addInitScript(()=>{
+    const next=window.requestAnimationFrame.bind(window);
+    let waiting=[];
+    window.requestAnimationFrame=draw=>document.querySelector('#gl[data-rendered="true"]') ? waiting.push(draw) : next(draw);
+    window.__picture=()=>new Promise(done=>next(now=>{
+      const due=waiting;
+      waiting=[];
+      for(const draw of due)draw(now);
+      done();
+    }));
+  });
+}
+
 // A live feed for the tests. Each flight is {flight, type, x, n, msl, track, gs, rate}:
 // metres east and north of the field, feet above sea level, knots and ft/min.
 // Positions advance with the clock, as they do in the real feed.

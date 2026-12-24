@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { launchTwin, liveFeed, useTwinGraphics, pauseGpuAfterFirstFrame, twinURL } from './phx-support.mjs';
+import { holdPictures, launchTwin, liveFeed, useTwinGraphics, pauseGpuAfterFirstFrame, twinURL } from './phx-support.mjs';
 
 useTwinGraphics();
 test.use({hasTouch:true,viewport:{width:390,height:650}});
@@ -185,9 +185,14 @@ const FLIGHTS=[
   {flight:'N172SP',type:'C172',category:'A1',x:-20000,n:18000,msl:4200,track:200,gs:95,rate:0},
   {flight:'EJA410',type:'C68A',category:'A2',x:9000,n:21000,msl:5200,track:170,gs:210,rate:1500},
 ];
-// What shows in the scene needs new pictures. Without a graphics card, a
-// camera move of two seconds can take half a minute to draw.
+// What shows in the scene needs new pictures, and each can take many seconds
+// on a computer without a graphics card.
 const drawn={timeout:40_000};
+// Does the camera look at the place that the address names?
+const atAddress=page=>page.evaluate(()=>{
+  const [x,n,height]=new URL(location.href).searchParams.get('at').split('_').slice(3).map(Number), aim=window.__twin.controls.target;
+  return Math.max(Math.abs(aim.x-x),Math.abs(aim.y-height),Math.abs(aim.z+n))<2;
+});
 test.describe('on a desktop',()=>{
   test.use({hasTouch:false,viewport:{width:1366,height:768},actionTimeout:15_000});
 
@@ -317,11 +322,8 @@ test.describe('on a desktop',()=>{
   });
 
   test('what a visitor reads does not wait for the picture',async({page,baseURL})=>{
-    // Without a graphics card the next picture can take many seconds. Here it never comes.
-    await page.addInitScript(()=>{
-      const next=window.requestAnimationFrame.bind(window);
-      window.requestAnimationFrame=draw=>document.querySelector('#gl[data-rendered="true"]') ? 0 : next(draw);
-    });
+    // The next picture never comes.
+    await holdPictures(page);
     await page.route(/\/data\/routes\.json/,route=>route.fulfill({json:{built:'2026-12-01',
       airports:[['SAT','San Antonio',29.53,-98.47]],routes:{AAL2053:[0,-1]}}}));
     const feed=await liveFeed(page,baseURL,FLIGHTS), clock=page.locator('#clk');
@@ -334,6 +336,27 @@ test.describe('on a desktop',()=>{
     await expect.poll(()=>new URL(page.url()).searchParams.get('cam')).toBe('follow');
     feed.lost=true;
     await expect(page.locator('#chip-mode')).toContainText('Feed lost',{timeout:15_000});
+  });
+
+  test('on a slow computer a camera move ends after a few pictures, and one stall does not make it jump',async({page,baseURL})=>{
+    await holdPictures(page);
+    await launchTwin(page,baseURL,'traffic=sim&eco=1&vector=1');
+    const picture=async()=>{
+      await page.waitForTimeout(1400);
+      await page.evaluate(()=>window.__picture());
+      return page.evaluate(()=>window.__twin.camera.position.toArray());
+    };
+    const [x,y,z]=await page.evaluate(()=>window.__twin.camera.position.toArray());
+    await page.locator('#places').selectOption('t4');
+    await expect.poll(()=>new URL(page.url()).searchParams.get('at')).toBeTruthy();
+    // The first late picture only starts the move.
+    const [east,north,up]=await page.evaluate(()=>new URL(location.href).searchParams.get('at').split('_').map(Number));
+    const [x1,y1,z1]=await picture();
+    expect(Math.hypot(x1-x,y1-y,z1-z)).toBeLessThan(.3*Math.hypot(east-x,up-y,-north-z));
+    expect(await atAddress(page)).toBe(false);
+    await picture();
+    await picture();
+    expect(await atAddress(page)).toBe(true);
   });
 
   test('the bottom bar covers neither Scene nor the zoom buttons, also in a wider font',async({page,baseURL})=>{
@@ -444,21 +467,16 @@ test.describe('on a desktop',()=>{
       await expect(page.locator('#notice')).toContainText('Link copied');
       return new URL(await page.evaluate(()=>navigator.clipboard.readText())).searchParams;
     };
-    // Does the camera look at the place that the address names?
-    const there=()=>page.evaluate(()=>{
-      const [x,n,height]=new URL(location.href).searchParams.get('at').split('_').slice(3).map(Number), aim=window.__twin.controls.target;
-      return Math.max(Math.abs(aim.x-x),Math.abs(aim.y-height),Math.abs(aim.z+n))<2;
-    });
     await launchTwin(page,baseURL,feed.query);
     await page.locator('#places').selectOption('t4');
     await expect.poll(()=>address().get('at'),{timeout:15_000}).toMatch(/^(-?\d+_){5}-?\d+$/);
     const link=await copied(), at=address().get('at');
     expect(link.get('at')).toBe(at);
     for(const key of ['feed','eco'])expect(link.has(key)).toBe(false);
-    await expect.poll(there,drawn).toBe(true);
+    await expect.poll(()=>atAddress(page),drawn).toBe(true);
     expect(address().get('at')).toBe(at);
     await reopen(page);
-    expect(await there()).toBe(true);
+    expect(await atAddress(page)).toBe(true);
 
     await page.locator('#tbtn').click();
     await page.locator('#aircraft-search').fill('aa2053');
@@ -482,7 +500,10 @@ test.describe('on a desktop',()=>{
     await launchTwin(page,baseURL,feed.query.replace('eco=1&','')+'&flight=AAL2053');
     // The browser is set to English (United States).
     await expect(clock).toHaveText(/^\d{1,2}:\d\d:\d\d [AP]M$/);
-    await expect(far).toHaveText(/ mi to go$/);
+    // The runway in use is known after two answers from the feed. In full
+    // detail the photos arrive at the same time and keep a slow computer busy.
+    const known={timeout:20_000};
+    await expect(far).toHaveText(/ mi to go$/,known);
     await page.locator('#studio>summary').click();
     await page.locator('[data-hours="24"]').click();
     await page.locator('[data-units=metric]').click();
@@ -490,7 +511,7 @@ test.describe('on a desktop',()=>{
     await expect(far).toHaveText(/ km to go$/);
     await reopen(page);
     await expect(clock).toHaveText(/^\d\d:\d\d:\d\d$/);
-    await expect(far).toHaveText(/ km to go$/);
+    await expect(far).toHaveText(/ km to go$/,known);
 
     const reloaded=page.waitForEvent('load');
     await page.locator('#studio>summary').click();
