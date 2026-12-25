@@ -91,6 +91,14 @@ test('an arrival first heard in a bump upward is still an arrival',()=>{
   assert.equal(harborRole(report(-6,-.3,2600,900,268),airline),'dep');
 });
 
+test('a helicopter is never called an arrival for being in line with a runway',()=>{
+  // It needs no runway and can hover. The feed then still reports a descent at field height.
+  const helicopter=(east,north,msl,rate,track,knots)=>report(east,north,msl,rate,track,{category:'A7',gs:knots*KT});
+  assert.equal(harborRole(helicopter(-1.3,-.8,1135,-640,95,5),light),null,'hovering before it leaves');
+  assert.equal(harborRole(helicopter(-1.2,-1,1300,640,180,40),light),'dep','climbing away');
+  assert.equal(harborRole(helicopter(8,.3,2000,0,270,100),light),null,'flying past along the runways');
+});
+
 test('the ramps south of the runways belong to the field',()=>{
   // Cargo flights and private jets park there.
   assert.equal(harborRole({...onField,x:-450,n:-1140,gs:0},airline),'ground');

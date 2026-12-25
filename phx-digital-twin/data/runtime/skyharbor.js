@@ -37,7 +37,8 @@ export function harborRole(r, op, was = null) {
   // The feed calls a jet airborne late in its takeoff run and in its landing
   // roll. First heard there it can be either, and the next reports tell.
   if (!was && overField && h < 300 && !sinking) return climbing ? 'dep' : null;
-  if (d < 26000 && !climbing && linedUp(r,d)) return 'arr';
+  // A helicopter (A7) needs no runway, so being in line with one says nothing.
+  if (d < 26000 && !climbing && r.category !== 'A7' && linedUp(r,d)) return 'arr';
   if (was === 'arr') return h < d*.03-150 || h > 2600+d*.1 || (climbing && h > 1500) ? null : 'arr';
   // Private and training flights use half a dozen airports around here. Only
   // a runway or the field itself ties one of them to Sky Harbor.
