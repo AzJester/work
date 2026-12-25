@@ -17,7 +17,8 @@ test('airliners coming down toward the field are arrivals from 60 km out',()=>{
   assert.equal(harborRole(report(44,-35,13500,-1150,308),airline),'arr');
   assert.equal(harborRole(report(51,32,14400,-1900,238),airline),'arr');
   // Abeam the field on the way to a turn back, and level at 5,000 ft before the final descent.
-  assert.equal(harborRole(report(-3,12,6900,-400,260),airline),'arr');
+  assert.equal(harborRole(report(-3,12,6900,-900,260),airline),'arr');
+  assert.equal(harborRole(report(-3,12,6900,-400,260),airline,'arr'),'arr');
   assert.equal(harborRole(report(-19,9,4950,0,190),airline,'arr'),'arr');
   assert.equal(harborRole(report(-19,9,4950,0,190),airline),'arr','also when it is first heard level');
 });
@@ -75,6 +76,8 @@ test('a takeoff first heard before it climbs is never called an arrival',()=>{
 test('a departure first heard while it pauses its climb is never called an arrival',()=>{
   assert.equal(harborRole(report(16,17,9000,0,0),airline),null);
   assert.equal(harborRole(report(-14,-13,8000,100,160),airline),null,'in the middle of a turn');
+  // A departure that levels off can sink for a moment as gently as some arrivals do.
+  for(const rate of [-256,-384])assert.equal(harborRole(report(-24,-3.5,8000,rate,280),airline),null,rate+' ft/min');
   assert.equal(harborRole(report(4,-.3,2100,0,88,{hasRate:false}),airline),null,'no vertical speed in the report');
   assert.equal(harborRole(report(16,20,9400,1500,0),airline),'dep','once it climbs again');
   assert.equal(harborRole(report(12,9,6000,0,270),airline),'arr','level toward the field');
