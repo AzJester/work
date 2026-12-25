@@ -72,3 +72,20 @@ test('both feed formats keep upstream and relay delay in the age of the position
     assert.deepEqual(packet.ac,[sample]);
   }
 });
+
+test('a parked aircraft that the feed calls airborne stays on the ground',()=>{
+  const [lat,lon]=localToLL(-450,-1140), field=FIELD.elevM/FT;
+  const parked={hex:'a1b2c3',lat,lon,alt_baro:Math.round(field)-120,gs:1,track:0,baro_rate:0,category:'A5'};
+  const r=normalize(parked);
+  assert.equal(r.ground,true);
+  assert.equal(r.alt,0);
+  assert.equal(r.hasRate,false);
+  for(const [what,over] of [
+    ['a landing or takeoff',{gs:90}],
+    ['no speed in the report',{gs:null}],
+    ['a helicopter that hovers',{category:'A7'}],
+    ['a hover high above the field',{alt_baro:Math.round(field)+900}],
+  ])assert.equal(normalize({...parked,...over}).ground,false,what);
+  const [farLat,farLon]=localToLL(-450,-9000);
+  assert.equal(normalize({...parked,lat:farLat,lon:farLon}).ground,false,'away from the airport');
+});

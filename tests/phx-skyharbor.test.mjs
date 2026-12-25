@@ -17,7 +17,8 @@ test('airliners coming down toward the field are arrivals from 60 km out',()=>{
   assert.equal(harborRole(report(44,-35,13500,-1150,308),airline),'arr');
   assert.equal(harborRole(report(51,32,14400,-1900,238),airline),'arr');
   // Abeam the field on the way to a turn back, and level at 5,000 ft before the final descent.
-  assert.equal(harborRole(report(-3,12,6900,-400,260),airline),'arr');
+  assert.equal(harborRole(report(-3,12,6900,-900,260),airline),'arr');
+  assert.equal(harborRole(report(-3,12,6900,-400,260),airline,'arr'),'arr');
   assert.equal(harborRole(report(-19,9,4950,0,190),airline,'arr'),'arr');
   assert.equal(harborRole(report(-19,9,4950,0,190),airline),'arr','also when it is first heard level');
 });
@@ -57,6 +58,44 @@ test('any aircraft lined up with a runway and coming down is an arrival, and lan
   assert.equal(harborRole(onField,airline,'arr'),'ground');
   // A missed approach climbs over the field and comes round again.
   assert.equal(harborRole(report(2,0,2400,1500,heading),airline,'arr'),'arr');
+});
+
+// The page can be opened at any moment, so any report can be the first one.
+test('a takeoff first heard before it climbs is never called an arrival',()=>{
+  // The feed calls a jet airborne late in its takeoff run, and in a landing roll.
+  const onRunway=(east,over={})=>report(east,-.3,1150,60,270,{gs:130*KT,...over});
+  for(const east of [1.6,.4,-1])assert.equal(harborRole(onRunway(east),airline),null,'either one, '+east+' km from the middle');
+  assert.equal(harborRole(onRunway(.4,{hasRate:false}),airline),null);
+  const lifted=report(-.4,-.3,1290,1600,270,{gs:150*KT});
+  assert.equal(harborRole(lifted,airline),'dep');
+  assert.equal(harborRole(lifted,jet),'dep','the runway ties a private jet to Sky Harbor');
+  assert.equal(harborRole(report(1.6,-.3,1230,-700,270,{gs:135*KT}),airline),'arr','over the threshold and coming down');
+  assert.equal(harborRole(onRunway(.4),airline,'arr'),'arr','the landing roll of a known arrival');
+});
+
+test('a departure first heard while it pauses its climb is never called an arrival',()=>{
+  assert.equal(harborRole(report(16,17,9000,0,0),airline),null);
+  assert.equal(harborRole(report(-14,-13,8000,100,160),airline),null,'in the middle of a turn');
+  // A departure that levels off can sink for a moment as gently as some arrivals do.
+  for(const rate of [-256,-384])assert.equal(harborRole(report(-24,-3.5,8000,rate,280),airline),null,rate+' ft/min');
+  assert.equal(harborRole(report(4,-.3,2100,0,88,{hasRate:false}),airline),null,'no vertical speed in the report');
+  assert.equal(harborRole(report(16,20,9400,1500,0),airline),'dep','once it climbs again');
+  assert.equal(harborRole(report(12,9,6000,0,270),airline),'arr','level toward the field');
+});
+
+test('an arrival first heard in a bump upward is still an arrival',()=>{
+  // No arrival climbed at more than 320 ft/min for a moment. Departures climb faster.
+  assert.equal(harborRole(report(12.4,-.7,3000,256,272),airline),'arr','on final');
+  assert.equal(harborRole(report(9,11,7050,320,143),airline),'arr','level on the way round');
+  assert.equal(harborRole(report(12.4,-.7,3000,-700,272),airline,'arr'),'arr');
+  assert.equal(harborRole(report(-6,-.3,2600,900,268),airline),'dep');
+});
+
+test('the ramps south of the runways belong to the field',()=>{
+  // Cargo flights and private jets park there.
+  assert.equal(harborRole({...onField,x:-450,n:-1140,gs:0},airline),'ground');
+  assert.equal(harborRole({...onField,x:-820,n:-1190},jet),'ground');
+  assert.equal(harborRole({...onField,x:-820,n:-1700},jet),null);
 });
 
 test('groups in the list follow the role, not the vertical speed of the moment',()=>{

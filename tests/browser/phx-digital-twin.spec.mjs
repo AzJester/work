@@ -110,7 +110,7 @@ test('PHX opens on small first pictures and takes the full ones afterwards, the 
 
 // Reading a whole photo at once stops the page for seconds on a slow computer,
 // just when a visitor starts to use it.
-for(const [light,name] of [['day','by day the city lights are not made'],['night','after dark the city lights are made in strips']])
+for(const [light,name] of [['noon','by day the city lights are not made'],['night','after dark the city lights are made in strips']])
 test('PHX '+name, async({page,baseURL})=>{
   await pauseGpuAfterFirstFrame({page});
   await page.addInitScript(()=>{
@@ -122,6 +122,8 @@ test('PHX '+name, async({page,baseURL})=>{
     };
   });
   await launchTwin(page,baseURL,'traffic=sim&seed=12345&vector=1&light='+light);
+  // An unknown name would mean the time of day, and pass or fail with it.
+  await expect(page.locator('#light')).toHaveValue(light);
   // Both full satellite pictures are in.
   await expect.poll(()=>page.evaluate(()=>[__twin.D.img.naturalWidth,__twin.D.region?.naturalWidth])).toEqual([3072,2048]);
   // Does the ground under each of them glow somewhere?
@@ -138,9 +140,9 @@ test('PHX '+name, async({page,baseURL})=>{
       return c.getImageData(0,0,64,64).data.some((v,i)=>i%4===0 && v>0);
     });
   });
-  await expect.poll(glow).toEqual(light==='day' ? [false,false] : [true,true]);
+  await expect.poll(glow).toEqual(light==='noon' ? [false,false] : [true,true]);
   const reads=await page.evaluate(()=>window.__reads);
-  if(light==='day')expect(reads).toEqual([]);
+  if(light==='noon')expect(reads).toEqual([]);
   else expect(Math.max(...reads)).toBeLessThanOrEqual(2048*64);
 });
 

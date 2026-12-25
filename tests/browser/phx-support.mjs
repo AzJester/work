@@ -67,7 +67,8 @@ export async function holdPictures(page) {
 
 // A live feed for the tests. Each flight is {flight, type, x, n, msl, track, gs, rate}:
 // metres east and north of the field, feet above sea level, knots and ft/min.
-// Positions advance with the clock, as they do in the real feed.
+// Positions advance with the clock, as they do in the real feed, from `since`
+// on when a test sets it with a new position.
 const GEOID_FT = 98.4;
 // Metres per degree at the field. Good to a metre at the gates and about 50 m at 30 km.
 const latLon = (x, n) => [33.434277778+n/110912.3, -112.011583333+x/92992.7];
@@ -82,6 +83,6 @@ export async function liveFeed(page, baseURL, flights) {
   const url = new URL('/phx-live-fixture',baseURL).href, started = Date.now();
   const feed = { flights:flights.map((f,i) => ({hex:'a1b2'+String(10+i),...f})), lost:false, query:'eco=1&vector=1&feed='+encodeURIComponent(url) };
   await page.route(url, route => feed.lost ? route.fulfill({status:503}) :
-    route.fulfill({json:{src:'adsb.fi',now:Date.now(),ac:feed.flights.map(f => feedReport(f,(Date.now()-started)/1000))}}));
+    route.fulfill({json:{src:'adsb.fi',now:Date.now(),ac:feed.flights.map(f => feedReport(f,(Date.now()-(f.since ?? started))/1000))}}));
   return feed;
 }
